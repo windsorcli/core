@@ -95,7 +95,7 @@ spec:
         registry: reg.kyverno.io
         repository: kyverno/background-controller
         # artifact: type=image name=reg.kyverno.io/kyverno/background-controller
-        tag: v1.19.1@sha256:8f1e9143373a27578cafc2d28d2c66ba0926c63b4c77e63de8d2fdd4a122859f
+        tag: v1.20.0@sha256:c72df38320a48fc9de10f9d23d087a117853bb08207b7f60f6d1e8457fb3ddb7
       extraEnvVars:
       - name: NO_COLOR
         value: "1"
