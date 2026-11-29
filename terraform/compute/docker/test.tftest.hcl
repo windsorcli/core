@@ -87,6 +87,11 @@ run "minimal_configuration" {
   }
 
   assert {
+    condition     = docker_container.containers["controlplane-1"].memory_swap == 4096
+    error_message = "Container memory_swap (MB) should be twice memory, matching the value Docker reads back"
+  }
+
+  assert {
     condition     = length(output.controlplanes) == 1 && length(output.workers) == 0
     error_message = "controlplanes output length 1, workers length 0"
   }
