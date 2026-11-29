@@ -144,7 +144,7 @@ resource "incus_instance" "dns" {
   name  = replace("dns.${local.domain_name}", ".", "-")
   type  = "container"
   # artifact: type=image name=registry.k8s.io/coredns/coredns
-  image = "registryk8s:coredns/coredns:v1.14.7"
+  image = "registryk8s:coredns/coredns:v1.15.0"
   config = {
     "raw.lxc"        = "lxc.apparmor.profile=unconfined"
     "oci.entrypoint" = "/coredns -conf /etc/coredns/Corefile"
