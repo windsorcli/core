@@ -1278,3 +1278,63 @@ run "hyphenated_context_id" {
     error_message = "EBS CSI IAM role name should keep the hyphenated context_id"
   }
 }
+
+# Verifies that the VPC CNI add-on enforces NetworkPolicies by default.
+run "vpc_cni_network_policy_enabled_by_default" {
+  command = plan
+
+  variables {
+    context_id = "test"
+  }
+
+  assert {
+    condition     = jsondecode(aws_eks_addon.main["vpc-cni"].configuration_values).enableNetworkPolicy == "true"
+    error_message = "VPC CNI add-on should set enableNetworkPolicy to \"true\" by default"
+  }
+
+  assert {
+    condition     = jsondecode(aws_eks_addon.main["vpc-cni"].configuration_values).env.ENABLE_PREFIX_DELEGATION == "true"
+    error_message = "VPC CNI add-on should keep its env settings alongside enableNetworkPolicy"
+  }
+}
+
+# Verifies that NetworkPolicy enforcement can be turned off.
+run "vpc_cni_network_policy_can_be_disabled" {
+  command = plan
+
+  variables {
+    context_id = "test"
+    vpc_cni_config = {
+      enable_prefix_delegation = true
+      warm_prefix_target       = 1
+      warm_ip_target           = 1
+      minimum_ip_target        = 3
+      enable_network_policy    = false
+    }
+  }
+
+  assert {
+    condition     = jsondecode(aws_eks_addon.main["vpc-cni"].configuration_values).enableNetworkPolicy == "false"
+    error_message = "VPC CNI add-on should set enableNetworkPolicy to \"false\" when disabled"
+  }
+}
+
+# Verifies that a vpc_cni_config object without enable_network_policy still enables enforcement.
+run "vpc_cni_network_policy_defaults_when_omitted" {
+  command = plan
+
+  variables {
+    context_id = "test"
+    vpc_cni_config = {
+      enable_prefix_delegation = false
+      warm_prefix_target       = 1
+      warm_ip_target           = 1
+      minimum_ip_target        = 3
+    }
+  }
+
+  assert {
+    condition     = jsondecode(aws_eks_addon.main["vpc-cni"].configuration_values).enableNetworkPolicy == "true"
+    error_message = "enable_network_policy should default to true when omitted from vpc_cni_config"
+  }
+}
