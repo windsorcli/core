@@ -67,7 +67,7 @@ spec:
           registry: reg.kyverno.io
           repository: kyverno/kyvernopre
           # artifact: type=image name=reg.kyverno.io/kyverno/kyvernopre
-          tag: v1.19.1@sha256:c25c47461f06f2845a48c319ae86fbbc1730a7b9ed5b701889c9dc1f9ee94b09
+          tag: v1.20.0@sha256:339067e083430e0c97007541bef9cfdbac89bee13f7228772c77ae8aead14b8b
       container:
         image:
           registry: reg.kyverno.io
