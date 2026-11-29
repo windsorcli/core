@@ -306,6 +306,8 @@ resource "docker_container" "containers" {
   # value ("3") never matches refreshed state ("3.0") and forces a replace.
   cpus   = try(format("%.1f", each.value.cpus), null)
   memory = try(each.value.memory, null)
+  # Matches Docker's default swap of twice the memory limit.
+  memory_swap = try(each.value.memory * 2, null)
 
   security_opts = toset(coalesce(try(each.value.security_opt, null), []))
 
