@@ -106,7 +106,7 @@ spec:
         registry: reg.kyverno.io
         repository: kyverno/cleanup-controller
         # artifact: type=image name=reg.kyverno.io/kyverno/cleanup-controller
-        tag: v1.19.1@sha256:67a48e62a8d8f8120c86914ff822b90017c54054c7b64ef8a1555645e9d9761e
+        tag: v1.20.0@sha256:0f9ce0c203561c52499e871a987ff987371f57385fcafe7af1a01dfd6db1feee
       extraEnvVars:
       - name: NO_COLOR
         value: "1"
