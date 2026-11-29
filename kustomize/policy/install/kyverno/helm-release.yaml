@@ -37,7 +37,7 @@ spec:
           registry: reg.kyverno.io
           repository: kyverno/kyverno-cli
           # artifact: type=image name=reg.kyverno.io/kyverno/kyverno-cli
-          tag: v1.19.1@sha256:ced7b2be0b04250cabfe695f15307f69eb715fe23234816388af4f3812915b2a
+          tag: v1.20.0@sha256:bd2b8b7c9d550ecf04e0bacaf351adce2f82ce67fd3f291075edcee7f8ab4ab4
     webhooksCleanup:
       image:
         registry: ghcr.io
