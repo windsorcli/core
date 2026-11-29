@@ -271,18 +271,20 @@ variable "max_pods_per_node" {
 }
 
 variable "vpc_cni_config" {
-  description = "Configuration for the VPC CNI addon"
+  description = "Configuration for the VPC CNI addon. enable_network_policy runs the network policy agent that enforces Kubernetes NetworkPolicies."
   type = object({
     enable_prefix_delegation = bool
     warm_prefix_target       = number
     warm_ip_target           = number
     minimum_ip_target        = number
+    enable_network_policy    = optional(bool, true)
   })
   default = {
     enable_prefix_delegation = true
     warm_prefix_target       = 1
     warm_ip_target           = 1
     minimum_ip_target        = 3
+    enable_network_policy    = true
   }
 }
 
