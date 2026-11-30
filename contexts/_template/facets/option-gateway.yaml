@@ -24,6 +24,15 @@ requires:
       (len(gateway.external.node_ports ?? {}) > 0 || len(gateway.internal.node_ports ?? {}) > 0)
     message: gateway.<name>.node_ports needs gateway.driver envoy.
   - when: >-
+      gateway.enabled == true && gateway.driver == 'cilium' &&
+      ((gateway_endpoints.external_enabled == true && gateway_exposure.external == 'NodePort') ||
+      (gateway_endpoints.internal_enabled == true && gateway_exposure.internal == 'NodePort'))
+    message: gateway.driver cilium needs gateway.<name>.service_type LoadBalancer.
+  - when: gateway.enabled == true && gateway.driver == 'cilium' && cluster.cni.driver != 'cilium'
+    message: gateway.driver cilium needs cluster.cni.driver cilium.
+  - when: gateway.enabled == true && gateway.driver == 'cilium' && platform in ['aws', 'azure', 'gcp']
+    message: On aws, azure, and gcp, the gateway needs gateway.driver envoy.
+  - when: >-
       any(keys(gateway.external.node_ports ?? {}), # in ['80', '443']) ||
       any(keys(gateway.internal.node_ports ?? {}), # in ['53', '80', '443', '9292'])
     message: >-

@@ -451,22 +451,6 @@ cases:
             - components:
                 - private-issuer/ca
 
-  # Negative branch: Cilium provides its own gateway implementation, so
-  # there's no Envoy data-plane Service to annotate. The azure-lb-internal
-  # component must NOT merge into the cilium gateway install.
-  - name: gateway with cilium driver on Azure does not add azure-lb-internal component
-    values:
-      platform: azure
-      gateway:
-        enabled: true
-        driver: cilium
-    expect:
-      flux:
-        - name: gateway
-          install:
-            components:
-              - cilium
-
   # envoy/loadbalancer/azure does not merge into nodeport gateways.
   - name: gateway with envoy and NodePort service_type on Azure does not add azure-lb-internal component
     values:
