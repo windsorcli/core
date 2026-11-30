@@ -2145,6 +2145,93 @@ cases:
       cluster: *default-cluster
     expectError: true
 
+  - name: NodePort service_type on a cilium gateway fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: test
+      gateway:
+        driver: cilium
+        internal:
+          service_type: NodePort
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: deprecated gateway.service_type NodePort on a cilium gateway fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: test
+      gateway:
+        driver: cilium
+        service_type: NodePort
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: cilium gateway without the cilium CNI fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: test
+      gateway:
+        driver: cilium
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        cni:
+          driver: flannel
+    expectError: true
+
+  - name: cilium gateway on aws fails composition
+    values:
+      platform: aws
+      aws:
+        region: us-west-2
+      cluster:
+        cni:
+          driver: cilium
+      gateway:
+        driver: cilium
+    expectError: true
+
+  - name: cilium gateway on azure fails composition
+    values:
+      platform: azure
+      cluster:
+        cni:
+          driver: cilium
+      gateway:
+        driver: cilium
+    expectError: true
+
+  - name: cilium gateway on gcp fails composition
+    values:
+      platform: gcp
+      gcp:
+        project_id: windsor-test
+      cluster:
+        cni:
+          driver: cilium
+      gateway:
+        driver: cilium
+    expectError: true
+
+  - name: disabled cilium gateway on aws composes
+    values:
+      platform: aws
+      aws:
+        region: us-west-2
+      gateway:
+        enabled: false
+        driver: cilium
+    exclude:
+      flux:
+        - name: gateway
+
   - name: node_ports listing a port the gateway already serves fails composition
     values:
       platform: metal
