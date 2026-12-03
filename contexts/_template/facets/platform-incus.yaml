@@ -56,6 +56,18 @@ config:
       image_suffix: "${(incus.network ?? 'lan') != 'nat' ? '/nocloud' : ''}"
       gateway: "${network.gateway ?? cidrhost(network.cidr_block ?? '10.5.0.0/16', 1)}"
       nameservers: "${network.nameservers ?? ['1.1.1.1', '8.8.8.8']}"
+      # Stock Image Factory schematic, with no extensions.
+      talos_schematic_id: "376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba"
+
+  # Installs and upgrades use the nocloud installer on the /nocloud images.
+  - name: talos_common
+    when: (incus.network ?? 'lan') != 'nat'
+    value:
+      installer: nocloud-installer
+      common_patch:
+        machine:
+          install:
+            image: "${'factory.talos.dev/nocloud-installer/' + incus_effective.talos_schematic_id + ':v' + talos.talos_version}"
 
   - name: talos_common
     value:
