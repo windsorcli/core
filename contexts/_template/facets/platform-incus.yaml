@@ -59,8 +59,9 @@ config:
       # Stock Image Factory schematic, with no extensions.
       talos_schematic_id: "376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba"
 
-  # Installs and upgrades use the nocloud installer.
+  # Installs and upgrades use the nocloud installer on the /nocloud images.
   - name: talos_common
+    when: (incus.network ?? 'lan') != 'nat'
     value:
       installer: nocloud-installer
       common_patch:
