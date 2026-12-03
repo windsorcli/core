@@ -28,6 +28,10 @@ requires:
     message: dns.private.pdns.api.expose serves the API of the pdns driver; set dns.private.driver to pdns.
   - when: (dns.private.pdns.api.expose ?? false) == true && dns.private.driver == 'pdns' && gateway.driver != 'cilium'
     message: dns.private.pdns.api.expose shares the internal gateway address through Cilium; set gateway.driver to cilium.
+  - when: (dns.private.pdns.api.expose ?? false) == true && dns.private.driver == 'pdns'
+    paths:
+      - dns.private.pdns.api_key
+    message: Clusters that reach the exposed API authenticate with this key, so it MUST be set explicitly.
   - when: len(dns.private.pdns.zones ?? []) > 0 && dns.private.driver != 'pdns'
     message: dns.private.pdns.zones lists zones the pdns driver creates; set dns.private.driver to pdns.
 

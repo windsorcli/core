@@ -294,8 +294,8 @@ dns:
       url: http://192.168.3.41:8081
 ```
 
-The writing cluster's `dns.private.pdns.api_key` MUST equal the serving
-cluster's key, so set `dns.private.pdns.api_key` on the serving cluster too.
+Exposing the API requires `dns.private.pdns.api_key` on the serving cluster.
+The writing cluster's `dns.private.pdns.api_key` MUST equal it.
 
 ## Substitutions
 

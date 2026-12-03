@@ -1181,3 +1181,20 @@ cases:
       network: *default-network
       cluster: *default-cluster
     expectError: true
+
+  - name: pdns API expose without an API key fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: internal.example.com
+        private:
+          driver: pdns
+          pdns:
+            api:
+              expose: true
+      gateway:
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
