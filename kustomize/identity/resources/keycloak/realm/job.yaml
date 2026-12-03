@@ -30,7 +30,7 @@ spec:
       initContainers:
         - name: merge
           # artifact: type=image name=ghcr.io/windsorcli/utils
-          image: ghcr.io/windsorcli/utils:1.37.2-r1@sha256:fe4838c4687df97b318d83138801592e07fcaab9df091a883bb121045958b38e
+          image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
           command: ["/bin/sh", "-c"]
           # Deep-merges the fragments and appends their lists, in file name order.
           args:
@@ -55,7 +55,7 @@ spec:
       containers:
         - name: import
           # artifact: type=image name=ghcr.io/windsorcli/keycloak-config-cli
-          image: ghcr.io/windsorcli/keycloak-config-cli:6.5.1-r1@sha256:87a425c0c522e2dda595b1c7d5c9c51966cf20aa86b03e2062e7113284cf9e95
+          image: ghcr.io/windsorcli/keycloak-config-cli:6.5.1-r1@sha256:9924127dbdc46e8989192bff1c0b3453ae6d6778bb7ad8f4779a9e41d55a4a69
           env:
             - name: KEYCLOAK_URL
               value: http://keycloak-service.system-identity:8080
