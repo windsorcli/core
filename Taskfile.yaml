@@ -66,6 +66,11 @@ tasks:
     cmds:
       - scripts/keycloak-config-cli-image.sh --check
 
+  terraform:min:check:
+    desc: Verify the Terraform minimum pins match the required_version floor in terraform/ (CI guard)
+    cmds:
+      - scripts/terraform-min.sh --check
+
   scan:
     desc: Scan for security vulnerabilities
     silent: true
@@ -208,6 +213,6 @@ tasks:
       - scripts/umbrella-index.sh --check kustomize
 
   docs:no-future-work:
-    desc: Fail if any doc uses future-work framing (a "not covered yet" heading, roadmap/TODO phrasing) outside ADRs and roadmap files
+    desc: Fail if any doc uses future-work framing (a "not covered yet" heading, roadmap/TODO phrasing)
     cmds:
       - scripts/no-future-work.sh

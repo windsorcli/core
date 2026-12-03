@@ -331,7 +331,7 @@ cases:
 
   # Explicit gateway.service_type: NodePort works on any platform (e.g. a bare
   # metal single-node cluster with no cluster LB). Network omits
-  # loadbalancer_driver so lb_effective.enabled is false — proves the nodeport
+  # loadbalancer_driver so load_balancer.enabled is false — proves the nodeport
   # component is selected purely from gateway.service_type.
   - name: explicit gateway.service_type NodePort selects nodeport variant on metal with no LB
     values:
@@ -360,11 +360,11 @@ cases:
                 - envoy/default-404/external-dns
                 - flux-webhook
 
-  # NodePort must suppress lb_effective.enabled even when loadbalancer_driver
+  # NodePort must suppress load_balancer.enabled even when loadbalancer_driver
   # is configured: a NodePort service will never get a LoadBalancer IP, so
   # lb-address (which patches the Gateway with that IP) and gateway_dns_target
   # must not apply. Uses *default-network which has loadbalancer_driver set,
-  # and flannel CNI so lb_effective.enabled would otherwise be true.
+  # and flannel CNI so load_balancer.enabled would otherwise be true.
   - name: explicit NodePort suppresses lb-address even when loadbalancer_driver is set
     values:
       platform: metal
@@ -686,7 +686,7 @@ cases:
                 - webhook
                 - webhook/gateway
 
-  # lb-address: included when lb_effective.enabled (non-Cilium CNI + loadbalancer_driver set); IP pinned in gateway spec
+  # lb-address: included when load_balancer.enabled (non-Cilium CNI + loadbalancer_driver set); IP pinned in gateway spec
   - name: local envoy gateway-resources includes lb-address when loadbalancer IP configured
     values:
       platform: metal
@@ -717,7 +717,7 @@ cases:
                 gateway_class_name: envoy
                 gateway_loadbalancer_ip: "10.5.1.11"
 
-  # AWS uses a cloud-managed LB (lb_effective.enabled == false) and is not cilium,
+  # AWS uses a cloud-managed LB (load_balancer.enabled == false) and is not cilium,
   # so gateway_loadbalancer_ip and gateway_dns_target both evaluate to "" and are
   # omitted from output. Only gateway_class_name remains.
   - name: aws envoy gateway-resources omits loadbalancer substitutions
@@ -2145,6 +2145,93 @@ cases:
       cluster: *default-cluster
     expectError: true
 
+  - name: NodePort service_type on a cilium gateway fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: test
+      gateway:
+        driver: cilium
+        internal:
+          service_type: NodePort
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: deprecated gateway.service_type NodePort on a cilium gateway fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: test
+      gateway:
+        driver: cilium
+        service_type: NodePort
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: cilium gateway without the cilium CNI fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: test
+      gateway:
+        driver: cilium
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        cni:
+          driver: flannel
+    expectError: true
+
+  - name: cilium gateway on aws fails composition
+    values:
+      platform: aws
+      aws:
+        region: us-west-2
+      cluster:
+        cni:
+          driver: cilium
+      gateway:
+        driver: cilium
+    expectError: true
+
+  - name: cilium gateway on azure fails composition
+    values:
+      platform: azure
+      cluster:
+        cni:
+          driver: cilium
+      gateway:
+        driver: cilium
+    expectError: true
+
+  - name: cilium gateway on gcp fails composition
+    values:
+      platform: gcp
+      gcp:
+        project_id: windsor-test
+      cluster:
+        cni:
+          driver: cilium
+      gateway:
+        driver: cilium
+    expectError: true
+
+  - name: disabled cilium gateway on aws composes
+    values:
+      platform: aws
+      aws:
+        region: us-west-2
+      gateway:
+        enabled: false
+        driver: cilium
+    exclude:
+      flux:
+        - name: gateway
+
   - name: node_ports listing a port the gateway already serves fails composition
     values:
       platform: metal
@@ -2279,7 +2366,7 @@ cases:
       cluster: *default-cluster
     expect:
       config:
-        gateway_effective:
+        gateway_endpoints:
           public:
             name: external
             domain: public.example.com
@@ -2347,7 +2434,7 @@ cases:
       cluster: *default-cluster
     expect:
       config:
-        gateway_effective:
+        gateway_endpoints:
           public:
             name: internal
             domain: private.example.com
@@ -2422,7 +2509,7 @@ cases:
         zone_id: zone123
     expect:
       config:
-        gateway_effective:
+        gateway_endpoints:
           public:
             name: internal
             domain: home.example.com
@@ -2490,7 +2577,7 @@ cases:
         workers: []
     expect:
       config:
-        gateway_effective:
+        gateway_endpoints:
           public:
             name: external
             domain: example.com
@@ -2551,7 +2638,7 @@ cases:
       cluster: *default-cluster
     expect:
       config:
-        gateway_effective:
+        gateway_endpoints:
           public:
             name: external
             domain: private.example.com
@@ -2592,3 +2679,35 @@ cases:
               substitutions:
                 flux_ui_domain: private.example.com
                 flux_ui_gateway_name: internal
+
+  - name: pki.acme.server with only a public domain issues the external gateway from the internal ACME server
+    values:
+      email: ops@example.com
+      gateway:
+        external:
+          ip: "10.5.1.11"
+      platform: metal
+      dns:
+        public_domain: example.com
+      pki:
+        acme:
+          server: https://acme.corp.example/directory
+          ca_bundle: CA
+          eab:
+            key_id: kid-1
+            hmac_key: hmac
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: gateway
+          resources:
+            - name: external
+              substitutions:
+                gateway_cert_issuer: private-acme
+        - name: pki
+          resources:
+            - components:
+                - private-issuer/acme
+                - private-issuer/acme/eab
+                - private-issuer/acme/ca-bundle

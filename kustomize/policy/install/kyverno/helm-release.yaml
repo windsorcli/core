@@ -37,13 +37,13 @@ spec:
           registry: reg.kyverno.io
           repository: kyverno/kyverno-cli
           # artifact: type=image name=reg.kyverno.io/kyverno/kyverno-cli
-          tag: v1.19.1@sha256:ced7b2be0b04250cabfe695f15307f69eb715fe23234816388af4f3812915b2a
+          tag: v1.20.0@sha256:bd2b8b7c9d550ecf04e0bacaf351adce2f82ce67fd3f291075edcee7f8ab4ab4
     webhooksCleanup:
       image:
         registry: ghcr.io
         repository: kyverno/readiness-checker
         # artifact: type=image name=ghcr.io/kyverno/readiness-checker
-        tag: v1.19.2@sha256:02600428e7c956e222f4376413525866ed9fec28e6bcb1222774ce6bf5fc904a
+        tag: v1.20.0@sha256:6079a30d75fe7ba868a5a7e5dfa71ee92a3a8bae97adcea1c8cfb1009280ee6c
     admissionController:
       # Watch CRDs to invalidate the discovery cache. A new CRD otherwise stays
       # invisible to policy matching until the 15m resync.
@@ -67,7 +67,7 @@ spec:
           registry: reg.kyverno.io
           repository: kyverno/kyvernopre
           # artifact: type=image name=reg.kyverno.io/kyverno/kyvernopre
-          tag: v1.19.1@sha256:c25c47461f06f2845a48c319ae86fbbc1730a7b9ed5b701889c9dc1f9ee94b09
+          tag: v1.20.0@sha256:339067e083430e0c97007541bef9cfdbac89bee13f7228772c77ae8aead14b8b
       container:
         image:
           registry: reg.kyverno.io
@@ -95,7 +95,7 @@ spec:
         registry: reg.kyverno.io
         repository: kyverno/background-controller
         # artifact: type=image name=reg.kyverno.io/kyverno/background-controller
-        tag: v1.19.1@sha256:8f1e9143373a27578cafc2d28d2c66ba0926c63b4c77e63de8d2fdd4a122859f
+        tag: v1.20.0@sha256:c72df38320a48fc9de10f9d23d087a117853bb08207b7f60f6d1e8457fb3ddb7
       extraEnvVars:
       - name: NO_COLOR
         value: "1"
@@ -106,7 +106,7 @@ spec:
         registry: reg.kyverno.io
         repository: kyverno/cleanup-controller
         # artifact: type=image name=reg.kyverno.io/kyverno/cleanup-controller
-        tag: v1.19.1@sha256:67a48e62a8d8f8120c86914ff822b90017c54054c7b64ef8a1555645e9d9761e
+        tag: v1.20.0@sha256:0f9ce0c203561c52499e871a987ff987371f57385fcafe7af1a01dfd6db1feee
       extraEnvVars:
       - name: NO_COLOR
         value: "1"
@@ -117,7 +117,7 @@ spec:
         registry: reg.kyverno.io
         repository: kyverno/reports-controller
         # artifact: type=image name=reg.kyverno.io/kyverno/reports-controller
-        tag: v1.19.1@sha256:c0eee97b9b44a0dd35805d56b358fa52548480f79d4944602b9609538eccd64c
+        tag: v1.20.0@sha256:f54e3cc106fadb1a615d0ec11c42f741f51d3580a5f70dfbe7bd7ec58864ef03
       extraEnvVars:
       - name: NO_COLOR
         value: "1"

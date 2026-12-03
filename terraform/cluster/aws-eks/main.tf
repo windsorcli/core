@@ -1155,8 +1155,8 @@ resource "aws_eks_addon" "main" {
   resolve_conflicts_on_create = "OVERWRITE"
   resolve_conflicts_on_update = "OVERWRITE"
 
-  # Configure VPC CNI to allow more max pods per node
   configuration_values = each.key == "vpc-cni" ? jsonencode({
+    enableNetworkPolicy = tostring(var.vpc_cni_config.enable_network_policy)
     env = {
       ENABLE_PREFIX_DELEGATION = tostring(var.vpc_cni_config.enable_prefix_delegation)
       WARM_PREFIX_TARGET       = tostring(var.vpc_cni_config.warm_prefix_target)

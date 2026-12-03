@@ -24,9 +24,15 @@
       ]
     },
     {
-      "description": "Keep Terraform on the 1.12 line for OpenTofu compatibility (matches required_version \"~> 1.12\"); allow 1.12.x patches, block 1.13+",
+      "description": "Keep Terraform on the 1.12 line for OpenTofu compatibility; allow 1.12.x patches, block 1.13+",
       "matchPackageNames": ["hashicorp/terraform"],
       "allowedVersions": "<1.13"
+    },
+    {
+      "description": "Raise the minimum Terraform pin by hand together with required_version in terraform/",
+      "matchFileNames": ["aqua.yaml"],
+      "matchPackageNames": ["hashicorp/terraform"],
+      "enabled": false
     },
     {
       "description": "Keep the container-mode Talos pin on the 1.13 line; 1.14 hides Docker's /etc/hostname and /etc/resolv.conf behind its /etc overlay",
@@ -131,6 +137,12 @@
       "groupName": "mayastor develop digests"
     },
     {
+      "description": "Group the Mayastor image version bumps into one PR",
+      "matchPackageNames": ["/^docker\\.io/openebs/mayastor-/"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "groupName": "mayastor"
+    },
+    {
       "description": "Update Flux and the Flux Operator in one PR, reviewed by hand; controller image tags MUST match flux_version",
       "matchDepNames": [
         "flux",
@@ -187,6 +199,11 @@
       "description": "Generate the talos_images table with task talos:images, since Talos selects these images",
       "matchFileNames": ["contexts/_template/facets/config-talos.yaml"],
       "matchDepNames": ["registry.k8s.io/coredns/coredns", "registry.k8s.io/etcd", "ghcr.io/siderolabs/flannel", "registry.k8s.io/networking/kube-network-policies", "registry.k8s.io/pause"],
+      "enabled": false
+    },
+    {
+      "description": "Set the cilium-envoy tag by hand to the envoy.image tag in the values.yaml of the Cilium chart, since the agent rejects any other Envoy build",
+      "matchPackageNames": ["quay.io/cilium/cilium-envoy"],
       "enabled": false
     },
     {

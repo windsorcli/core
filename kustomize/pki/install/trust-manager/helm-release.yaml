@@ -23,12 +23,12 @@ spec:
     image:
       repository: quay.io/jetstack/trust-manager
       # artifact: type=image name=quay.io/jetstack/trust-manager
-      tag: v0.25.0@sha256:0521921c2a46d14d0417336b20bcde69215ef3164f2977cc939d53c6e5224a17
+      tag: v0.26.0@sha256:783afe31d39f122a811b96ac3aedab9f358488088df21622ae5b057b4a38b5c2
     defaultPackageImage:
       name: trust-pkg-debian-trixie
       repository: quay.io/jetstack/trust-pkg-debian-trixie
       # artifact: type=image name=quay.io/jetstack/trust-pkg-debian-trixie
-      tag: 20250419.1@sha256:17084a794d1e75065c9047438e2a6167907771fe78d7e4b5d4373a4b1d4e0494
+      tag: 20250419.2@sha256:3093d4f6634fbd9eaf6a70a06d809132850d7cae30da82396d3b1f884c1135e7
     app:
       trust:
         namespace: system-pki-trust

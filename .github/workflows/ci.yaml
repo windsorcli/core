@@ -47,7 +47,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Full history so the terraform-docs check can diff against the PR base.
+          # Full history so the terraform-docs check can find the merge base.
           fetch-depth: 0
 
       # br_netfilter is not loaded by default on this runner.
@@ -107,6 +107,10 @@ jobs:
       - name: Validate chart sources
         run: task charts:check
 
+      # Fail if the Terraform minimum pin differs from the required_version floor in terraform/.
+      - name: Validate Terraform minimum version
+        run: task terraform:min:check
+
       # Fail if the talos_images table in config-talos.yaml has drifted from the pinned Talos versions.
       - name: Validate Talos image table
         run: task talos:images:check
@@ -134,9 +138,12 @@ jobs:
 
       # Regenerate terraform-docs and fail only on drift in modules this PR changed.
       - name: Validate terraform module docs
-        if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'renovate/') }}
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          changed="$(git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD -- terraform \
+          changed="$(git diff --name-only "$BASE_REF...$HEAD_SHA" -- terraform \
             | grep -E '\.tf$' | xargs -rn1 dirname | sort -u || true)"
           if [ -z "$changed" ]; then
             echo "No terraform modules changed; skipping docs drift check."
@@ -167,7 +174,7 @@ jobs:
           output_file_path: console,results.sarif
 
       - name: Upload SARIF file
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: results.sarif
 
@@ -175,9 +182,13 @@ jobs:
   # Unit Tests
   # ===========================================================================
   tests:
-    name: Tests
+    name: Tests (Terraform ${{ matrix.terraform }})
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        terraform: ${{ fromJSON(github.event_name == 'schedule' && '["latest"]' || '["min","latest"]') }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -186,15 +197,43 @@ jobs:
         uses: ./.github/actions/setup-tools
         with:
           tools: terraform,task,yq,promtool
+          terraform_version: ${{ matrix.terraform }}
 
       - name: Install Windsor CLI
+        if: matrix.terraform == 'min'
         uses: windsorcli/action@main
         with:
           ref: main
           context: local
 
       - name: Run Tests
+        if: matrix.terraform == 'min'
         run: task test
+
+      - name: Run Terraform Tests
+        if: matrix.terraform != 'min'
+        run: task test:terraform
+
+  # Opens one issue for a failed nightly latest-Terraform run and comments on it for each later failure.
+  report-terraform-latest:
+    name: Report Terraform Latest Failure
+    runs-on: ubuntu-latest
+    needs: tests
+    if: failure() && github.event_name == 'schedule'
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Nightly Terraform latest test run failed"
+          number="$(gh issue list --state open --search "$title in:title" --json number,title --jq "map(select(.title == \"$title\"))[0].number // empty")"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$RUN_URL"
+          else
+            gh issue create --title "$title" --body "$RUN_URL"
+          fi
 
   # ===========================================================================
   # Integration (fresh | upgrade)
@@ -564,7 +603,7 @@ jobs:
 
       - name: Investigate failure with Claude
         if: always() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened'
-        uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1.0.286
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RUN_ID: ${{ github.run_id }}
@@ -660,7 +699,7 @@ jobs:
             NOT post comments, touch the step summary, or write anywhere else.
             A separate CI step publishes the result.
           claude_args: |
-            --model claude-sonnet-4-6
+            --model claude-sonnet-5-5
             --max-turns 50
             --allowedTools Read,Write,Bash(cat:*),Bash(windsor exec:*),Bash(tail:*),Bash(head:*),Bash(grep:*),Bash(jq:*)
             --disallowedTools WebSearch,WebFetch

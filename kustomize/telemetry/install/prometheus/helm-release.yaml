@@ -44,13 +44,13 @@ spec:
         registry: quay.io
         repository: prometheus-operator/prometheus-operator
         # artifact: type=image name=quay.io/prometheus-operator/prometheus-operator
-        tag: v0.94.1@sha256:7c88d4e7bae63bd8d0f8da986054337c23b4472fa8d3c6817f5bc4b8407a2d6a
+        tag: v0.95.2@sha256:7986c2afa118c9dea07d01c5e1a29555824582e92f6ee8607591d1a7178acf29
       prometheusConfigReloader:
         image:
           registry: quay.io
           repository: prometheus-operator/prometheus-config-reloader
           # artifact: type=image name=quay.io/prometheus-operator/prometheus-config-reloader
-          tag: v0.94.1@sha256:06b52bd4dbe3ed6dd5905aadaf8b9987d9da4c31d37bb86deaadae68cee2d26b
+          tag: v0.95.2@sha256:cc74ddedad4ab1c49446971f6d51302ad4303d8660a2018af925c7f62c114304
       admissionWebhooks:
         patch:
           image:
@@ -62,12 +62,12 @@ spec:
       prometheusSpec:
         priorityClassName: windsorcli-platform-critical
         # renovate: datasource=github-releases depName=prometheus/prometheus package=prometheus/prometheus
-        version: v3.15.1
+        version: v3.16.0
         image:
           registry: quay.io
           repository: prometheus/prometheus
           # artifact: type=image name=quay.io/prometheus/prometheus
-          tag: v3.15.0@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e
+          tag: v3.16.0@sha256:9332054523223e2ddc18d8101799d54a4a8d823b030c53216f063a6c117773cd
         ruleSelectorNilUsesHelmValues: false
         serviceMonitorSelectorNilUsesHelmValues: false
         podMonitorSelectorNilUsesHelmValues: false
@@ -108,12 +108,12 @@ spec:
       alertmanagerSpec:
         priorityClassName: windsorcli-platform-critical
         # renovate: datasource=github-releases depName=prometheus/alertmanager package=prometheus/alertmanager
-        version: v0.35.0
+        version: v0.35.1
         image:
           registry: quay.io
           repository: prometheus/alertmanager
           # artifact: type=image name=quay.io/prometheus/alertmanager
-          tag: v0.35.0@sha256:5f6e66c01bd610aef6dd671642a52eee775fd3a89bd8788ebada33efaf373d10
+          tag: v0.35.1@sha256:03d4e362b9948eee910802ddac55f9175b320862a2de1fdef5206c3213875a09
     nodeExporter:
       enabled: true
       replicas: 1

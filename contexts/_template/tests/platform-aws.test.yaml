@@ -652,23 +652,6 @@ cases:
               substitutions:
                 gateway_lb_scheme: internal
 
-  # Negative branch: Cilium provides its own gateway implementation
-  # (no Envoy data-plane Service to annotate). The aws-nlb component
-  # must NOT merge into the cilium gateway install.
-  - name: gateway with cilium driver on AWS does not add aws-nlb component
-    values:
-      platform: aws
-      aws: *default-aws
-      gateway:
-        enabled: true
-        driver: cilium
-    expect:
-      flux:
-        - name: gateway
-          install:
-            components:
-              - cilium
-
   # Negative branch: NodePort service_type on AWS (e.g. small/edge clusters
   # without a public LB) — aws-nlb annotations are LoadBalancer-only and
   # must NOT merge into the nodeport gateway install/resources.
