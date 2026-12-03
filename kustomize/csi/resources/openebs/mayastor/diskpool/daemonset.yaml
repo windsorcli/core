@@ -102,9 +102,9 @@ spec:
           resources:
             requests:
               cpu: 10m
-              memory: 32Mi
+              memory: 128Mi
             limits:
-              memory: 64Mi
+              memory: 256Mi
           volumeMounts:
             # Read-only access to host block devices, to check a configured disk exists.
             - name: dev
