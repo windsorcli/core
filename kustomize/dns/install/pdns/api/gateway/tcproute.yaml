@@ -1,0 +1,14 @@
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: TCPRoute
+metadata:
+  name: pdns-api
+  namespace: system-dns
+spec:
+  parentRefs:
+    - name: internal
+      namespace: system-gateway
+      sectionName: pdns-api
+  rules:
+    - backendRefs:
+        - name: pdns-api
+          port: 8081

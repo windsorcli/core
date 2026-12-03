@@ -26,8 +26,10 @@ requires:
     message: Private DNS answers on port 53, which a NodePort cannot serve; set gateway.internal.service_type to LoadBalancer.
   - when: (dns.private.pdns.api.expose ?? false) == true && dns.private.driver != 'pdns'
     message: dns.private.pdns.api.expose serves the API of the pdns driver; set dns.private.driver to pdns.
-  - when: (dns.private.pdns.api.expose ?? false) == true && dns.private.driver == 'pdns' && gateway.driver != 'cilium'
-    message: dns.private.pdns.api.expose shares the internal gateway address through Cilium; set gateway.driver to cilium.
+  - when: (dns.private.pdns.api.expose ?? false) == true && dns.private.driver == 'pdns' && gateway.enabled != true
+    message: dns.private.pdns.api.expose serves the API on the internal gateway address; set gateway.enabled to true.
+  - when: (dns.private.pdns.api.expose ?? false) == true && dns.private.driver == 'pdns' && gateway_exposure.internal == 'NodePort'
+    message: dns.private.pdns.api.expose serves the API on port 8081 of the internal gateway; set gateway.internal.service_type to LoadBalancer.
   - when: (dns.private.pdns.api.expose ?? false) == true && dns.private.driver == 'pdns'
     paths:
       - dns.private.pdns.api_key
@@ -132,7 +134,8 @@ flux:
     when: dns.private.driver == 'pdns'
     install:
       components:
-        - "${(dns.private.pdns.api.expose ?? false) == true ? 'pdns/api' : ''}"
+        - "${(dns.private.pdns.api.expose ?? false) == true && gateway.driver == 'cilium' ? 'pdns/api/cilium' : ''}"
+        - "${(dns.private.pdns.api.expose ?? false) == true && gateway.driver == 'envoy' ? 'pdns/api/gateway' : ''}"
       substitutions:
         pdns_zones: "${join(dns.private.pdns.zones ?? [], ' ')}"
         # Allowed API source CIDRs as a one-line JSON list.

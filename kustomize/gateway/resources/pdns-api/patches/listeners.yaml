@@ -1,0 +1,14 @@
+- op: add
+  path: /spec/listeners/-
+  value:
+    name: pdns-api
+    protocol: TCP
+    port: 8081
+    allowedRoutes:
+      namespaces:
+        from: Selector
+        selector:
+          matchLabels:
+            kubernetes.io/metadata.name: system-dns
+      kinds:
+        - kind: TCPRoute
