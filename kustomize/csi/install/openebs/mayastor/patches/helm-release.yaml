@@ -86,6 +86,9 @@ spec:
           enabled: false
         persistence:
           storageClass: local
+        # The etcd pre-upgrade Job blocks the upgrade that first enables Mayastor.
+        preUpgradeJob:
+          enabled: false
       preUpgradeHook:
         image:
           registry: docker.io
