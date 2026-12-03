@@ -24,6 +24,12 @@ requires:
       dns.private.driver != 'pdns-remote' && gateway.enabled == true && (workstation.runtime ?? '') == '' &&
       gateway_exposure.internal == 'NodePort'
     message: Private DNS answers on port 53, which a NodePort cannot serve; set gateway.internal.service_type to LoadBalancer.
+  - when: (dns.private.pdns.api.expose ?? false) == true && dns.private.driver != 'pdns'
+    message: dns.private.pdns.api.expose serves the API of the pdns driver; set dns.private.driver to pdns.
+  - when: (dns.private.pdns.api.expose ?? false) == true && dns.private.driver == 'pdns' && gateway.driver != 'cilium'
+    message: dns.private.pdns.api.expose shares the internal gateway address through Cilium; set gateway.driver to cilium.
+  - when: len(dns.private.pdns.zones ?? []) > 0 && dns.private.driver != 'pdns'
+    message: dns.private.pdns.zones lists zones the pdns driver creates; set dns.private.driver to pdns.
 
 # Config
 # =============================================================================
@@ -116,6 +122,18 @@ flux:
         - apiVersion: postgresql.cnpg.io/v1
           kind: Cluster
           current: status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')
+
+  # Extra PowerDNS zones, and the API on the internal gateway address when dns.private.pdns.api.expose is true.
+  - name: dns
+    when: dns.private.driver == 'pdns'
+    install:
+      components:
+        - "${(dns.private.pdns.api.expose ?? false) == true ? 'pdns/api' : ''}"
+      substitutions:
+        pdns_zones: "${join(dns.private.pdns.zones ?? [], ' ')}"
+        # Allowed API source CIDRs as a one-line JSON list.
+        pdns_api_allowed_cidrs: >-
+          ${replace(replace(toJSON(dns.private.pdns.api.allowed_cidrs ?? [network.cidr_block ?? '10.5.0.0/16']), "\n", ""), "  ", "")}
 
   # Server settings for the pdns-remote external-dns provider.
   - name: dns

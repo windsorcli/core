@@ -1444,6 +1444,26 @@ properties:
               api_key:
                 type: string
                 description: PowerDNS API key, as a secret reference. pdns generates one when unset; pdns-remote requires it.
+              zones:
+                type: array
+                items:
+                  $ref: '#/$defs/dnsHostname'
+                description: Extra zones the pdns driver creates on its server, for example zones that other clusters write to with pdns-remote.
+              api:
+                type: object
+                description: Access to the pdns driver's API from outside the cluster.
+                properties:
+                  expose:
+                    type: boolean
+                    default: false
+                    description: Serve the API over plain HTTP on port 8081 of gateway.internal.ip. Requires gateway.driver cilium.
+                  allowed_cidrs:
+                    type: array
+                    items:
+                      type: string
+                      pattern: "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"
+                    description: Source CIDRs that reach the exposed API. Defaults to network.cidr_block.
+                additionalProperties: false
             additionalProperties: false
         additionalProperties: false
     additionalProperties: false

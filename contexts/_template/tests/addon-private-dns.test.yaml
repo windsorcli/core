@@ -1062,3 +1062,122 @@ cases:
           install:
             components:
               - pdns
+
+  - name: pdns driver creates extra zones and keeps its API in the cluster by default
+    values:
+      platform: metal
+      dns:
+        private_domain: internal.example.com
+        private:
+          driver: pdns
+          pdns:
+            api_key: test-api-key
+            zones:
+              - home.example.com
+              - lab.example.com
+      gateway:
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: dns
+          install:
+            substitutions:
+              pdns_zones: home.example.com lab.example.com
+              pdns_api_allowed_cidrs: '["10.5.0.0/16"]'
+    exclude:
+      flux:
+        - name: dns
+          install:
+            components:
+              - pdns/api
+
+  - name: pdns API expose adds the api component with the given source CIDRs
+    values:
+      platform: metal
+      dns:
+        private_domain: internal.example.com
+        private:
+          driver: pdns
+          pdns:
+            api_key: test-api-key
+            api:
+              expose: true
+              allowed_cidrs:
+                - 192.168.3.0/24
+                - 10.9.0.0/16
+      gateway:
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: dns
+          install:
+            components:
+              - pdns
+              - pdns/cilium
+              - pdns/api
+            substitutions:
+              pdns_zones: ""
+              pdns_api_allowed_cidrs: '["192.168.3.0/24","10.9.0.0/16"]'
+              dns_loadbalancer_ip: "10.5.1.10"
+
+  - name: pdns API expose with the envoy gateway fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: internal.example.com
+        private:
+          driver: pdns
+          pdns:
+            api_key: test-api-key
+            api:
+              expose: true
+      gateway:
+        enabled: true
+        driver: envoy
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: pdns API expose with the coredns driver fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: internal.example.com
+        private:
+          driver: coredns
+          pdns:
+            api:
+              expose: true
+      gateway:
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: pdns zones with the pdns-remote driver fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: internal.example.com
+        private:
+          driver: pdns-remote
+          pdns:
+            url: http://pdns.example.com:8081
+            api_key: test-api-key
+            zones:
+              - home.example.com
+      gateway:
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
