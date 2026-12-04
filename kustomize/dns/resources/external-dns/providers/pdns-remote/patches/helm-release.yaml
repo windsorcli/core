@@ -7,6 +7,8 @@ spec:
   values:
     provider:
       name: pdns
+    podLabels:
+      use-custom-ca: "true"
     env:
       - name: EXTERNAL_DNS_PDNS_SERVER
         value: ${pdns_url}

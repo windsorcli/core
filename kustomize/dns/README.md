@@ -38,7 +38,8 @@ selections.
 
 `external-dns` runs everywhere DNS publication is needed and watches
 Gateway / HTTPRoute resources. The install tier creates the `system-dns`
-namespace. The resources tier holds the one ServiceAccount every instance
+namespace, labelled `use-custom-ca: "true"` so it receives the cluster trust
+bundle. The resources tier holds the one ServiceAccount every instance
 shares (the `account` variant) and runs one instance per zone as a named
 variant (`public`, `private`), each with its own HelmRepository. The
 provider component selects where each instance writes records. coredns and
@@ -267,12 +268,25 @@ Envoy gateway.
 Another cluster can write records into this server with the `pdns-remote`
 driver. On the serving cluster, list the zones the other cluster writes to
 in `dns.private.pdns.zones`, and set `dns.private.pdns.api.expose` to serve
-the API over plain HTTP on port 8081 of `gateway.internal.ip`. Under the
+the API over TLS on port 8443 of the internal gateway address. A sidecar in
+the PowerDNS pod terminates TLS with a certificate from the cluster CA, valid
+for `pdns-api.<dns.private_domain>` and `gateway.internal.ip`. Under the
 Cilium gateway, a LoadBalancer Service shares that address. Under the Envoy
-gateway, a TCP listener on the internal Gateway routes to the API, which
-requires `gateway.internal.service_type: LoadBalancer`. Both paths admit only
-sources in `dns.private.pdns.api.allowed_cidrs`, which defaults to
+gateway, a TCP listener on the internal Gateway passes the TLS connection
+through to the sidecar, which requires
+`gateway.internal.service_type: LoadBalancer`. Both paths admit only sources
+in `dns.private.pdns.api.allowed_cidrs`, which defaults to
 `network.cidr_block`.
+
+The writing cluster trusts the serving cluster's CA by listing it in
+`pki.trusted_cas`. Its external-dns pods carry the `use-custom-ca: "true"`
+label, so the injection policy mounts the cluster trust bundle into them. The
+injection policy requires `policies.enabled`. Read the CA from the serving
+cluster:
+
+```bash
+windsor exec -- kubectl -n system-dns get secret pdns-api-tls -o jsonpath='{.data.ca\.crt}' | base64 -d
+```
 
 ```yaml
 # Serving cluster
@@ -294,7 +308,13 @@ dns:
   private:
     driver: pdns-remote
     pdns:
-      url: http://192.168.3.41:8081
+      url: https://192.168.3.41:8443
+pki:
+  trusted_cas:
+    - |
+      -----BEGIN CERTIFICATE-----
+      ...
+      -----END CERTIFICATE-----
 ```
 
 Exposing the API requires `dns.private.pdns.api_key` on the serving cluster.
@@ -320,6 +340,7 @@ The writing cluster's `dns.private.pdns.api_key` MUST equal it.
 | `external_dns_service_account_email` | `service-account/providers/google` is enabled | Email of the external-dns Google Service Account, set on the shared ServiceAccount. Sourced from `terraform_output('cluster', 'external_dns_service_account_email')`. |
 | `txt_owner_id` | a `resources/external-dns` instance uses a registry-backed provider | Unique TXT-record owner ID for external-dns's registry. Keeps multiple external-dns instances in the same zone from clobbering each other's records. Threaded via Flux postBuild from the `values-dns` ConfigMap the CLI generates. |
 | `pdns_zones` | `pdns` is enabled | Space-separated extra zones the zone-init Job creates. `dns.private.pdns.zones`, or empty. |
+| `pdns_api_ip_addresses` | `pdns/api` is enabled | JSON list of IP SANs on the API certificate. `[gateway.internal.ip]`, or `[]` when unset. |
 | `pdns_api_allowed_cidrs` | `pdns/api/cilium` or `pdns/api/gateway` is enabled | JSON list of source CIDRs that reach the exposed API. `dns.private.pdns.api.allowed_cidrs`, defaulting to `[network.cidr_block]`. |
 | `dns_loadbalancer_ip` | `coredns/cilium`, `pdns/cilium` or `pdns/api/cilium` is enabled | External IP for the coredns or PowerDNS Service, shared with the internal gateway. Sourced from `gateway.internal.ip`. |
 
@@ -407,7 +428,7 @@ Patches the HelmRelease for the PowerDNS provider. The instance writes through `
 
 _Enabled when `dns.private.driver: pdns-remote`._
 
-Patches the HelmRelease for the PowerDNS provider against an existing server. The instance writes through `dns.private.pdns.url` and `dns.private.pdns.server_id` with the key from the `pdns-api` Secret. The zones MUST already exist on the server. The driver installs no server, database or zone-init Job.
+Patches the HelmRelease for the PowerDNS provider against an existing server. The instance writes through `dns.private.pdns.url` and `dns.private.pdns.server_id` with the key from the `pdns-api` Secret. The zones MUST already exist on the server. The driver installs no server, database or zone-init Job. The pods carry the `use-custom-ca: "true"` label, which mounts the cluster trust bundle with the `pki.trusted_cas` roots.
 
 ### `resources/external-dns/sources/gateway-httproute`
 
@@ -440,7 +461,7 @@ Helm release of `coredns` in `system-dns`. In-cluster private DNS server. Serves
 
 _Enabled when `dns.private.driver: pdns`._
 
-PowerDNS Authoritative in `system-dns`: a Deployment, a ConfigMap, the `pdns` Service on port 53 and the `pdns-api` ClusterIP Service on port 8081. The `pdns-db` CloudNativePG Cluster holds the zones. A Job applies the numbered SQL files in `install/pdns/database/migrations/` in order and records each in `schema_migrations`, and PowerDNS waits for the latest version before it starts. The `pdns-zone-init` Job creates the private zone, the public zone where PowerDNS serves it, and the zones in `dns.private.pdns.zones` through the API. The API accepts connections from external-dns and the zone-init Job, and from the sources of the `api/cilium` or `api/gateway` component when one is enabled, the database accepts PowerDNS, the migration Job, its own instances and the database operator, and port 53 accepts any source. The pods read the API key and the database credentials from Secrets.
+PowerDNS Authoritative in `system-dns`: a Deployment, a ConfigMap, the `pdns` Service on port 53 and the `pdns-api` ClusterIP Service on port 8081. The `pdns-db` CloudNativePG Cluster holds the zones. A Job applies the numbered SQL files in `install/pdns/database/migrations/` in order and records each in `schema_migrations`, and PowerDNS waits for the latest version before it starts. The `pdns-zone-init` Job creates the private zone, the public zone where PowerDNS serves it, and the zones in `dns.private.pdns.zones` through the API. The API accepts connections from external-dns and the zone-init Job, and the TLS sidecar accepts the sources of the `api/cilium` or `api/gateway` component when one is enabled, the database accepts PowerDNS, the migration Job, its own instances and the database operator, and port 53 accepts any source. The pods read the API key and the database credentials from Secrets.
 
 | Variant | Enabled when | Effect |
 |---|---|---|
@@ -449,8 +470,9 @@ PowerDNS Authoritative in `system-dns`: a Deployment, a ConfigMap, the `pdns` Se
 | `loadbalancer` | `dns.private.driver: pdns` AND `gateway.driver == 'cilium'` | Sets the `pdns` Service to type LoadBalancer. |
 | `cilium` | `dns.private.driver: pdns` AND `gateway.driver == 'cilium'` | LBIPAM annotations that share the internal gateway's address at `${dns_loadbalancer_ip}`. |
 | `gateway` | `dns.private.driver: pdns` AND `gateway.driver == 'envoy'` AND `gateway.enabled: true` | TCPRoute and UDPRoute on port 53 through the internal gateway. |
-| `api/cilium` | `dns.private.driver: pdns` AND `dns.private.pdns.api.expose: true` AND `gateway.driver: cilium` | Sets `pdns-api` to type LoadBalancer on `${dns_loadbalancer_ip}` with `loadBalancerSourceRanges` from `${pdns_api_allowed_cidrs}`. A CiliumNetworkPolicy admits port 8081 from those CIDRs and from other nodes, which forward load-balancer traffic with their own address. |
-| `api/gateway` | `dns.private.driver: pdns` AND `dns.private.pdns.api.expose: true` AND `gateway.driver: envoy` | Adds a TCPRoute from the `pdns-api` listener on the internal Gateway to `pdns-api`. A SecurityPolicy admits clients in `${pdns_api_allowed_cidrs}` and denies the rest. A NetworkPolicy admits port 8081 from the internal gateway's Envoy pods. |
+| `api` | `dns.private.driver: pdns` AND `dns.private.pdns.api.expose: true` | Adds a ghostunnel sidecar that serves the API over TLS on port 8443, the `pdns-api-tls` ClusterIP Service, and the `pdns-api-tls` Certificate from the `private` ClusterIssuer with IP SANs from `${pdns_api_ip_addresses}`. |
+| `api/cilium` | `dns.private.driver: pdns` AND `dns.private.pdns.api.expose: true` AND `gateway.driver: cilium` | Sets `pdns-api-tls` to type LoadBalancer on `${dns_loadbalancer_ip}` with `loadBalancerSourceRanges` from `${pdns_api_allowed_cidrs}`. A CiliumNetworkPolicy admits port 8443 from those CIDRs and from other nodes, which forward load-balancer traffic with their own address. |
+| `api/gateway` | `dns.private.driver: pdns` AND `dns.private.pdns.api.expose: true` AND `gateway.driver: envoy` | Adds a TCPRoute from the `pdns-api` listener on the internal Gateway to `pdns-api-tls`. A SecurityPolicy admits clients in `${pdns_api_allowed_cidrs}` and denies the rest. A NetworkPolicy admits port 8443 from the internal gateway's Envoy pods. |
 
 ## Dependencies
 

@@ -3,7 +3,7 @@
   value:
     name: pdns-api
     protocol: TCP
-    port: 8081
+    port: 8443
     allowedRoutes:
       namespaces:
         from: Selector

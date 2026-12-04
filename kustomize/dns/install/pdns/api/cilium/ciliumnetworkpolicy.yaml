@@ -11,12 +11,12 @@ spec:
     - fromCIDR: ${pdns_api_allowed_cidrs}
       toPorts:
         - ports:
-            - port: "8081"
+            - port: "8443"
               protocol: TCP
     # Load balancer traffic another node forwards arrives SNATed to that node's address.
     - fromEntities:
         - remote-node
       toPorts:
         - ports:
-            - port: "8081"
+            - port: "8443"
               protocol: TCP

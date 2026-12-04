@@ -3,4 +3,4 @@ kind: Component
 resources:
   - ciliumnetworkpolicy.yaml
 patches:
-  - path: patches/service-api.yaml
+  - path: patches/service-api-tls.yaml

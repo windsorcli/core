@@ -1436,7 +1436,7 @@ properties:
             properties:
               url:
                 $ref: '#/$defs/httpUrl'
-                description: Base URL of the PowerDNS API, for example http://pdns.example.com:8081. Required for the pdns-remote driver.
+                description: Base URL of the PowerDNS API, for example https://10.5.1.11:8443. Required for the pdns-remote driver.
               server_id:
                 type: string
                 default: localhost
@@ -1456,7 +1456,7 @@ properties:
                   expose:
                     type: boolean
                     default: false
-                    description: Serve the API over plain HTTP on port 8081 of gateway.internal.ip. Requires gateway.driver cilium.
+                    description: Serve the API over TLS on port 8443 of the internal gateway, with a certificate from the cluster CA.
                   allowed_cidrs:
                     type: array
                     items:

@@ -29,7 +29,7 @@ requires:
   - when: (dns.private.pdns.api.expose ?? false) == true && dns.private.driver == 'pdns' && gateway.enabled != true
     message: dns.private.pdns.api.expose serves the API on the internal gateway address; set gateway.enabled to true.
   - when: (dns.private.pdns.api.expose ?? false) == true && dns.private.driver == 'pdns' && gateway_exposure.internal == 'NodePort'
-    message: dns.private.pdns.api.expose serves the API on port 8081 of the internal gateway; set gateway.internal.service_type to LoadBalancer.
+    message: dns.private.pdns.api.expose serves the API on port 8443 of the internal gateway; set gateway.internal.service_type to LoadBalancer.
   - when: (dns.private.pdns.api.expose ?? false) == true && dns.private.driver == 'pdns'
     paths:
       - dns.private.pdns.api_key
@@ -129,11 +129,12 @@ flux:
           kind: Cluster
           current: status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')
 
-  # Extra PowerDNS zones, and the API on the internal gateway address when dns.private.pdns.api.expose is true.
+  # Extra PowerDNS zones, and the API over TLS on the internal gateway address when dns.private.pdns.api.expose is true.
   - name: dns
     when: dns.private.driver == 'pdns'
     install:
       components:
+        - "${(dns.private.pdns.api.expose ?? false) == true ? 'pdns/api' : ''}"
         - "${(dns.private.pdns.api.expose ?? false) == true && gateway.driver == 'cilium' ? 'pdns/api/cilium' : ''}"
         - "${(dns.private.pdns.api.expose ?? false) == true && gateway.driver == 'envoy' ? 'pdns/api/gateway' : ''}"
       substitutions:
@@ -141,6 +142,9 @@ flux:
         # Allowed API source CIDRs as a one-line JSON list.
         pdns_api_allowed_cidrs: >-
           ${replace(replace(toJSON(dns.private.pdns.api.allowed_cidrs ?? [network.cidr_block ?? '10.5.0.0/16']), "\n", ""), "  ", "")}
+        # API certificate IP SANs as a one-line JSON list, holding the internal gateway address when it is set.
+        pdns_api_ip_addresses: >-
+          ${(gateway_endpoints.internal_ip ?? '') == '' ? '[]' : '["' + gateway_endpoints.internal_ip + '"]'}
 
   # Server settings for the pdns-remote external-dns provider.
   - name: dns

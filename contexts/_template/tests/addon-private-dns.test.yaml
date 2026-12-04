@@ -1092,6 +1092,7 @@ cases:
         - name: dns
           install:
             components:
+              - pdns/api
               - pdns/api/cilium
               - pdns/api/gateway
 
@@ -1121,10 +1122,12 @@ cases:
             components:
               - pdns
               - pdns/cilium
+              - pdns/api
               - pdns/api/cilium
             substitutions:
               pdns_zones: ""
               pdns_api_allowed_cidrs: '["192.168.3.0/24","10.9.0.0/16"]'
+              pdns_api_ip_addresses: '["10.5.1.10"]'
               dns_loadbalancer_ip: "10.5.1.10"
 
   - name: pdns API expose under the envoy gateway routes the API through an internal gateway listener
@@ -1154,9 +1157,11 @@ cases:
             components:
               - pdns
               - pdns/gateway
+              - pdns/api
               - pdns/api/gateway
             substitutions:
               pdns_api_allowed_cidrs: '["192.168.3.0/24"]'
+              pdns_api_ip_addresses: '["10.5.1.10"]'
         - name: gateway
           resources:
             - name: internal

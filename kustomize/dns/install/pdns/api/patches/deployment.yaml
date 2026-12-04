@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pdns
+  namespace: system-dns
+spec:
+  template:
+    spec:
+      containers:
+        - name: tls
+          # artifact: type=image name=docker.io/ghostunnel/ghostunnel
+          image: docker.io/ghostunnel/ghostunnel:v1.11.5-distroless@sha256:a3199c5d87b90ebcaf83ac03ae4ae0c229e41118b6fc7ec5a7a4deb38ec6f0a4
+          args:
+            - server
+            - --listen=0.0.0.0:8443
+            - --target=127.0.0.1:8081
+            - --cert=/etc/pdns-api-tls/tls.crt
+            - --key=/etc/pdns-api-tls/tls.key
+            - --disable-authentication
+            - --timed-reload=1h
+          ports:
+            - name: api-tls
+              containerPort: 8443
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: api-tls
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: api-tls
+              mountPath: /etc/pdns-api-tls
+              readOnly: true
+      volumes:
+        - name: api-tls
+          secret:
+            secretName: pdns-api-tls

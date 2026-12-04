@@ -10,5 +10,5 @@ spec:
       sectionName: pdns-api
   rules:
     - backendRefs:
-        - name: pdns-api
-          port: 8081
+        - name: pdns-api-tls
+          port: 8443

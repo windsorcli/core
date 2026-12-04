@@ -438,7 +438,7 @@ Patches the internal Gateway with `external-dns.alpha.kubernetes.io/target: ${ga
 
 _Enabled when internal gateway AND `gateway.driver` is not `cilium` AND `dns.private.driver: pdns` AND `dns.private.pdns.api.expose: true`._
 
-Adds a TCP listener on port 8081 to the internal Gateway that admits TCPRoutes from `system-dns`.
+Adds a TCP listener on port 8443 to the internal Gateway that admits TCPRoutes from `system-dns`.
 
 ### `lb-address`
 
