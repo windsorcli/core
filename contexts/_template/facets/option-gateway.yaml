@@ -123,6 +123,10 @@ requires:
       (gateway_endpoints.internal_enabled == true && (dns.private_domain ?? '') == '' &&
       (gateway.internal.https ?? true) == true && (gateway.internal.tls.cert ?? '') == ''))
     message: A gateway without a domain needs gateway.<name>.tls.cert, or gateway.<name>.https set to false.
+  - when: >-
+      ((gateway.external.default_host ?? '') != '' && (dns.public_domain ?? '') == '') ||
+      ((gateway.internal.default_host ?? '') != '' && (dns.private_domain ?? '') == '')
+    message: gateway.external.default_host needs dns.public_domain, and gateway.internal.default_host needs dns.private_domain.
 
 # Config
 # =============================================================================
@@ -258,6 +262,10 @@ flux:
           - >-
             ${gateway.driver != 'cilium' && gateway_endpoints.external_https == true && (dns.public_domain ?? '') != '' &&
             (tunnel.driver ?? '') == '' ? 'envoy/default-404/external-dns' : ''}
+          # Redirects the bare domain to gateway.external.default_host under it.
+          - >-
+            ${gateway_endpoints.external_https == true && (gateway.external.default_host ?? '') != '' ?
+            'default-host' : ''}
           - >-
             ${load_balancer.enabled == true && gateway_endpoints.external_mode == 'loadbalancer' && (gateway_endpoints.external_ip ?? '') != '' ?
             'lb-address' : ''}
@@ -266,6 +274,7 @@ flux:
           gateway_tls_secret: "${(gateway.external.tls.cert ?? '') != '' ? 'external-supplied-tls' : 'external-web-tls'}"
           gateway_class_name: ${gateway.driver}
           gateway_domain: "${dns.public_domain ?? ''}"
+          gateway_default_host: "${gateway.external.default_host ?? ''}"
           gateway_cert_issuer: "${tls_effective.external_issuer}"
           gateway_lb_scheme: internet-facing
           gateway_loadbalancer_ip: >-
@@ -327,6 +336,9 @@ flux:
             ${gateway.driver != 'cilium' && gateway_endpoints.internal_https == true && (dns.private_domain ?? '') != '' ?
             'envoy/default-404/external-dns' : ''}
           - >-
+            ${gateway_endpoints.internal_https == true && (gateway.internal.default_host ?? '') != '' ?
+            'default-host' : ''}
+          - >-
             ${gateway.driver != 'cilium' && dns.private.driver in ['coredns', 'pdns'] && (dns.private_domain ?? '') != '' ?
             'dns' : ''}
           - >-
@@ -341,6 +353,7 @@ flux:
           gateway_tls_secret: "${(gateway.internal.tls.cert ?? '') != '' ? 'internal-supplied-tls' : 'internal-web-tls'}"
           gateway_class_name: ${gateway.driver}
           gateway_domain: "${dns.private_domain ?? ''}"
+          gateway_default_host: "${gateway.internal.default_host ?? ''}"
           gateway_cert_issuer: "${tls_effective.internal_issuer}"
           gateway_lb_scheme: internal
           gateway_loadbalancer_ip: >-

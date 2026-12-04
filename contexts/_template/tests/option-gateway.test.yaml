@@ -2711,3 +2711,107 @@ cases:
                 - private-issuer/acme
                 - private-issuer/acme/eab
                 - private-issuer/acme/ca-bundle
+
+  - name: internal default_host redirects the private domain
+    values:
+      platform: metal
+      dns:
+        private_domain: home.example.com
+      gateway:
+        driver: envoy
+        internal:
+          ip: "10.5.1.10"
+          default_host: home-assistant
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        cni:
+          driver: flannel
+    expect:
+      flux:
+        - name: gateway
+          resources:
+            - name: internal
+              components:
+                - envoy/default-404/external-dns
+                - default-host
+              substitutions:
+                gateway_domain: home.example.com
+                gateway_default_host: home-assistant
+
+  - name: external default_host redirects the public domain on cilium
+    values:
+      platform: metal
+      dns:
+        public_domain: example.com
+      gateway:
+        driver: cilium
+        external:
+          ip: "10.5.1.11"
+          default_host: www
+          tls:
+            issuer: selfsigned
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: gateway
+          resources:
+            - name: external
+              components:
+                - cilium
+                - default-host
+              substitutions:
+                gateway_domain: example.com
+                gateway_default_host: www
+
+  - name: unset default_host adds no redirect
+    values:
+      platform: metal
+      dns:
+        public_domain: example.com
+        private_domain: home.example.com
+      gateway:
+        driver: envoy
+        internal:
+          ip: "10.5.1.10"
+        external:
+          ip: "10.5.1.11"
+          tls:
+            issuer: selfsigned
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        cni:
+          driver: flannel
+    exclude:
+      flux:
+        - name: gateway
+          resources:
+            - name: internal
+              components:
+                - default-host
+            - name: external
+              components:
+                - default-host
+
+  - name: default_host on a gateway without a domain fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: home.example.com
+      gateway:
+        driver: envoy
+        internal:
+          ip: "10.5.1.10"
+        external:
+          enabled: true
+          ip: "10.5.1.11"
+          https: false
+          default_host: www
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        cni:
+          driver: flannel
+    expectError: true
