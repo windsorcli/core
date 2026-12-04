@@ -126,6 +126,37 @@ cases:
           path: gitops/flux
           destroy: false
 
+  # gitops.git credentials take precedence over the workstation git server credentials.
+  - name: gitops git credentials override workstation git credentials
+    values:
+      platform: docker
+      workstation:
+        runtime: colima
+        git:
+          username: ws-user
+          password: ws-pass
+      gitops:
+        git:
+          username: test-user
+          password: test-token
+      dns: *default-dns
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+    terraformOutputs: *default-terraform-outputs
+    expect:
+      terraform:
+        - name: gitops
+          path: gitops/flux
+          inputs:
+            git_username: test-user
+            git_password: test-token
+
   # Edge: cluster.enabled false with workstation enabled → no cluster, no flux (compute and gitops not run)
   - name: cluster disabled with workstation yields no cluster terraform
     values:

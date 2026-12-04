@@ -1569,6 +1569,25 @@ properties:
             default: local
             description: Flux GitRepository name used as the primary source for reconciliations.
         additionalProperties: false
+      git:
+        type: object
+        properties:
+          ssh_private_key:
+            type: string
+            sensitive: true
+            description: SSH private key Flux uses to clone a private GitOps repository. Set with ssh_public_key.
+          ssh_public_key:
+            type: string
+            sensitive: true
+            description: SSH public key paired with ssh_private_key. Setting it selects SSH authentication for the flux-system secret.
+          username:
+            type: string
+            description: Username Flux uses for HTTPS authentication to a private GitOps repository. Ignored when ssh_public_key is set.
+          password:
+            type: string
+            sensitive: true
+            description: Password or personal access token Flux uses for HTTPS authentication to a private GitOps repository. Ignored when ssh_public_key is set.
+        additionalProperties: false
       webhook:
         type: object
         properties:
