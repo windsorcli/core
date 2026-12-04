@@ -155,8 +155,8 @@ terraform:
           floor(cluster_resources_effective.controlplanes.memory / 2),
           10
         )))}
-      git_username: ${workstation.git.username ?? "local"}
-      git_password: ${workstation.git.password ?? "local"}
+      git_username: ${gitops.git.username ?? workstation.git.username ?? "local"}
+      git_password: ${gitops.git.password ?? workstation.git.password ?? "local"}
       webhook_token: ${gitops.webhook.token ?? "abcdef123456"}
 
 

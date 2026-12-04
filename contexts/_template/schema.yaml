@@ -1560,6 +1560,13 @@ properties:
             type: string
             sensitive: true
             description: SSH public key paired with ssh_private_key. Setting it selects SSH authentication for the flux-system secret.
+          username:
+            type: string
+            description: Username Flux uses for HTTPS authentication to a private GitOps repository. Ignored when ssh_public_key is set.
+          password:
+            type: string
+            sensitive: true
+            description: Password or personal access token Flux uses for HTTPS authentication to a private GitOps repository. Ignored when ssh_public_key is set.
         additionalProperties: false
       webhook:
         type: object

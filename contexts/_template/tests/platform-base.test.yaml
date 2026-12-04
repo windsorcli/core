@@ -1377,6 +1377,25 @@ cases:
             ssh_private_key: test-private-key
             ssh_public_key: test-public-key
 
+  # gitops.git.username and password reach the gitops stack as HTTPS credentials.
+  - name: gitops git username and password pass to the gitops stack
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      gitops:
+        git:
+          username: test-user
+          password: test-token
+    expect:
+      terraform:
+        - name: gitops
+          inputs:
+            git_username: test-user
+            git_password: test-token
+
   # Unset gitops.git keys leave the gitops stack on its username and password auth.
   - name: gitops git ssh keys unset keeps the gitops stack defaults
     values:
