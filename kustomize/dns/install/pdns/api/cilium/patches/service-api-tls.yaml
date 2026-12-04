@@ -9,4 +9,5 @@ metadata:
     lbipam.cilium.io/sharing-cross-namespace: "*"
 spec:
   type: LoadBalancer
+  allocateLoadBalancerNodePorts: false
   loadBalancerSourceRanges: ${pdns_api_allowed_cidrs}
