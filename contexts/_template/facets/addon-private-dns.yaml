@@ -17,6 +17,10 @@ requires:
       - dns.private.pdns.url
       - dns.private.pdns.api_key
     message: An existing PowerDNS server is reached through its API URL and key.
+  - when: >-
+      dns.private.driver == 'pdns-remote' && (dns.private.pdns.url ?? '') startsWith 'https://' &&
+      (policies.enabled ?? true) == false
+    message: dns.private.pdns.url over https trusts the server's CA from pki.trusted_cas, which requires policies.enabled.
   - when: dns.private.driver == 'pdns' && database.postgres.enabled == false
     message: The pdns driver stores its zones in the in-cluster PostgreSQL database; unset database.postgres.enabled or set it to true.
   # Workstation contexts reach the server through the node port instead.
