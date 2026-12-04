@@ -330,6 +330,9 @@ flux:
             ${gateway.driver != 'cilium' && dns.private.driver in ['coredns', 'pdns'] && (dns.private_domain ?? '') != '' ?
             'dns' : ''}
           - >-
+            ${gateway.driver != 'cilium' && dns.private.driver == 'pdns' && (dns.private.pdns.api.expose ?? false) == true ?
+            'pdns-api' : ''}
+          - >-
             ${load_balancer.enabled == true && gateway_endpoints.internal_mode == 'loadbalancer' && (gateway_endpoints.internal_ip ?? '') != '' ?
             'lb-address' : ''}
           - "${(gitops.mode ?? 'push') == 'push' ? 'flux-webhook' : ''}"

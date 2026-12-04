@@ -987,6 +987,48 @@ cases:
       cluster: *default-cluster
     expectError: true
 
+  - name: pdns-remote driver with an https URL trusts the server CA
+    values:
+      platform: metal
+      dns:
+        private_domain: internal.example.com
+        private:
+          driver: pdns-remote
+          pdns:
+            url: https://10.5.1.11:8443
+            api_key: test-api-key
+      gateway:
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: dns
+          resources:
+            - name: private
+              substitutions:
+                pdns_url: https://10.5.1.11:8443
+
+  - name: pdns-remote driver with an https URL and policies disabled fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: internal.example.com
+        private:
+          driver: pdns-remote
+          pdns:
+            url: https://10.5.1.11:8443
+            api_key: test-api-key
+      policies:
+        enabled: false
+      gateway:
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
   - name: pdns driver without a private domain fails composition
     values:
       platform: metal
@@ -1062,3 +1104,205 @@ cases:
           install:
             components:
               - pdns
+
+  - name: pdns driver creates extra zones and keeps its API in the cluster by default
+    values:
+      platform: metal
+      dns:
+        private_domain: internal.example.com
+        private:
+          driver: pdns
+          pdns:
+            api_key: test-api-key
+            zones:
+              - home.example.com
+              - lab.example.com
+      gateway:
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: dns
+          install:
+            substitutions:
+              pdns_zones: home.example.com lab.example.com
+              pdns_api_allowed_cidrs: '["10.5.0.0/16"]'
+    exclude:
+      flux:
+        - name: dns
+          install:
+            components:
+              - pdns/api
+              - pdns/api/cilium
+              - pdns/api/gateway
+
+  - name: pdns API expose under the cilium gateway adds the cilium api component with the given source CIDRs
+    values:
+      platform: metal
+      dns:
+        private_domain: internal.example.com
+        private:
+          driver: pdns
+          pdns:
+            api_key: test-api-key
+            api:
+              expose: true
+              allowed_cidrs:
+                - 192.168.3.0/24
+                - 10.9.0.0/16
+      gateway:
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: dns
+          install:
+            components:
+              - pdns
+              - pdns/cilium
+              - pdns/api
+              - pdns/api/cilium
+            substitutions:
+              pdns_zones: ""
+              pdns_api_allowed_cidrs: '["192.168.3.0/24","10.9.0.0/16"]'
+              pdns_api_ip_addresses: '["10.5.1.10"]'
+              dns_loadbalancer_ip: "10.5.1.10"
+
+  - name: pdns API expose under the envoy gateway routes the API through an internal gateway listener
+    values:
+      platform: metal
+      dns:
+        private_domain: internal.example.com
+        private:
+          driver: pdns
+          pdns:
+            api_key: test-api-key
+            api:
+              expose: true
+              allowed_cidrs:
+                - 192.168.3.0/24
+      gateway:
+        enabled: true
+        driver: envoy
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: dns
+          install:
+            components:
+              - pdns
+              - pdns/gateway
+              - pdns/api
+              - pdns/api/gateway
+            substitutions:
+              pdns_api_allowed_cidrs: '["192.168.3.0/24"]'
+              pdns_api_ip_addresses: '["10.5.1.10"]'
+        - name: gateway
+          resources:
+            - name: internal
+              components:
+                - dns
+                - pdns-api
+    exclude:
+      flux:
+        - name: dns
+          install:
+            components:
+              - pdns/api/cilium
+
+  - name: pdns API expose with a NodePort internal gateway fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: internal.example.com
+        private:
+          driver: pdns
+          pdns:
+            api_key: test-api-key
+            api:
+              expose: true
+      gateway:
+        enabled: true
+        driver: envoy
+        internal:
+          service_type: NodePort
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: pdns API expose with the gateway disabled fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: internal.example.com
+        private:
+          driver: pdns
+          pdns:
+            api_key: test-api-key
+            api:
+              expose: true
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: pdns API expose with the coredns driver fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: internal.example.com
+        private:
+          driver: coredns
+          pdns:
+            api:
+              expose: true
+      gateway:
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: pdns zones with the pdns-remote driver fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: internal.example.com
+        private:
+          driver: pdns-remote
+          pdns:
+            url: http://pdns.example.com:8081
+            api_key: test-api-key
+            zones:
+              - home.example.com
+      gateway:
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: pdns API expose without an API key fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: internal.example.com
+        private:
+          driver: pdns
+          pdns:
+            api:
+              expose: true
+      gateway:
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true

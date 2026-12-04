@@ -17,6 +17,10 @@ requires:
       - dns.private.pdns.url
       - dns.private.pdns.api_key
     message: An existing PowerDNS server is reached through its API URL and key.
+  - when: >-
+      dns.private.driver == 'pdns-remote' && (dns.private.pdns.url ?? '') startsWith 'https://' &&
+      (policies.enabled ?? true) == false
+    message: dns.private.pdns.url over https trusts the server's CA from pki.trusted_cas, which requires policies.enabled.
   - when: dns.private.driver == 'pdns' && database.postgres.enabled == false
     message: The pdns driver stores its zones in the in-cluster PostgreSQL database; unset database.postgres.enabled or set it to true.
   # Workstation contexts reach the server through the node port instead.
@@ -24,6 +28,18 @@ requires:
       dns.private.driver != 'pdns-remote' && gateway.enabled == true && (workstation.runtime ?? '') == '' &&
       gateway_exposure.internal == 'NodePort'
     message: Private DNS answers on port 53, which a NodePort cannot serve; set gateway.internal.service_type to LoadBalancer.
+  - when: (dns.private.pdns.api.expose ?? false) == true && dns.private.driver != 'pdns'
+    message: dns.private.pdns.api.expose serves the API of the pdns driver; set dns.private.driver to pdns.
+  - when: (dns.private.pdns.api.expose ?? false) == true && dns.private.driver == 'pdns' && gateway.enabled != true
+    message: dns.private.pdns.api.expose serves the API on the internal gateway address; set gateway.enabled to true.
+  - when: (dns.private.pdns.api.expose ?? false) == true && dns.private.driver == 'pdns' && gateway_exposure.internal == 'NodePort'
+    message: dns.private.pdns.api.expose serves the API on port 8443 of the internal gateway; set gateway.internal.service_type to LoadBalancer.
+  - when: (dns.private.pdns.api.expose ?? false) == true && dns.private.driver == 'pdns'
+    paths:
+      - dns.private.pdns.api_key
+    message: Clusters that reach the exposed API authenticate with this key, so it MUST be set explicitly.
+  - when: len(dns.private.pdns.zones ?? []) > 0 && dns.private.driver != 'pdns'
+    message: dns.private.pdns.zones lists zones the pdns driver creates; set dns.private.driver to pdns.
 
 # Config
 # =============================================================================
@@ -116,6 +132,23 @@ flux:
         - apiVersion: postgresql.cnpg.io/v1
           kind: Cluster
           current: status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')
+
+  # Extra PowerDNS zones, and the API over TLS on the internal gateway address when dns.private.pdns.api.expose is true.
+  - name: dns
+    when: dns.private.driver == 'pdns'
+    install:
+      components:
+        - "${(dns.private.pdns.api.expose ?? false) == true ? 'pdns/api' : ''}"
+        - "${(dns.private.pdns.api.expose ?? false) == true && gateway.driver == 'cilium' ? 'pdns/api/cilium' : ''}"
+        - "${(dns.private.pdns.api.expose ?? false) == true && gateway.driver == 'envoy' ? 'pdns/api/gateway' : ''}"
+      substitutions:
+        pdns_zones: "${join(dns.private.pdns.zones ?? [], ' ')}"
+        # Allowed API source CIDRs as a one-line JSON list.
+        pdns_api_allowed_cidrs: >-
+          ${replace(replace(toJSON(dns.private.pdns.api.allowed_cidrs ?? [network.cidr_block ?? '10.5.0.0/16']), "\n", ""), "  ", "")}
+        # API certificate IP SANs as a one-line JSON list, holding the internal gateway address when it is set.
+        pdns_api_ip_addresses: >-
+          ${(gateway_endpoints.internal_ip ?? '') == '' ? '[]' : '["' + gateway_endpoints.internal_ip + '"]'}
 
   # Server settings for the pdns-remote external-dns provider.
   - name: dns

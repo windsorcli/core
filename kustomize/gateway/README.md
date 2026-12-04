@@ -434,6 +434,12 @@ _Enabled when internal gateway AND `dns.private_domain` is set._
 
 Patches the internal Gateway with `external-dns.alpha.kubernetes.io/target: ${gateway_dns_target}` and adds UDPRoute / TCPRoute listeners on port 53 for in-cluster DNS service exposure. Always internal -- CoreDNS is a utility surface, never internet-facing.
 
+### `pdns-api`
+
+_Enabled when internal gateway AND `gateway.driver` is not `cilium` AND `dns.private.driver: pdns` AND `dns.private.pdns.api.expose: true`._
+
+Adds a TCP listener on port 8443 to the internal Gateway that admits TCPRoutes from `system-dns`.
+
 ### `lb-address`
 
 _Enabled when `load_balancer.enabled: true` AND `gateway.<name>.ip` is set._

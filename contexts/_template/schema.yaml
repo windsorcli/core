@@ -1436,7 +1436,7 @@ properties:
             properties:
               url:
                 $ref: '#/$defs/httpUrl'
-                description: Base URL of the PowerDNS API, for example http://pdns.example.com:8081. Required for the pdns-remote driver.
+                description: Base URL of the PowerDNS API, for example https://10.5.1.11:8443. Required for the pdns-remote driver.
               server_id:
                 type: string
                 default: localhost
@@ -1444,6 +1444,26 @@ properties:
               api_key:
                 type: string
                 description: PowerDNS API key, as a secret reference. pdns generates one when unset; pdns-remote requires it.
+              zones:
+                type: array
+                items:
+                  $ref: '#/$defs/dnsHostname'
+                description: Extra zones the pdns driver creates on its server, for example zones that other clusters write to with pdns-remote.
+              api:
+                type: object
+                description: Access to the pdns driver's API from outside the cluster.
+                properties:
+                  expose:
+                    type: boolean
+                    default: false
+                    description: Serve the API over TLS on port 8443 of the internal gateway, with a certificate from the cluster CA.
+                  allowed_cidrs:
+                    type: array
+                    items:
+                      type: string
+                      pattern: "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"
+                    description: Source CIDRs that reach the exposed API. Defaults to network.cidr_block.
+                additionalProperties: false
             additionalProperties: false
         additionalProperties: false
     additionalProperties: false

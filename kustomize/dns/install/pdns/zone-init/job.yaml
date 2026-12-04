@@ -41,7 +41,7 @@ spec:
               done
           env:
             - name: ZONES
-              value: "${private_domain} ${public_domain}"
+              value: "${private_domain} ${public_domain} ${pdns_zones:=}"
             - name: PDNS_API_KEY
               valueFrom:
                 secretKeyRef:

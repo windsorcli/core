@@ -1,0 +1,22 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: pdns-api
+  namespace: system-dns
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: pdns
+  ingress:
+    - fromCIDR: ${pdns_api_allowed_cidrs}
+      toPorts:
+        - ports:
+            - port: "8443"
+              protocol: TCP
+    # Load balancer traffic another node forwards arrives SNATed to that node's address.
+    - fromEntities:
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "8443"
+              protocol: TCP
