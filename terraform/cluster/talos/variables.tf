@@ -104,7 +104,7 @@ variable "vip_interface" {
 }
 
 variable "controlplanes" {
-  description = "A list of machine configuration details for control planes. endpoint defaults to node."
+  description = "A list of machine configuration details for control planes. endpoint defaults to node. installer names the Image Factory installer for a node without install_image or overlay, and patches the node's install image after the role patches."
   type = list(object({
     endpoint = optional(string)
     node     = string
@@ -128,6 +128,7 @@ variable "controlplanes" {
     wipe_disk         = optional(bool, true)
     extra_kernel_args = optional(list(string), [])
     install_image     = optional(string)
+    installer         = optional(string)
     overlay = optional(object({
       name  = string
       image = string
@@ -141,10 +142,15 @@ variable "controlplanes" {
     condition     = alltrue([for controlplane in var.controlplanes : alltrue([for doc in split("\n---\n", controlplane.config_patches) : doc == "" || can(yamldecode(doc))])])
     error_message = "Each controlplane's config_patches must be an empty string or valid YAML documents."
   }
+
+  validation {
+    condition     = alltrue([for n in var.controlplanes : n.installer == null || contains(["installer", "nocloud-installer"], n.installer)])
+    error_message = "Each controlplane's installer must be installer or nocloud-installer."
+  }
 }
 
 variable "workers" {
-  description = "A list of machine configuration details. endpoint defaults to node."
+  description = "A list of machine configuration details. endpoint defaults to node. installer names the Image Factory installer for a node without install_image or overlay, and patches the node's install image after the role patches."
   type = list(object({
     endpoint = optional(string)
     node     = string
@@ -168,6 +174,7 @@ variable "workers" {
     wipe_disk         = optional(bool, true)
     extra_kernel_args = optional(list(string), [])
     install_image     = optional(string)
+    installer         = optional(string)
     overlay = optional(object({
       name  = string
       image = string
@@ -180,6 +187,11 @@ variable "workers" {
   validation {
     condition     = alltrue([for worker in var.workers : alltrue([for doc in split("\n---\n", worker.config_patches) : doc == "" || can(yamldecode(doc))])])
     error_message = "Each worker's config_patches must be an empty string or valid YAML documents."
+  }
+
+  validation {
+    condition     = alltrue([for n in var.workers : n.installer == null || contains(["installer", "nocloud-installer"], n.installer)])
+    error_message = "Each worker's installer must be installer or nocloud-installer."
   }
 }
 

@@ -831,3 +831,83 @@ run "endpoint_defaults_to_node" {
     error_message = "worker endpoint should default to node"
   }
 }
+
+# Verifies that a node's installer sets its install image in a patch after the role patches
+run "installer_patches_install_image_after_role_patches" {
+  command = plan
+
+  override_resource {
+    target          = talos_image_factory_schematic.overlay["rpi_generic"]
+    override_during = plan
+    values = {
+      id = "rpigen"
+    }
+  }
+
+  variables {
+    talos_version         = "1.14.6"
+    common_config_patches = "machine:\n  install:\n    image: factory.talos.dev/nocloud-installer/abc:v1.14.6\n"
+    worker_config_patches = "machine:\n  sysctls:\n    vm.swappiness: \"10\"\n"
+    controlplanes = [
+      {
+        endpoint = "10.0.0.10:50000"
+        node     = "10.0.0.10"
+      }
+    ]
+    workers = [
+      {
+        endpoint = "10.0.0.20:50000"
+        node     = "10.0.0.20"
+      },
+      {
+        endpoint       = "10.0.0.21:50000"
+        node           = "10.0.0.21"
+        installer      = "installer"
+        overlay        = { name = "rpi_generic", image = "siderolabs/sbc-raspberrypi" }
+        config_patches = "machine:\n  sysctls:\n    vm.dirty_ratio: \"5\"\n"
+      },
+      {
+        endpoint  = "10.0.0.22:50000"
+        node      = "10.0.0.22"
+        installer = "installer"
+      }
+    ]
+  }
+
+  assert {
+    condition     = local.controlplane_config_patches[0] == [var.common_config_patches]
+    error_message = "A node without installer should get no install image patch"
+  }
+  assert {
+    condition     = local.worker_config_patches[0] == [var.common_config_patches, var.worker_config_patches]
+    error_message = "A worker without installer should get no install image patch"
+  }
+  assert {
+    condition     = length(local.worker_config_patches[1]) == 4 && yamldecode(local.worker_config_patches[1][2]).machine.install.image == "factory.talos.dev/metal-installer/rpigen:v1.14.6" && local.worker_config_patches[1][3] == var.workers[1].config_patches
+    error_message = "An overlay node with installer should patch its overlay installer between the role and node patches"
+  }
+  assert {
+    condition     = yamldecode(local.worker_config_patches[2][2]).machine.install.image == "factory.talos.dev/installer/376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba:v1.14.6"
+    error_message = "A plain node with installer should patch the named stock installer"
+  }
+  assert {
+    condition     = module.workers[2].install_image == "factory.talos.dev/installer/376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba:v1.14.6"
+    error_message = "A plain node with installer should install from the named stock installer"
+  }
+}
+
+# Verifies that an unknown installer is rejected
+run "installer_rejects_unknown_value" {
+  command = plan
+
+  variables {
+    controlplanes = [
+      {
+        node      = "10.0.0.10"
+        installer = "bogus-installer"
+      }
+    ]
+  }
+
+  expect_failures = [var.controlplanes]
+}

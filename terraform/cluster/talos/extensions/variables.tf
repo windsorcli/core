@@ -36,31 +36,43 @@ variable "installer" {
 }
 
 variable "controlplanes" {
-  description = "List of controlplane nodes to upgrade. Only node is required. A node's overlay adds its board overlay to the extensions schematic. A node's install_image replaces the extensions installer and MUST carry the extensions."
+  description = "List of controlplane nodes to upgrade. Only node is required. A node's overlay adds its board overlay to the extensions schematic. A node's install_image replaces the extensions installer and MUST carry the extensions. A node's installer replaces var.installer."
   type = list(object({
     node          = string
     endpoint      = optional(string)
     install_image = optional(string)
+    installer     = optional(string)
     overlay = optional(object({
       name  = string
       image = string
     }))
   }))
   default = []
+
+  validation {
+    condition     = alltrue([for n in var.controlplanes : n.installer == null || contains(["installer", "nocloud-installer"], n.installer)])
+    error_message = "Each node's installer must be installer or nocloud-installer."
+  }
 }
 
 variable "workers" {
-  description = "List of worker nodes to upgrade. Only node is required. A node's overlay adds its board overlay to the extensions schematic. A node's install_image replaces the extensions installer and MUST carry the extensions."
+  description = "List of worker nodes to upgrade. Only node is required. A node's overlay adds its board overlay to the extensions schematic. A node's install_image replaces the extensions installer and MUST carry the extensions. A node's installer replaces var.installer."
   type = list(object({
     node          = string
     endpoint      = optional(string)
     install_image = optional(string)
+    installer     = optional(string)
     overlay = optional(object({
       name  = string
       image = string
     }))
   }))
   default = []
+
+  validation {
+    condition     = alltrue([for n in var.workers : n.installer == null || contains(["installer", "nocloud-installer"], n.installer)])
+    error_message = "Each node's installer must be installer or nocloud-installer."
+  }
 }
 
 variable "powercycle_reboot" {

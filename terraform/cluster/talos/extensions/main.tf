@@ -72,6 +72,7 @@ locals {
   node_upgrade_images = local.upgrade_image == "" ? {} : { for n in concat(var.controlplanes, var.workers) : n.node => (
     n.install_image != null ? n.install_image :
     n.overlay != null ? "factory.talos.dev/metal-installer/${talos_image_factory_schematic.overlay[n.overlay.name].id}:v${var.talos_version}" :
+    n.installer != null ? "factory.talos.dev/${n.installer}/${talos_image_factory_schematic.this[0].id}:v${var.talos_version}" :
     local.upgrade_image
   ) }
 }

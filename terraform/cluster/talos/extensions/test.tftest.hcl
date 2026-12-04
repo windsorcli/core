@@ -157,3 +157,49 @@ run "installer_rejects_unknown_name" {
 
   expect_failures = [var.installer]
 }
+
+# Verifies that a node's installer replaces var.installer on the extensions schematic
+run "node_installer_replaces_installer" {
+  command = plan
+
+  override_resource {
+    target          = talos_image_factory_schematic.this[0]
+    override_during = plan
+    values = {
+      id = "ext123"
+    }
+  }
+
+  variables {
+    extensions = ["siderolabs/iscsi-tools"]
+    installer  = "nocloud-installer"
+    controlplanes = [
+      { node = "10.0.0.10", endpoint = "10.0.0.10:50000" },
+    ]
+    workers = [
+      { node = "10.0.0.20", endpoint = "10.0.0.20:50000", installer = "installer" },
+    ]
+  }
+
+  assert {
+    condition     = null_resource.upgrade_controlplane["10.0.0.10"].triggers.upgrade_image == "factory.talos.dev/nocloud-installer/ext123:v${var.talos_version}"
+    error_message = "A node without installer should upgrade to var.installer"
+  }
+  assert {
+    condition     = null_resource.upgrade_worker["10.0.0.20"].triggers.upgrade_image == "factory.talos.dev/installer/ext123:v${var.talos_version}"
+    error_message = "A node with installer should upgrade to its own installer"
+  }
+}
+
+# Verifies that an unknown node installer is rejected
+run "node_installer_rejects_unknown_name" {
+  command = plan
+
+  variables {
+    workers = [
+      { node = "10.0.0.20", installer = "bogus-installer" },
+    ]
+  }
+
+  expect_failures = [var.workers]
+}
