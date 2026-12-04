@@ -8,13 +8,9 @@ spec:
     matchLabels:
       app.kubernetes.io/name: pdns
   ingress:
-    - fromCIDR: ${pdns_api_allowed_cidrs}
-      toPorts:
-        - ports:
-            - port: "8443"
-              protocol: TCP
-    # Load balancer traffic another node forwards arrives SNATed to that node's address.
+    # Load balancer traffic, whose clients the Service's loadBalancerSourceRanges filters.
     - fromEntities:
+        - world
         - remote-node
       toPorts:
         - ports:
