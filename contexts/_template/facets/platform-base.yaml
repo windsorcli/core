@@ -426,6 +426,8 @@ terraform:
       mode: ${gitops.mode ?? 'push'}
       replicas: "${topology == 'ha' ? 2 : 1}"
       chart_repository: "${terraform_chart_registry != '' ? terraform_chart_registry : null}"
+      ssh_private_key: "${gitops.git.ssh_private_key ?? ''}"
+      ssh_public_key: "${gitops.git.ssh_public_key ?? ''}"
 
   # Cluster CA for workload certificates and Talos apiserver OIDC trust.
   - name: pki
