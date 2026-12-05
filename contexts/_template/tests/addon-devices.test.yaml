@@ -365,3 +365,187 @@ cases:
       proxmox:
         nodes: [pve]
     expectError: true
+
+  # Per-node and per-role devices scope the GPU extensions to the nodes that list them.
+  - name: node devices override gives only that node the extensions
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          count: 2
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+            worker-2: {endpoint: "10.5.0.22:50000", node: 10.5.0.22, devices: {gpu: {drivers: [nvidia]}}}
+      devices:
+        enabled: true
+    expect:
+      flux:
+        - name: devices
+          install:
+            components:
+              - node-feature-discovery
+              - gpu-operator
+      terraform:
+        - name: cluster-extensions
+          inputs:
+            workers:
+              - node: 10.5.0.21
+                extensions: []
+              - node: 10.5.0.22
+                extensions:
+                  - siderolabs/nvidia-open-gpu-kernel-modules-production
+                  - siderolabs/nvidia-container-toolkit-production
+
+  - name: role devices apply to every worker and node devices win over the role
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          count: 3
+          devices: {gpu: {drivers: [intel]}}
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+            worker-2: {endpoint: "10.5.0.22:50000", node: 10.5.0.22, devices: {gpu: {drivers: [nvidia]}}}
+            worker-3: {endpoint: "10.5.0.23:50000", node: 10.5.0.23, devices: {enabled: false}}
+      devices:
+        enabled: true
+        gpu:
+          drivers: [intel]
+    expect:
+      flux:
+        - name: devices
+          install:
+            components:
+              - node-feature-discovery
+              - intel-gpu-plugin
+              - gpu-operator
+      terraform:
+        - name: cluster-extensions
+          inputs:
+            workers:
+              - node: 10.5.0.21
+                extensions:
+                  - siderolabs/i915
+                  - siderolabs/xe
+              - node: 10.5.0.22
+                extensions:
+                  - siderolabs/nvidia-open-gpu-kernel-modules-production
+                  - siderolabs/nvidia-container-toolkit-production
+              - node: 10.5.0.23
+                extensions: []
+
+  # Only the Minisforum has a GPU; the Pi workers use an overlay and get no x86 extensions.
+  - name: mixed cluster gives only the Minisforum the nvidia extensions
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          count: 3
+          nodes:
+            minisforum-1: {endpoint: "10.5.0.41:50000", node: 10.5.0.41, devices: {gpu: {drivers: [nvidia]}}}
+            pi-1: {board: rpi_generic, endpoint: "10.5.0.31:50000", node: 10.5.0.31}
+            pi-2: {board: rpi_generic, endpoint: "10.5.0.32:50000", node: 10.5.0.32}
+      devices:
+        enabled: true
+    expect:
+      terraform:
+        - name: cluster-extensions
+          inputs:
+            workers:
+              - node: 10.5.0.31
+                extensions: []
+              - node: 10.5.0.32
+                extensions: []
+              - node: 10.5.0.41
+                extensions:
+                  - siderolabs/nvidia-open-gpu-kernel-modules-production
+                  - siderolabs/nvidia-container-toolkit-production
+
+  - name: cluster-wide gpu drivers skip board nodes
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          count: 2
+          nodes:
+            minisforum-1: {endpoint: "10.5.0.41:50000", node: 10.5.0.41}
+            pi-1: {board: rpi_generic, endpoint: "10.5.0.31:50000", node: 10.5.0.31}
+      devices:
+        enabled: true
+        gpu:
+          drivers: [intel]
+    expect:
+      terraform:
+        - name: cluster-extensions
+          inputs:
+            workers:
+              - node: 10.5.0.31
+                extensions: []
+              - node: 10.5.0.41
+                extensions:
+                  - siderolabs/i915
+                  - siderolabs/xe
+
+  - name: node devices without cluster devices.enabled fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          count: 1
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21, devices: {gpu: {drivers: [nvidia]}}}
+    expectError: true
+
+  - name: gpu drivers on a board node fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          count: 1
+          nodes:
+            pi-1: {board: rpi_generic, endpoint: "10.5.0.31:50000", node: 10.5.0.31, devices: {gpu: {drivers: [nvidia]}}}
+      devices:
+        enabled: true
+    expectError: true

@@ -1,0 +1,75 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: gpu-operator
+  namespace: system-devices
+spec:
+  interval: 5m
+  timeout: 15m
+  targetNamespace: system-devices
+  install:
+    remediation:
+      retries: 5
+  upgrade:
+    remediation:
+      retries: 5
+  chart:
+    spec:
+      chart: gpu-operator
+      # artifact: type=chart name=gpu-operator repo=https://helm.ngc.nvidia.com/nvidia
+      version: v26.7.3
+      sourceRef:
+        kind: HelmRepository
+        name: gpu-operator
+  values:
+    # The Talos extensions provide the driver and container toolkit.
+    driver:
+      enabled: false
+    toolkit:
+      enabled: false
+    # The node-feature-discovery component provides NFD.
+    nfd:
+      enabled: false
+    migManager:
+      enabled: false
+    validator:
+      repository: nvcr.io/nvidia
+      image: gpu-operator
+      # artifact: type=image name=nvcr.io/nvidia/gpu-operator
+      version: v26.7.3@sha256:18883be4960102f24997273572015fb380801d1c791bbe6f8a599cc67e180c29
+      driver:
+        env:
+          - name: DISABLE_DEV_CHAR_SYMLINK_CREATION
+            value: "true"
+    operator:
+      repository: nvcr.io/nvidia
+      image: gpu-operator
+      # artifact: type=image name=nvcr.io/nvidia/gpu-operator
+      version: v26.7.3@sha256:18883be4960102f24997273572015fb380801d1c791bbe6f8a599cc67e180c29
+      defaultRuntime: containerd
+      tolerations:
+        - key: CriticalAddonsOnly
+          operator: Exists
+          effect: NoSchedule
+      resources:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          memory: 512Mi
+    devicePlugin:
+      repository: nvcr.io/nvidia
+      image: k8s-device-plugin
+      # artifact: type=image name=nvcr.io/nvidia/k8s-device-plugin
+      version: v0.20.2@sha256:7673383d44a84bece724d9ca8feeadf4eee69cd46475fdff614cbbca6732d463
+    gfd:
+      repository: nvcr.io/nvidia
+      image: k8s-device-plugin
+      # artifact: type=image name=nvcr.io/nvidia/k8s-device-plugin
+      version: v0.20.2@sha256:7673383d44a84bece724d9ca8feeadf4eee69cd46475fdff614cbbca6732d463
+    dcgmExporter:
+      repository: nvcr.io/nvidia/k8s
+      image: dcgm-exporter
+      # artifact: type=image name=nvcr.io/nvidia/k8s/dcgm-exporter
+      version: 4.7.0-4.9.0-distroless@sha256:2490e1dfb5baaee6765ef2841813af7d978bb459a566c22c326a8fc27c64eea9
