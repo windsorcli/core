@@ -73,7 +73,7 @@ spec:
           registry: reg.kyverno.io
           repository: kyverno/kyverno
           # artifact: type=image name=reg.kyverno.io/kyverno/kyverno
-          tag: v1.19.1@sha256:b31d8511ae5fd6010e2a01ea72ebae08eb82fa51d91af14a1d9fe989949b4edb
+          tag: v1.20.0@sha256:9de49c5416ea536f00a205527197ac048abdf32c5a75d633cd9afff8928f359d
         extraEnvVars:
         - name: NO_COLOR
           value: "1"
