@@ -147,8 +147,8 @@ flux:
       components:
         - openebs
         - openebs/mayastor
-        - "${(workstation.arch ?? 'amd64') == 'arm64' ? 'openebs/mayastor/any-arch' : ''}"
       substitutions:
+        mayastor_arch: "${(workstation.arch ?? 'amd64') == 'arm64' ? 'arm64' : 'amd64'}"
         # pa on incus, a nested guest without IOMMU passthrough. va elsewhere, SPDK's default.
         mayastor_iova_mode: "${platform == 'incus' ? 'pa' : 'va'}"
         # 1 reactor core at or below the worker threshold, 2 once workers are double it or more.

@@ -409,8 +409,10 @@ cases:
             components:
               - openebs
               - openebs/mayastor
+            substitutions:
+              mayastor_arch: amd64
 
-  - name: mayastor on an arm64 workstation with metal workers drops the amd64 pin
+  - name: mayastor on an arm64 workstation with metal workers switches the pin to arm64
     values:
       platform: incus
       workstation:
@@ -441,7 +443,8 @@ cases:
             components:
               - openebs
               - openebs/mayastor
-              - openebs/mayastor/any-arch
+            substitutions:
+              mayastor_arch: arm64
 
   - name: mayastor metal worker without storage_devices fails composition
     values:
@@ -521,7 +524,8 @@ cases:
             components:
               - openebs
               - openebs/mayastor
-              - openebs/mayastor/any-arch
+            substitutions:
+              mayastor_arch: arm64
 
   - name: mayastor image tags default to the release pins
     values:
