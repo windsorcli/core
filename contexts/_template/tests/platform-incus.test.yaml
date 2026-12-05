@@ -63,6 +63,7 @@ cases:
       terraform:
         - name: compute
           path: compute/incus
+          parallelism: 1
           inputs:
             instances:
               - name: controlplane

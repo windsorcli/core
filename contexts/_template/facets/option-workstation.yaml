@@ -291,6 +291,7 @@ terraform:
     strategy: replace
     dependsOn:
       - workstation
+    parallelism: 1
     inputs:
       create_network: false
       network_name: ${terraform_output("workstation", "network_name")}
