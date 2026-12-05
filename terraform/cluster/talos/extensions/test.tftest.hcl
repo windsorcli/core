@@ -103,8 +103,8 @@ run "overlay_joins_extensions_schematic" {
   }
 }
 
-# Verifies that base extensions join the schematic ahead of the requested extensions on the chosen installer
-run "base_extensions_and_installer" {
+# Verifies that base extensions join the schematic ahead of the requested extensions on the platform's installer
+run "base_extensions_and_platform" {
   command = plan
 
   override_resource {
@@ -118,7 +118,7 @@ run "base_extensions_and_installer" {
   variables {
     base_extensions = ["siderolabs/qemu-guest-agent"]
     extensions      = ["siderolabs/iscsi-tools", "siderolabs/qemu-guest-agent"]
-    installer       = "nocloud-installer"
+    platform        = "nocloud"
     controlplanes   = [{ node = "10.0.0.10", endpoint = "10.0.0.10:50000" }]
   }
 
@@ -128,7 +128,7 @@ run "base_extensions_and_installer" {
   }
   assert {
     condition     = null_resource.upgrade_controlplane["10.0.0.10"].triggers.upgrade_image == "factory.talos.dev/nocloud-installer/qga123:v${var.talos_version}"
-    error_message = "A node should upgrade to the chosen installer"
+    error_message = "A node should upgrade to its platform's installer"
   }
 }
 
@@ -147,19 +147,19 @@ run "base_extensions_alone_skip_upgrade" {
   }
 }
 
-# Verifies that the installer rejects names outside the supported set
-run "installer_rejects_unknown_name" {
+# Verifies that platform rejects values outside the supported set
+run "platform_rejects_unknown_value" {
   command = plan
 
   variables {
-    installer = "metal-installer"
+    platform = "aws"
   }
 
-  expect_failures = [var.installer]
+  expect_failures = [var.platform]
 }
 
-# Verifies that a node's installer replaces var.installer on the extensions schematic
-run "node_installer_replaces_installer" {
+# Verifies that a node's platform replaces var.platform on the extensions schematic
+run "node_platform_replaces_platform" {
   command = plan
 
   override_resource {
@@ -172,32 +172,32 @@ run "node_installer_replaces_installer" {
 
   variables {
     extensions = ["siderolabs/iscsi-tools"]
-    installer  = "nocloud-installer"
+    platform   = "nocloud"
     controlplanes = [
       { node = "10.0.0.10", endpoint = "10.0.0.10:50000" },
     ]
     workers = [
-      { node = "10.0.0.20", endpoint = "10.0.0.20:50000", installer = "installer" },
+      { node = "10.0.0.20", endpoint = "10.0.0.20:50000", platform = "metal" },
     ]
   }
 
   assert {
     condition     = null_resource.upgrade_controlplane["10.0.0.10"].triggers.upgrade_image == "factory.talos.dev/nocloud-installer/ext123:v${var.talos_version}"
-    error_message = "A node without installer should upgrade to var.installer"
+    error_message = "A node without platform should upgrade to var.platform's installer"
   }
   assert {
     condition     = null_resource.upgrade_worker["10.0.0.20"].triggers.upgrade_image == "factory.talos.dev/installer/ext123:v${var.talos_version}"
-    error_message = "A node with installer should upgrade to its own installer"
+    error_message = "A node with platform should upgrade to its own platform's installer"
   }
 }
 
-# Verifies that an unknown node installer is rejected
-run "node_installer_rejects_unknown_name" {
+# Verifies that an unknown node platform is rejected
+run "node_platform_rejects_unknown_value" {
   command = plan
 
   variables {
     workers = [
-      { node = "10.0.0.20", installer = "bogus-installer" },
+      { node = "10.0.0.20", platform = "aws" },
     ]
   }
 

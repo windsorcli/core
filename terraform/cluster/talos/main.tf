@@ -140,12 +140,12 @@ locals {
   controlplane_config_patches = [for i, cp in var.controlplanes : [for p in compact(concat(
     [var.common_config_patches, local.vip_patch, local.controlplane_extra_mounts_patch],
     local.controlplane_block_docs[i],
-    [var.controlplane_config_patches, local.controlplane_install_patches[i], cp.config_patches],
+    [var.controlplane_config_patches, cp.config_patches],
   )) : p if p != "null"]]
   worker_config_patches = [for i, w in var.workers : [for p in compact(concat(
     [var.common_config_patches, local.worker_extra_mounts_patch],
     local.worker_block_docs[i],
-    [var.worker_config_patches, local.worker_install_patches[i], w.config_patches],
+    [var.worker_config_patches, w.config_patches],
   )) : p if p != "null"]]
 }
 
@@ -174,17 +174,13 @@ locals {
   controlplane_install_images = [for n in var.controlplanes :
     n.install_image != null ? n.install_image :
     n.overlay != null ? "factory.talos.dev/metal-installer/${talos_image_factory_schematic.overlay[n.overlay.name].id}:v${var.talos_version}" :
-    n.installer != null ? "factory.talos.dev/${n.installer}/${local.stock_schematic_id}:v${var.talos_version}" : local.stock_installer
+    "factory.talos.dev/${local.platform_installers[coalesce(n.platform, var.platform)]}/${local.schematic_id}:v${var.talos_version}"
   ]
   worker_install_images = [for n in var.workers :
     n.install_image != null ? n.install_image :
     n.overlay != null ? "factory.talos.dev/metal-installer/${talos_image_factory_schematic.overlay[n.overlay.name].id}:v${var.talos_version}" :
-    n.installer != null ? "factory.talos.dev/${n.installer}/${local.stock_schematic_id}:v${var.talos_version}" : local.stock_installer
+    "factory.talos.dev/${local.platform_installers[coalesce(n.platform, var.platform)]}/${local.schematic_id}:v${var.talos_version}"
   ]
-
-  # A machine.install.image patch for each node that sets installer, applied after the role patches.
-  controlplane_install_patches = [for i, n in var.controlplanes : n.installer != null ? yamlencode({ machine = { install = { image = local.controlplane_install_images[i] } } }) : ""]
-  worker_install_patches       = [for i, n in var.workers : n.installer != null ? yamlencode({ machine = { install = { image = local.worker_install_images[i] } } }) : ""]
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -275,14 +271,14 @@ module "workers" {
 #-----------------------------------------------------------------------------------------------------------------------
 # In-place Talos Upgrade
 #-----------------------------------------------------------------------------------------------------------------------
-# Upgrades a node to its installer image (install_image, board overlay, installer, else the stock installer) unless it already
+# Upgrades a node to its installer image (install_image, board overlay, else its platform's installer) unless it already
 # runs var.talos_version.
 # Order: bootstrap control plane, other control planes, workers. The step MUST run with parallelism 1 so nodes in a group upgrade one at a time.
 
 locals {
-  stock_schematic_id = "376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba"
-  stock_installer    = "factory.talos.dev/metal-installer/${local.stock_schematic_id}:v${var.talos_version}"
-  upgrade_flags      = "${var.powercycle_reboot ? " --reboot-mode powercycle" : ""}${var.upgrade_offline_timeout != "" ? " --offline-timeout ${var.upgrade_offline_timeout}" : ""}"
+  schematic_id        = coalesce(var.talos_schematic_id, "376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba")
+  platform_installers = { metal = "metal-installer", nocloud = "nocloud-installer" }
+  upgrade_flags       = "${var.powercycle_reboot ? " --reboot-mode powercycle" : ""}${var.upgrade_offline_timeout != "" ? " --offline-timeout ${var.upgrade_offline_timeout}" : ""}"
 }
 
 resource "terraform_data" "upgrade_bootstrap" {

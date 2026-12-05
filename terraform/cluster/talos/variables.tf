@@ -103,8 +103,24 @@ variable "vip_interface" {
   }
 }
 
+variable "platform" {
+  description = "Talos platform of the nodes, which picks the Image Factory installer for a node without install_image or overlay."
+  type        = string
+  default     = "metal"
+  validation {
+    condition     = contains(["metal", "nocloud"], var.platform)
+    error_message = "platform must be \"metal\" or \"nocloud\"."
+  }
+}
+
+variable "talos_schematic_id" {
+  description = "Image Factory schematic ID of the platform installer. Null uses the stock schematic with no extensions."
+  type        = string
+  default     = null
+}
+
 variable "controlplanes" {
-  description = "A list of machine configuration details for control planes. endpoint defaults to node. installer names the Image Factory installer for a node without install_image or overlay, and patches the node's install image after the role patches."
+  description = "A list of machine configuration details for control planes. endpoint defaults to node. platform replaces var.platform for the node."
   type = list(object({
     endpoint = optional(string)
     node     = string
@@ -128,7 +144,7 @@ variable "controlplanes" {
     wipe_disk         = optional(bool, true)
     extra_kernel_args = optional(list(string), [])
     install_image     = optional(string)
-    installer         = optional(string)
+    platform          = optional(string)
     overlay = optional(object({
       name  = string
       image = string
@@ -144,13 +160,13 @@ variable "controlplanes" {
   }
 
   validation {
-    condition     = alltrue([for n in var.controlplanes : n.installer == null || contains(["installer", "nocloud-installer"], n.installer)])
-    error_message = "Each controlplane's installer must be installer or nocloud-installer."
+    condition     = alltrue([for n in var.controlplanes : n.platform == null || contains(["metal", "nocloud"], n.platform)])
+    error_message = "Each controlplane's platform must be \"metal\" or \"nocloud\"."
   }
 }
 
 variable "workers" {
-  description = "A list of machine configuration details. endpoint defaults to node. installer names the Image Factory installer for a node without install_image or overlay, and patches the node's install image after the role patches."
+  description = "A list of machine configuration details. endpoint defaults to node. platform replaces var.platform for the node."
   type = list(object({
     endpoint = optional(string)
     node     = string
@@ -174,7 +190,7 @@ variable "workers" {
     wipe_disk         = optional(bool, true)
     extra_kernel_args = optional(list(string), [])
     install_image     = optional(string)
-    installer         = optional(string)
+    platform          = optional(string)
     overlay = optional(object({
       name  = string
       image = string
@@ -190,8 +206,8 @@ variable "workers" {
   }
 
   validation {
-    condition     = alltrue([for n in var.workers : n.installer == null || contains(["installer", "nocloud-installer"], n.installer)])
-    error_message = "Each worker's installer must be installer or nocloud-installer."
+    condition     = alltrue([for n in var.workers : n.platform == null || contains(["metal", "nocloud"], n.platform)])
+    error_message = "Each worker's platform must be \"metal\" or \"nocloud\"."
   }
 }
 

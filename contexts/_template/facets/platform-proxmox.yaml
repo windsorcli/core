@@ -92,11 +92,7 @@ config:
     value:
       base_extensions:
         - siderolabs/qemu-guest-agent
-      installer: nocloud-installer
-      common_patch:
-        machine:
-          install:
-            image: "${'factory.talos.dev/nocloud-installer/' + proxmox_effective.talos_schematic_id + ':v' + talos.talos_version}"
+      talos_platform: nocloud
 
   # Static addressing defaults to the .1 gateway and public nameservers.
   - name: network_effective
@@ -234,6 +230,8 @@ terraform:
       cluster_name: talos
       talos_version: ${talos.talos_version}
       upgrade_nodes: ${len(talos_common.extensions ?? []) == 0}
+      platform: nocloud
+      talos_schematic_id: ${proxmox_effective.talos_schematic_id}
       # Compute's control planes, else declared nodes unless DHCP.
       controlplanes: >-
         ${len(terraform_output("compute", "controlplanes") ?? []) > 0

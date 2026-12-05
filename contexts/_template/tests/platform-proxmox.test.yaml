@@ -513,8 +513,8 @@ cases:
         pool: "windsor/pool"
     expectError: true
 
-  # The install image is the nocloud installer for the qemu-guest-agent schematic.
-  - name: proxmox install image is the nocloud installer for the schematic
+  # Nodes install from the nocloud installer for the qemu-guest-agent schematic.
+  - name: proxmox nodes use the nocloud platform and schematic
     values:
       platform: proxmox
       gateway:
@@ -523,12 +523,12 @@ cases:
       cluster: *default-cluster
       proxmox: *default-proxmox
     expect:
-      config:
-        talos_common:
-          common_patch:
-            machine:
-              install:
-                image: factory.talos.dev/nocloud-installer/ce4c980550dd2ab1b17bbf2b08801c7eb59418eafe8f279833297925d67c7515:v1.14.7
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            platform: nocloud
+            talos_schematic_id: ce4c980550dd2ab1b17bbf2b08801c7eb59418eafe8f279833297925d67c7515
 
   # Longhorn extensions keep qemu-guest-agent in the schematic and upgrade through the nocloud installer.
   - name: proxmox longhorn extensions keep the guest agent on the nocloud installer
@@ -553,7 +553,7 @@ cases:
               - siderolabs/util-linux-tools
             base_extensions:
               - siderolabs/qemu-guest-agent
-            installer: nocloud-installer
+            platform: nocloud
             powercycle_reboot: false
 
   # DHCP with flannel: no static ipv4, and the API URL comes from compute's agent-reported address.

@@ -832,8 +832,8 @@ run "endpoint_defaults_to_node" {
   }
 }
 
-# Verifies that a node's installer sets its install image in a patch after the role patches
-run "installer_patches_install_image_after_role_patches" {
+# Verifies that each node installs from its platform's installer and an overlay wins over the platform
+run "platform_selects_installer" {
   command = plan
 
   override_resource {
@@ -845,9 +845,9 @@ run "installer_patches_install_image_after_role_patches" {
   }
 
   variables {
-    talos_version         = "1.14.6"
-    common_config_patches = "machine:\n  install:\n    image: factory.talos.dev/nocloud-installer/abc:v1.14.6\n"
-    worker_config_patches = "machine:\n  sysctls:\n    vm.swappiness: \"10\"\n"
+    talos_version      = "1.14.6"
+    platform           = "nocloud"
+    talos_schematic_id = "abc"
     controlplanes = [
       {
         endpoint = "10.0.0.10:50000"
@@ -858,53 +858,44 @@ run "installer_patches_install_image_after_role_patches" {
       {
         endpoint = "10.0.0.20:50000"
         node     = "10.0.0.20"
+        platform = "metal"
+        overlay  = { name = "rpi_generic", image = "siderolabs/sbc-raspberrypi" }
       },
       {
-        endpoint       = "10.0.0.21:50000"
-        node           = "10.0.0.21"
-        installer      = "installer"
-        overlay        = { name = "rpi_generic", image = "siderolabs/sbc-raspberrypi" }
-        config_patches = "machine:\n  sysctls:\n    vm.dirty_ratio: \"5\"\n"
-      },
-      {
-        endpoint  = "10.0.0.22:50000"
-        node      = "10.0.0.22"
-        installer = "installer"
+        endpoint = "10.0.0.21:50000"
+        node     = "10.0.0.21"
+        platform = "metal"
       }
     ]
   }
 
   assert {
-    condition     = local.controlplane_config_patches[0] == [var.common_config_patches]
-    error_message = "A node without installer should get no install image patch"
+    condition     = module.controlplane_bootstrap.install_image == "factory.talos.dev/nocloud-installer/abc:v1.14.6"
+    error_message = "A node without its own platform should use var.platform's installer and var.talos_schematic_id"
   }
   assert {
-    condition     = local.worker_config_patches[0] == [var.common_config_patches, var.worker_config_patches]
-    error_message = "A worker without installer should get no install image patch"
+    condition     = module.workers[0].install_image == "factory.talos.dev/metal-installer/rpigen:v1.14.6"
+    error_message = "A node with an overlay should use the metal installer of its overlay schematic"
   }
   assert {
-    condition     = length(local.worker_config_patches[1]) == 4 && yamldecode(local.worker_config_patches[1][2]).machine.install.image == "factory.talos.dev/metal-installer/rpigen:v1.14.6" && local.worker_config_patches[1][3] == var.workers[1].config_patches
-    error_message = "An overlay node with installer should patch its overlay installer between the role and node patches"
+    condition     = module.workers[1].install_image == "factory.talos.dev/metal-installer/abc:v1.14.6"
+    error_message = "A node's platform should replace var.platform"
   }
   assert {
-    condition     = yamldecode(local.worker_config_patches[2][2]).machine.install.image == "factory.talos.dev/installer/376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba:v1.14.6"
-    error_message = "A plain node with installer should patch the named stock installer"
-  }
-  assert {
-    condition     = module.workers[2].install_image == "factory.talos.dev/installer/376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba:v1.14.6"
-    error_message = "A plain node with installer should install from the named stock installer"
+    condition     = terraform_data.upgrade_worker[1].triggers_replace[0] == "factory.talos.dev/metal-installer/abc:v1.14.6"
+    error_message = "A node should upgrade to its platform's installer"
   }
 }
 
-# Verifies that an unknown installer is rejected
-run "installer_rejects_unknown_value" {
+# Verifies that an unknown node platform is rejected
+run "platform_rejects_unknown_value" {
   command = plan
 
   variables {
     controlplanes = [
       {
-        node      = "10.0.0.10"
-        installer = "bogus-installer"
+        node     = "10.0.0.10"
+        platform = "aws"
       }
     ]
   }

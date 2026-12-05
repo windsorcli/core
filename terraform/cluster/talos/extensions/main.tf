@@ -67,12 +67,13 @@ resource "talos_image_factory_schematic" "overlay" {
 }
 
 locals {
-  upgrade_image = length(var.extensions) > 0 ? "factory.talos.dev/${var.installer}/${talos_image_factory_schematic.this[0].id}:v${var.talos_version}" : ""
+  platform_installers = { metal = "installer", nocloud = "nocloud-installer" }
+  upgrade_image       = length(var.extensions) > 0 ? "factory.talos.dev/${local.platform_installers[var.platform]}/${talos_image_factory_schematic.this[0].id}:v${var.talos_version}" : ""
 
   node_upgrade_images = local.upgrade_image == "" ? {} : { for n in concat(var.controlplanes, var.workers) : n.node => (
     n.install_image != null ? n.install_image :
     n.overlay != null ? "factory.talos.dev/metal-installer/${talos_image_factory_schematic.overlay[n.overlay.name].id}:v${var.talos_version}" :
-    n.installer != null ? "factory.talos.dev/${n.installer}/${talos_image_factory_schematic.this[0].id}:v${var.talos_version}" :
+    n.platform != null ? "factory.talos.dev/${local.platform_installers[n.platform]}/${talos_image_factory_schematic.this[0].id}:v${var.talos_version}" :
     local.upgrade_image
   ) }
 }
