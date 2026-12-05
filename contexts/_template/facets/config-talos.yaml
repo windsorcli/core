@@ -479,7 +479,8 @@ config:
       # True when a node without a per-node patch takes the NVIDIA extensions.
       nvidia_common: >-
         ${talos_node_devices.scoped
-          ? (platform != 'metal' && 'siderolabs/nvidia-container-toolkit-production' in flatten(concat(talos_node_devices.controlplanes, talos_node_devices.workers[:int(cluster_node_counts.workers)])))
+          ? (platform != 'metal' && 'siderolabs/nvidia-container-toolkit-production' in flatten(concat(talos_node_devices.controlplanes,
+              platform in virtualized_platforms ? [] : talos_node_devices.workers)))
           : 'nvidia' in (devices.gpu.drivers ?? [])}
 
   # Entries for the metal workers, appended after the VM workers in each platform's cluster step.
@@ -521,12 +522,13 @@ config:
             wipe_disk != nil ? [["wipe_disk", wipe_disk]] : [],
             len(extra_kernel_args) > 0 ? [["extra_kernel_args", extra_kernel_args]] : [],
             len(patches) > 0 ? [["config_patches", join(patches, '\n---\n')]] : [])))}
-      # Per-position config_patches: the Mayastor node patch, then the local volume patch.
+      # Per-position config_patches: the Mayastor node patch, the local volume patch, then the NVIDIA node patch.
       vm_extra: >-
         ${map(1..int(cluster_node_counts.workers),
           let patches = concat(
             len(cluster_metal_workers.names) > 0 && talos_common.storage_driver == 'mayastor' ? [string(talos_common.mayastor_node_patch)] : [],
-            local_volume.per_node && ((cluster_node_entries.workers[# - 1] ?? {}).local_storage ?? cluster.workers.local_storage ?? true) != false ? [string(local_volume.node_patch)] : []);
+            local_volume.per_node && ((cluster_node_entries.workers[# - 1] ?? {}).local_storage ?? cluster.workers.local_storage ?? true) != false ? [string(local_volume.node_patch)] : [],
+            talos_node_devices.scoped && 'siderolabs/nvidia-container-toolkit-production' in (talos_node_devices.workers[# - 1] ?? []) ? [string(talos_devices.nvidia_node_patch)] : []);
           len(patches) > 0 ? [["config_patches", join(patches, '\n---\n')]] : [])}
 
   # Nodes without a per-node patch load the NVIDIA modules from the common patch.
