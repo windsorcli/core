@@ -25,42 +25,54 @@ variable "base_extensions" {
   default     = []
 }
 
-variable "installer" {
-  description = "Talos Image Factory installer image name for nodes without an overlay or install_image."
+variable "platform" {
+  description = "Talos platform of the nodes, which picks the Image Factory installer for a node without an overlay or install_image."
   type        = string
-  default     = "installer"
+  default     = "metal"
   validation {
-    condition     = contains(["installer", "nocloud-installer"], var.installer)
-    error_message = "The installer must be installer or nocloud-installer."
+    condition     = contains(["metal", "nocloud"], var.platform)
+    error_message = "platform must be \"metal\" or \"nocloud\"."
   }
 }
 
 variable "controlplanes" {
-  description = "List of controlplane nodes to upgrade. Only node is required. A node's overlay adds its board overlay to the extensions schematic. A node's install_image replaces the extensions installer and MUST carry the extensions."
+  description = "List of controlplane nodes to upgrade. Only node is required. A node's overlay adds its board overlay to the extensions schematic. A node's install_image replaces the extensions installer and MUST carry the extensions. A node's platform replaces var.platform."
   type = list(object({
     node          = string
     endpoint      = optional(string)
     install_image = optional(string)
+    platform      = optional(string)
     overlay = optional(object({
       name  = string
       image = string
     }))
   }))
   default = []
+
+  validation {
+    condition     = alltrue([for n in var.controlplanes : n.platform == null || contains(["metal", "nocloud"], n.platform)])
+    error_message = "Each node's platform must be \"metal\" or \"nocloud\"."
+  }
 }
 
 variable "workers" {
-  description = "List of worker nodes to upgrade. Only node is required. A node's overlay adds its board overlay to the extensions schematic. A node's install_image replaces the extensions installer and MUST carry the extensions."
+  description = "List of worker nodes to upgrade. Only node is required. A node's overlay adds its board overlay to the extensions schematic. A node's install_image replaces the extensions installer and MUST carry the extensions. A node's platform replaces var.platform."
   type = list(object({
     node          = string
     endpoint      = optional(string)
     install_image = optional(string)
+    platform      = optional(string)
     overlay = optional(object({
       name  = string
       image = string
     }))
   }))
   default = []
+
+  validation {
+    condition     = alltrue([for n in var.workers : n.platform == null || contains(["metal", "nocloud"], n.platform)])
+    error_message = "Each node's platform must be \"metal\" or \"nocloud\"."
+  }
 }
 
 variable "powercycle_reboot" {

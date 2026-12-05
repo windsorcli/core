@@ -831,3 +831,74 @@ run "endpoint_defaults_to_node" {
     error_message = "worker endpoint should default to node"
   }
 }
+
+# Verifies that each node installs from its platform's installer and an overlay wins over the platform
+run "platform_selects_installer" {
+  command = plan
+
+  override_resource {
+    target          = talos_image_factory_schematic.overlay["rpi_generic"]
+    override_during = plan
+    values = {
+      id = "rpigen"
+    }
+  }
+
+  variables {
+    talos_version      = "1.14.6"
+    platform           = "nocloud"
+    talos_schematic_id = "abc"
+    controlplanes = [
+      {
+        endpoint = "10.0.0.10:50000"
+        node     = "10.0.0.10"
+      }
+    ]
+    workers = [
+      {
+        endpoint = "10.0.0.20:50000"
+        node     = "10.0.0.20"
+        platform = "metal"
+        overlay  = { name = "rpi_generic", image = "siderolabs/sbc-raspberrypi" }
+      },
+      {
+        endpoint = "10.0.0.21:50000"
+        node     = "10.0.0.21"
+        platform = "metal"
+      }
+    ]
+  }
+
+  assert {
+    condition     = module.controlplane_bootstrap.install_image == "factory.talos.dev/nocloud-installer/abc:v1.14.6"
+    error_message = "A node without its own platform should use var.platform's installer and var.talos_schematic_id"
+  }
+  assert {
+    condition     = module.workers[0].install_image == "factory.talos.dev/metal-installer/rpigen:v1.14.6"
+    error_message = "A node with an overlay should use the metal installer of its overlay schematic"
+  }
+  assert {
+    condition     = module.workers[1].install_image == "factory.talos.dev/metal-installer/abc:v1.14.6"
+    error_message = "A node's platform should replace var.platform"
+  }
+  assert {
+    condition     = terraform_data.upgrade_worker[1].triggers_replace[0] == "factory.talos.dev/metal-installer/abc:v1.14.6"
+    error_message = "A node should upgrade to its platform's installer"
+  }
+}
+
+# Verifies that an unknown node platform is rejected
+run "platform_rejects_unknown_value" {
+  command = plan
+
+  variables {
+    controlplanes = [
+      {
+        node     = "10.0.0.10"
+        platform = "aws"
+      }
+    ]
+  }
+
+  expect_failures = [var.controlplanes]
+}

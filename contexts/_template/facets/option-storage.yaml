@@ -85,7 +85,7 @@ terraform:
       workers: ${talos_node_targets.workers ?? []}
       extensions: ${talos_common.extensions ?? []}
       base_extensions: ${talos_common.base_extensions ?? []}
-      installer: "${talos_common.installer ?? 'installer'}"
+      platform: "${talos_common.talos_platform ?? 'metal'}"
       powercycle_reboot: ${platform == 'incus'}
 
   # Flux waits on the extensions, so CSI DaemonSets find their kernel modules.

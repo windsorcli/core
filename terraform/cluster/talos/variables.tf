@@ -103,8 +103,24 @@ variable "vip_interface" {
   }
 }
 
+variable "platform" {
+  description = "Talos platform of the nodes, which picks the Image Factory installer for a node without install_image or overlay."
+  type        = string
+  default     = "metal"
+  validation {
+    condition     = contains(["metal", "nocloud"], var.platform)
+    error_message = "platform must be \"metal\" or \"nocloud\"."
+  }
+}
+
+variable "talos_schematic_id" {
+  description = "Image Factory schematic ID of the platform installer. Null uses the stock schematic with no extensions."
+  type        = string
+  default     = null
+}
+
 variable "controlplanes" {
-  description = "A list of machine configuration details for control planes. endpoint defaults to node."
+  description = "A list of machine configuration details for control planes. endpoint defaults to node. platform replaces var.platform for the node."
   type = list(object({
     endpoint = optional(string)
     node     = string
@@ -128,6 +144,7 @@ variable "controlplanes" {
     wipe_disk         = optional(bool, true)
     extra_kernel_args = optional(list(string), [])
     install_image     = optional(string)
+    platform          = optional(string)
     overlay = optional(object({
       name  = string
       image = string
@@ -141,10 +158,15 @@ variable "controlplanes" {
     condition     = alltrue([for controlplane in var.controlplanes : alltrue([for doc in split("\n---\n", controlplane.config_patches) : doc == "" || can(yamldecode(doc))])])
     error_message = "Each controlplane's config_patches must be an empty string or valid YAML documents."
   }
+
+  validation {
+    condition     = alltrue([for n in var.controlplanes : n.platform == null || contains(["metal", "nocloud"], n.platform)])
+    error_message = "Each controlplane's platform must be \"metal\" or \"nocloud\"."
+  }
 }
 
 variable "workers" {
-  description = "A list of machine configuration details. endpoint defaults to node."
+  description = "A list of machine configuration details. endpoint defaults to node. platform replaces var.platform for the node."
   type = list(object({
     endpoint = optional(string)
     node     = string
@@ -168,6 +190,7 @@ variable "workers" {
     wipe_disk         = optional(bool, true)
     extra_kernel_args = optional(list(string), [])
     install_image     = optional(string)
+    platform          = optional(string)
     overlay = optional(object({
       name  = string
       image = string
@@ -180,6 +203,11 @@ variable "workers" {
   validation {
     condition     = alltrue([for worker in var.workers : alltrue([for doc in split("\n---\n", worker.config_patches) : doc == "" || can(yamldecode(doc))])])
     error_message = "Each worker's config_patches must be an empty string or valid YAML documents."
+  }
+
+  validation {
+    condition     = alltrue([for n in var.workers : n.platform == null || contains(["metal", "nocloud"], n.platform)])
+    error_message = "Each worker's platform must be \"metal\" or \"nocloud\"."
   }
 }
 

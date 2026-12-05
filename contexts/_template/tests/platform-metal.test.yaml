@@ -320,7 +320,7 @@ cases:
               - siderolabs/iscsi-tools
               - siderolabs/util-linux-tools
             base_extensions: []
-            installer: installer
+            platform: metal
             powercycle_reboot: false
             controlplanes:
               - node: 10.5.0.10

@@ -59,15 +59,11 @@ config:
       # Stock Image Factory schematic, with no extensions.
       talos_schematic_id: "376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba"
 
-  # Installs and upgrades use the nocloud installer on the /nocloud images.
+  # Nodes on the /nocloud images install and upgrade from the nocloud installer.
   - name: talos_common
     when: (incus.network ?? 'lan') != 'nat'
     value:
-      installer: nocloud-installer
-      common_patch:
-        machine:
-          install:
-            image: "${'factory.talos.dev/nocloud-installer/' + incus_effective.talos_schematic_id + ':v' + talos.talos_version}"
+      talos_platform: nocloud
 
   - name: talos_common
     value:
@@ -255,6 +251,8 @@ terraform:
       talos_version: ${talos.talos_version}
       upgrade_nodes: ${len(talos_common.extensions ?? []) == 0}
       powercycle_reboot: true
+      platform: "${talos_common.talos_platform ?? 'metal'}"
+      talos_schematic_id: ${incus_effective.talos_schematic_id}
       # Compute's control planes, else declared nodes.
       controlplanes: "${terraform_output(\"compute\", \"controlplanes\") ?? filter(cluster_node_entries.controlplanes, # != null)}"
       # Compute's workers, else declared nodes.
