@@ -902,3 +902,23 @@ run "platform_rejects_unknown_value" {
 
   expect_failures = [var.controlplanes]
 }
+
+# Verifies that one API server readiness check follows the control planes
+run "apiserver_ready_follows_controlplanes" {
+  command = plan
+
+  variables {
+    cluster_name     = "test-cluster"
+    cluster_endpoint = "https://test.example.com:6443"
+    controlplanes = [
+      { hostname = "cp1", endpoint = "https://cp1.example.com:6443", node = "192.168.1.10" },
+      { hostname = "cp2", endpoint = "https://cp2.example.com:6443", node = "192.168.1.11" },
+      { hostname = "cp3", endpoint = "https://cp3.example.com:6443", node = "192.168.1.12" },
+    ]
+  }
+
+  assert {
+    condition     = length(terraform_data.apiserver_ready) == 1
+    error_message = "A cluster with control planes should get one API server readiness check"
+  }
+}

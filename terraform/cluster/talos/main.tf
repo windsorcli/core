@@ -327,6 +327,35 @@ resource "terraform_data" "upgrade_worker" {
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
+# API Server Readiness
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Waits for the Kubernetes API after every control plane is configured or upgraded.
+resource "terraform_data" "apiserver_ready" {
+  count = length(var.controlplanes) > 0 ? 1 : 0
+  depends_on = [
+    module.workers,
+    terraform_data.upgrade_controlplane,
+    terraform_data.upgrade_worker,
+  ]
+
+  triggers_replace = concat(
+    [module.controlplane_bootstrap.health_check_id],
+    module.controlplanes[*].health_check_id,
+    terraform_data.upgrade_bootstrap[*].id,
+    terraform_data.upgrade_controlplane[*].id,
+  )
+
+  provisioner "local-exec" {
+    command = "windsor check node-health --timeout 5m --k8s-endpoint"
+    environment = {
+      TALOSCONFIG = local.talosconfig_path
+      KUBECONFIG  = local.kubeconfig_path
+    }
+  }
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
 # Config Files
 #-----------------------------------------------------------------------------------------------------------------------
 
