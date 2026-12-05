@@ -68,6 +68,13 @@ requires:
         && len(#.storage_devices ?? cluster.workers.storage_devices ?? []) == 0)
     message: With cluster.storage.driver mayastor, each metal worker needs storage_devices, or storage false.
   - when: >-
+      cluster.storage.driver == 'mayastor' && (workstation.arch ?? 'amd64') != 'arm64'
+      && platform in ['incus', 'proxmox', 'vsphere', 'hyperv']
+      && any(values(cluster.workers.nodes ?? {}),
+        (#.platform ?? cluster.workers.platform ?? '') == 'metal' && (#.board ?? cluster.workers.board ?? '') != ''
+        && (#.storage ?? cluster.workers.storage ?? true) != false)
+    message: With cluster.storage.driver mayastor, each metal worker with a board needs storage false.
+  - when: >-
       platform in ['incus', 'proxmox', 'vsphere', 'hyperv']
       && any(values(cluster.workers.nodes ?? {}),
         (#.platform ?? cluster.workers.platform ?? '') == 'metal'
