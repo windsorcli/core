@@ -903,6 +903,71 @@ run "platform_rejects_unknown_value" {
   expect_failures = [var.controlplanes]
 }
 
+# Verifies that a node with a machine_configurations entry applies it with only its own config_patches
+run "machine_configurations_replace_rendered_config_per_node" {
+  command = plan
+
+  variables {
+    common_config_patches = "machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n"
+    machine_configurations = {
+      cp1 = "machine:\n  type: controlplane\n  kubelet:\n    image: ghcr.io/siderolabs/kubelet:v1.37.3\n"
+      w1  = "machine:\n  type: worker\n  kubelet:\n    image: ghcr.io/siderolabs/kubelet:v1.37.3\n"
+    }
+    controlplanes = [
+      {
+        hostname = "cp1"
+        node     = "10.0.0.10"
+      }
+    ]
+    workers = [
+      {
+        hostname       = "w1"
+        node           = "10.0.0.20"
+        config_patches = "machine:\n  sysctls:\n    vm.nr_hugepages: \"1024\"\n"
+      },
+      {
+        hostname = "metal1"
+        node     = "10.0.0.30"
+      }
+    ]
+  }
+
+  assert {
+    condition     = local.controlplane_prerendered[0] && local.worker_prerendered[0] && !local.worker_prerendered[1]
+    error_message = "Only nodes whose hostname has a machine_configurations entry should use it"
+  }
+  assert {
+    condition     = length(local.controlplane_apply_patches[0]) == 0
+    error_message = "A pre-rendered control plane without node config_patches should take no patches"
+  }
+  assert {
+    condition     = length(local.worker_apply_patches[0]) == 1 && local.worker_apply_patches[0][0] == var.workers[0].config_patches
+    error_message = "A pre-rendered worker should take only its own config_patches"
+  }
+  assert {
+    condition     = length(local.worker_apply_patches[1]) == 1 && local.worker_apply_patches[1][0] == var.common_config_patches
+    error_message = "A worker without an entry should keep the full rendered patch list"
+  }
+}
+
+# Verifies that a machine_configurations key with no matching node hostname is rejected
+run "machine_configurations_rejects_unmatched_hostname" {
+  command = plan
+
+  variables {
+    machine_configurations = {
+      cp1 = "machine:\n  type: controlplane\n"
+    }
+    controlplanes = [
+      {
+        node = "10.0.0.10"
+      }
+    ]
+  }
+
+  expect_failures = [var.machine_configurations]
+}
+
 # Verifies that one API server readiness check follows the control planes
 run "apiserver_ready_follows_controlplanes" {
   command = plan
