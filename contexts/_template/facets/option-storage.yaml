@@ -37,21 +37,21 @@ config:
     value:
       tags:
         # artifact: type=image name=docker.io/openebs/mayastor-agent-core
-        agent_core: develop@sha256:81ae2af99798e8f1249d3c80cfb9c83d43dbd3fc79ba48affb860f257fecfded
+        agent_core: develop@sha256:6ce330603f31cd1333c9d611b702fd25441771432d4edee0e30b5b63f24e37b0
         # artifact: type=image name=docker.io/openebs/mayastor-agent-ha-cluster
-        agent_ha_cluster: develop@sha256:f5a11970bdbe71ecec9a5e9d8865971957e8ab22aad6cf95c365c9ab2050c3e6
+        agent_ha_cluster: develop@sha256:2b486749d6ed9b7c66f219b78f4a30c77a2942953e8a50ad33760ee18e18daf8
         # artifact: type=image name=docker.io/openebs/mayastor-agent-ha-node
-        agent_ha_node: develop@sha256:bff0c48ca1822af2c96f6c8270c359b52d1e8924321ccbde23cfc1ae30c7b02d
+        agent_ha_node: develop@sha256:e0183293a658d652fad7ad88d51edd0bfa50249420ad9afac43537d6546220be
         # artifact: type=image name=docker.io/openebs/mayastor-api-rest
-        api_rest: develop@sha256:61d815e45f1f23f6b472a9fa560a62291822d32a1ed9662f32e5b2aff8e59006
+        api_rest: develop@sha256:34be0c1c867ef09b8e0534b09b5a5c7812bb0e3433fc3cffda201cac30ce5126
         # artifact: type=image name=docker.io/openebs/mayastor-csi-controller
-        csi_controller: develop@sha256:5e8c9b7302b781f23bffc1eba1b490368d3c7f8854f7fc16f75a8a047c1c6bf8
+        csi_controller: develop@sha256:49228e41848e2fb492aed2047deffd812e0170ee88d0145752d3fefe893b656e
         # artifact: type=image name=docker.io/openebs/mayastor-csi-node
-        csi_node: develop@sha256:030f2c7a7283b8444da8ae1431342a441c384e67759369b9c786f713237b326d
+        csi_node: develop@sha256:1ba3f510b9b8965e7101e84a2cd0d45a63f6c786040460ce93697c4dcbdd5c68
         # artifact: type=image name=docker.io/openebs/mayastor-io-engine
         io_engine: develop@sha256:32e684716dff54bfb0e8e56d89d9a9368fa5328a5642e8a0f18336e34c6bc1c9
         # artifact: type=image name=docker.io/openebs/mayastor-operator-diskpool
-        operator_diskpool: develop@sha256:c2468d854b6e1dd17d4b6b6d47d7ee930399ffe85c032cd0fd3ac2440292cd37
+        operator_diskpool: develop@sha256:90d5847b6021882745825cab7551cb4b6fc427b472b3ab6449623a7d4a40315f
 
   # DiskPool disks require a persistent devlink, since Mayastor rejects /dev/sdb.
   # On incus, this derives the QEMU by-id path. Other platforms set disks[].device to a by-id path.
