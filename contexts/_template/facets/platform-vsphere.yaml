@@ -258,9 +258,12 @@ terraform:
       worker_config_patches: ${talos_common.worker_config_patches}
       controlplane_volumes: ${talos_common.controlplane_volumes ?? []}
       worker_volumes: ${talos_common.worker_volumes ?? []}
-      # From compute, which already delivered the machine config through guestinfo.
+      # Compute's cluster identity, set when compute bakes the machine config into guestinfo.
       machine_secrets: ${terraform_output("compute", "machine_secrets")}
       client_configuration: ${terraform_output("compute", "client_configuration")}
+      # Compute's baked machine config per node name, applied in place of a config rendered here.
+      machine_configurations: ${terraform_output("compute", "machine_configurations") ?? {}}
+      skip_machine_config_apply: false
 
   - name: gitops
     path: gitops/flux

@@ -4,8 +4,3 @@ resources:
   - storageclass.yaml
 patches:
   - path: patches/helm-release.yaml
-  # JSON6902: a strategic-merge null here has no prior key to delete.
-  - target:
-      kind: HelmRelease
-      name: openebs
-    path: patches/node-selector.json6902.yaml

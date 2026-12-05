@@ -33,3 +33,9 @@ output "client_configuration" {
   value       = length(talos_machine_secrets.this) > 0 ? talos_machine_secrets.this[0].client_configuration : null
   sensitive   = true
 }
+
+output "machine_configurations" {
+  description = "Rendered Talos machineconfig per cluster node name, as baked into guestinfo. Empty when cluster_endpoint is empty."
+  value       = merge({ for k, v in data.talos_machine_configuration.controlplane : k => v.machine_configuration }, { for k, v in data.talos_machine_configuration.worker : k => v.machine_configuration })
+  sensitive   = true
+}

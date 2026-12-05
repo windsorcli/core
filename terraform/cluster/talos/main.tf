@@ -147,6 +147,17 @@ locals {
     local.worker_block_docs[i],
     [var.worker_config_patches, w.config_patches],
   )) : p if p != "null"]]
+
+  # A node whose hostname has an entry in var.machine_configurations applies it with only its own config_patches.
+  prerendered_hosts        = nonsensitive(toset(keys(var.machine_configurations)))
+  controlplane_prerendered = [for cp in var.controlplanes : cp.hostname != null && contains(local.prerendered_hosts, cp.hostname)]
+  worker_prerendered       = [for w in var.workers : w.hostname != null && contains(local.prerendered_hosts, w.hostname)]
+  controlplane_apply_patches = [for i, cp in var.controlplanes :
+    local.controlplane_prerendered[i] ? compact([cp.config_patches]) : local.controlplane_config_patches[i]
+  ]
+  worker_apply_patches = [for i, w in var.workers :
+    local.worker_prerendered[i] ? compact([w.config_patches]) : local.worker_config_patches[i]
+  ]
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -208,7 +219,8 @@ module "controlplane_bootstrap" {
   enable_health_check       = true
   skip_machine_config_apply = local.skip_machine_config_apply
   instance_id               = var.controlplanes[0].instance_id
-  config_patches            = local.controlplane_config_patches[0]
+  config_patches            = local.controlplane_apply_patches[0]
+  machine_configuration     = local.controlplane_prerendered[0] ? var.machine_configurations[var.controlplanes[0].hostname] : null
 }
 
 module "controlplanes" {
@@ -235,7 +247,8 @@ module "controlplanes" {
   skip_machine_config_apply = local.skip_machine_config_apply
   instance_id               = var.controlplanes[count.index + 1].instance_id
   apply_after               = module.controlplane_bootstrap.health_check_id
-  config_patches            = local.controlplane_config_patches[count.index + 1]
+  config_patches            = local.controlplane_apply_patches[count.index + 1]
+  machine_configuration     = local.controlplane_prerendered[count.index + 1] ? var.machine_configurations[var.controlplanes[count.index + 1].hostname] : null
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -265,7 +278,8 @@ module "workers" {
   skip_machine_config_apply = local.skip_machine_config_apply
   instance_id               = var.workers[count.index].instance_id
   apply_after               = module.controlplane_bootstrap.health_check_id
-  config_patches            = local.worker_config_patches[count.index]
+  config_patches            = local.worker_apply_patches[count.index]
+  machine_configuration     = local.worker_prerendered[count.index] ? var.machine_configurations[var.workers[count.index].hostname] : null
 }
 
 #-----------------------------------------------------------------------------------------------------------------------

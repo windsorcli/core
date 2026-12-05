@@ -977,3 +977,50 @@ run "talos_downgrade_rejected" {
 
   expect_failures = [talos_machine_secrets.this]
 }
+
+# machine_configurations carries each baked node's rendered machineconfig.
+run "machine_configurations_per_baked_node" {
+  command = apply
+
+  variables {
+    cluster_endpoint = "https://10.5.0.10:6443"
+    instances = [
+      { name = "controlplane", role = "controlplane", count = 1, ipv4 = "10.5.0.10" },
+      { name = "worker", role = "worker", count = 1, ipv4 = "10.5.0.20" },
+    ]
+  }
+
+  override_data {
+    target = data.talos_machine_configuration.worker
+    values = {
+      machine_configuration = "version: v1alpha1\nmachine:\n  type: worker\n"
+    }
+  }
+
+  assert {
+    condition     = nonsensitive(output.machine_configurations["controlplane"]) == "version: v1alpha1\nmachine:\n  type: controlplane\n"
+    error_message = "machine_configurations should hold the control plane's rendered config"
+  }
+
+  assert {
+    condition     = nonsensitive(output.machine_configurations["worker"]) == "version: v1alpha1\nmachine:\n  type: worker\n"
+    error_message = "machine_configurations should hold the worker's rendered config"
+  }
+}
+
+# machine_configurations is empty without a baked machineconfig.
+run "machine_configurations_empty_without_endpoint" {
+  command = plan
+
+  variables {
+    cluster_endpoint = ""
+    instances = [
+      { name = "controlplane", role = "controlplane", count = 1 },
+    ]
+  }
+
+  assert {
+    condition     = length(nonsensitive(output.machine_configurations)) == 0
+    error_message = "machine_configurations should be empty when cluster_endpoint is empty"
+  }
+}

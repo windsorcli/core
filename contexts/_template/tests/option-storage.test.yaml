@@ -378,6 +378,74 @@ cases:
             - substitutions:
                 mayastor_pool_devices: "data:/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_data minisforum-1-0:/dev/disk/by-id/nvme-minisforum-1 minisforum-1-1:/dev/disk/by-id/nvme-minisforum-2 "
 
+  - name: mayastor on an amd64 workstation with arm64 metal workers keeps the amd64 pin
+    values:
+      platform: incus
+      workstation:
+        arch: amd64
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+            pi-1:
+              platform: metal
+              board: rpi_generic
+              storage: false
+              endpoint: 10.5.0.31:50000
+              node: 10.5.0.31
+        storage:
+          driver: mayastor
+    expect:
+      flux:
+        - name: csi
+          install:
+            components:
+              - openebs
+              - openebs/mayastor
+            substitutions:
+              mayastor_arch: amd64
+
+  - name: mayastor on an arm64 workstation with metal workers switches the pin to arm64
+    values:
+      platform: incus
+      workstation:
+        arch: arm64
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+            pi-1:
+              platform: metal
+              board: rpi_generic
+              storage: false
+              endpoint: 10.5.0.31:50000
+              node: 10.5.0.31
+        storage:
+          driver: mayastor
+    expect:
+      flux:
+        - name: csi
+          install:
+            components:
+              - openebs
+              - openebs/mayastor
+            substitutions:
+              mayastor_arch: arm64
+
   - name: mayastor metal worker without storage_devices fails composition
     values:
       platform: incus
@@ -396,6 +464,68 @@ cases:
         storage:
           driver: mayastor
     expectError: true
+
+  - name: mayastor board worker with storage fails on the amd64 pin
+    values:
+      platform: incus
+      workstation:
+        arch: amd64
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+            pi-1:
+              platform: metal
+              board: rpi_generic
+              storage_devices: [/dev/disk/by-id/nvme-pi]
+              disk_selector: {type: sd}
+              endpoint: 10.5.0.31:50000
+              node: 10.5.0.31
+        storage:
+          driver: mayastor
+    expectError: true
+
+  - name: mayastor board worker with storage composes on an arm64 workstation
+    values:
+      platform: incus
+      workstation:
+        arch: arm64
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+            pi-1:
+              platform: metal
+              board: rpi_generic
+              storage_devices: [/dev/disk/by-id/nvme-pi]
+              disk_selector: {type: sd}
+              endpoint: 10.5.0.31:50000
+              node: 10.5.0.31
+        storage:
+          driver: mayastor
+    expect:
+      flux:
+        - name: csi
+          install:
+            components:
+              - openebs
+              - openebs/mayastor
+            substitutions:
+              mayastor_arch: arm64
 
   - name: mayastor image tags default to the release pins
     values:
