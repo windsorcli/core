@@ -2,7 +2,7 @@
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: HelmRepository
 metadata:
-  name: nvidia
+  name: gpu-operator
   namespace: system-devices
 spec:
   interval: 10m

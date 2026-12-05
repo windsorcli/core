@@ -21,7 +21,7 @@ spec:
       version: v26.7.3
       sourceRef:
         kind: HelmRepository
-        name: nvidia
+        name: gpu-operator
   values:
     # The Talos extensions provide the driver and container toolkit.
     driver:
