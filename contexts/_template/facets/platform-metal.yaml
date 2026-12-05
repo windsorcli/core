@@ -22,40 +22,6 @@ config:
     value:
       endpoint: "${cluster.endpoint ?? ('https://' + split((let n = map(sortBy(toPairs(cluster.controlplanes.nodes ?? {}), repeat('0', 63 - len(get(#, 0))) + get(#, 0)), get(#, 1))[0]; n.endpoint ?? n.node), ':')[0] + ':6443')}"
 
-  # Image Factory official overlays by board, from factory.talos.dev/version/<talos version>/overlays/official.
-  # The keys MUST match the talosBoard enum in schema.yaml.
-  - name: metal_overlays
-    value:
-      bananapi_m64: siderolabs/sbc-allwinner
-      libretech_all_h3_cc_h5: siderolabs/sbc-allwinner
-      pine64: siderolabs/sbc-allwinner
-      jetson_nano: siderolabs/sbc-jetson
-      revpi_generic: siderolabs/sbc-raspberrypi
-      rpi_generic: siderolabs/sbc-raspberrypi
-      rpi_5: siderolabs/sbc-raspberrypi
-      helios64: siderolabs/sbc-rockchip
-      nanopi-r4s: siderolabs/sbc-rockchip
-      nanopi-r5s: siderolabs/sbc-rockchip
-      odroid-m1: siderolabs/sbc-rockchip
-      orangepi-5: siderolabs/sbc-rockchip
-      orangepi-5-max: siderolabs/sbc-rockchip
-      orangepi-5-plus: siderolabs/sbc-rockchip
-      orangepi-r1-plus-lts: siderolabs/sbc-rockchip
-      radxa-zero-3e: siderolabs/sbc-rockchip
-      rock3b: siderolabs/sbc-rockchip
-      rock4cplus: siderolabs/sbc-rockchip
-      rock4se: siderolabs/sbc-rockchip
-      rock5a: siderolabs/sbc-rockchip
-      rock5b: siderolabs/sbc-rockchip
-      rock5b-plus: siderolabs/sbc-rockchip
-      rock5t: siderolabs/sbc-rockchip
-      rock64: siderolabs/sbc-rockchip
-      rockpi4: siderolabs/sbc-rockchip
-      rockpi4c: siderolabs/sbc-rockchip
-      rockpro64: siderolabs/sbc-rockchip
-      turingrk1: siderolabs/sbc-rockchip
-      friendlyelec-cm3588-nas: siderolabs/sbc-rockchip
-
   # Each node sorted by name, with board, disks and config_patches from the node or its pool.
   # A node's install_image wins over the board overlay.
   - name: metal_nodes

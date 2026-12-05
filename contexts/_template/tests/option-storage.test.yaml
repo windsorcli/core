@@ -338,6 +338,62 @@ cases:
               local_volume_path: /var/mnt/local
               local_volume_quota: "true"
 
+  # Metal workers with storage add a name:device pair beside the VM worker disks.
+  - name: mayastor pool devices include metal workers with storage
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          disks:
+            - name: data
+              size: 100
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+            minisforum-1:
+              platform: metal
+              endpoint: 10.5.0.41:50000
+              node: 10.5.0.41
+              storage_device: /dev/disk/by-id/nvme-minisforum
+            pi-1:
+              platform: metal
+              storage: false
+              endpoint: 10.5.0.31:50000
+              node: 10.5.0.31
+        storage:
+          driver: mayastor
+    expect:
+      flux:
+        - name: csi
+          resources:
+            - substitutions:
+                mayastor_pool_devices: "data:/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_data minisforum-1:/dev/disk/by-id/nvme-minisforum "
+
+  - name: mayastor metal worker without storage_device fails composition
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+            pi-1: {platform: metal, endpoint: "10.5.0.31:50000", node: 10.5.0.31}
+        storage:
+          driver: mayastor
+    expectError: true
+
   - name: mayastor image tags default to the release pins
     values:
       platform: metal
