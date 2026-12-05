@@ -1,6 +1,6 @@
 ---
-# The io-engine DaemonSet uses OnDelete. This CronJob runs upstream's upgrade-job, which replaces
-# outdated io-engine pods one node at a time.
+# The io-engine DaemonSet uses OnDelete. This CronJob runs roll.sh, which replaces outdated
+# io-engine pods one node at a time.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -13,19 +13,21 @@ metadata:
   name: mayastor-io-engine-roll
   namespace: system-csi
 rules:
-  # helm list and helm get values read the release Secrets.
-  - apiGroups: [""]
-    resources: [secrets]
-    verbs: [get, list]
-  - apiGroups: [""]
-    resources: [pods]
-    verbs: [get, list, delete]
+  - apiGroups: [apps]
+    resources: [daemonsets]
+    resourceNames: [openebs-io-engine, openebs-agent-ha-node]
+    verbs: [get]
   - apiGroups: [apps]
     resources: [controllerrevisions]
     verbs: [list]
-  - apiGroups: [events.k8s.io]
-    resources: [events]
-    verbs: [create]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list, delete]
+  # Reads volumes and nodes, and cordons and drains storage nodes, through the Mayastor REST API.
+  - apiGroups: [""]
+    resources: [services/proxy]
+    resourceNames: [openebs-api-rest, "openebs-api-rest:8081"]
+    verbs: [get, update, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -46,11 +48,7 @@ kind: ClusterRole
 metadata:
   name: mayastor-io-engine-roll
 rules:
-  - apiGroups: [""]
-    resources: [namespaces]
-    resourceNames: [system-csi]
-    verbs: [get]
-  # Finds nodes labelled to skip the NVMe ANA check.
+  # Finds frontend nodes without NVMe ANA before a drain.
   - apiGroups: [""]
     resources: [nodes]
     verbs: [list]
@@ -74,41 +72,31 @@ metadata:
   name: mayastor-io-engine-roll
   namespace: system-csi
 spec:
-  schedule: "*/10 * * * *"
+  schedule: "*/30 * * * *"
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
       backoffLimit: 0
-      # Ends a run stuck waiting on a node. The next run resumes from the current state.
+      # A run still waiting at the deadline fails, and the next run resumes from the current state.
       activeDeadlineSeconds: 3600
       template:
         spec:
           serviceAccountName: mayastor-io-engine-roll
           restartPolicy: Never
-          # The upgrade-job image is published for amd64 only.
-          nodeSelector:
-            kubernetes.io/arch: amd64
+          terminationGracePeriodSeconds: 60
           securityContext:
             runAsNonRoot: true
-            runAsUser: 1000
+            runAsUser: 1001
             seccompProfile:
               type: RuntimeDefault
           containers:
             - name: roll
-              # The tag MUST equal the mayastor subchart version of the openebs chart.
-              # artifact: type=image name=docker.io/openebs/mayastor-upgrade-job
-              image: docker.io/openebs/mayastor-upgrade-job:v2.12.2@sha256:e6352dbfad8d6e84b753f463369e9ec712c99543c439c1700e3ce1f4a756b1a7
-              args:
-                - --rest-endpoint=http://openebs-api-rest:8081
-                - --namespace=system-csi
-                - --release-name=openebs
+              # artifact: type=image name=docker.io/openebs/kubectl
+              image: docker.io/openebs/kubectl:1.32.4@sha256:9524faf8e3cefb47fa28244a5d15f95ec21a73d963273798e593e61f80712333
+              command: [sh, /scripts/roll.sh]
               env:
-                - name: POD_NAME
-                  valueFrom:
-                    fieldRef:
-                      fieldPath: metadata.name
                 - name: HOME
                   value: /tmp
               securityContext:
@@ -117,6 +105,9 @@ spec:
                 capabilities:
                   drop: [ALL]
               volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
                 - name: tmp
                   mountPath: /tmp
               resources:
@@ -124,7 +115,10 @@ spec:
                   cpu: 10m
                   memory: 64Mi
                 limits:
-                  memory: 256Mi
+                  memory: 128Mi
           volumes:
+            - name: scripts
+              configMap:
+                name: mayastor-io-engine-roll
             - name: tmp
               emptyDir: {}

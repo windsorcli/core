@@ -378,11 +378,9 @@ cases:
             - substitutions:
                 mayastor_pool_devices: "data:/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_data minisforum-1-0:/dev/disk/by-id/nvme-minisforum-1 minisforum-1-1:/dev/disk/by-id/nvme-minisforum-2 "
 
-  - name: mayastor on an amd64 workstation adds the io-engine roller beside the diskpool registrar
+  - name: mayastor adds the io-engine roller beside the diskpool registrar
     values:
       platform: metal
-      workstation:
-        arch: amd64
       gateway:
         enabled: false
       network: *default-network
@@ -417,7 +415,7 @@ cases:
             - components:
                 - openebs/mayastor/io-engine-roll
 
-  - name: mayastor on an arm64 workstation omits the amd64-only io-engine roller
+  - name: mayastor on an arm64 workstation adds the io-engine roller
     values:
       platform: metal
       workstation:
@@ -429,11 +427,12 @@ cases:
         <<: *default-cluster
         storage:
           driver: mayastor
-    exclude:
+    expect:
       flux:
         - name: csi
           resources:
             - components:
+                - openebs/mayastor/diskpool
                 - openebs/mayastor/io-engine-roll
 
   - name: mayastor on an amd64 workstation with arm64 metal workers keeps the amd64 pin
