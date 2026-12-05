@@ -23,7 +23,7 @@ rules:
   - apiGroups: [""]
     resources: [pods]
     verbs: [list, delete]
-  # Reads volumes and nodes, and cordons and drains storage nodes, through the Mayastor REST API.
+  # Covers the whole Mayastor REST API, since RBAC cannot narrow a service proxy to paths.
   - apiGroups: [""]
     resources: [services/proxy]
     resourceNames: [openebs-api-rest, "openebs-api-rest:8081"]
