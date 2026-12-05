@@ -47,10 +47,13 @@ terraform:
   backend:
     type: kubernetes
     kubernetes:
-      config_path: /path/to/state-cluster/kubeconfig
+      config_path: contexts/state/.kube/config
 ```
 
 The module is then the only component that runs before the others.
+
+A relative `config_path` resolves from the project root, and an
+absolute path or a path that starts with `~` is used as written.
 
 ## Operations
 
@@ -102,8 +105,9 @@ No modules.
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
 | <a name="input_config_context"></a> [config\_context](#input\_config\_context) | Kubeconfig context for the state cluster. Empty uses the current context. | `string` | `""` | no |
-| <a name="input_config_path"></a> [config\_path](#input\_config\_path) | Path to the kubeconfig for the state cluster. Empty uses KUBE\_CONFIG\_PATH. | `string` | `""` | no |
+| <a name="input_config_path"></a> [config\_path](#input\_config\_path) | Path to the kubeconfig for the state cluster, relative to project\_root unless absolute. Empty uses KUBE\_CONFIG\_PATH. | `string` | `""` | no |
 | <a name="input_namespace"></a> [namespace](#input\_namespace) | Namespace that holds the Terraform state Secrets. | `string` | n/a | yes |
+| <a name="input_project_root"></a> [project\_root](#input\_project\_root) | Absolute path to the project root. Universal variable provided by the environment. | `string` | `""` | no |
 
 ## Outputs
 

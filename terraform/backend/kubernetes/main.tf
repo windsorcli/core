@@ -14,8 +14,17 @@ terraform {
   }
 }
 
+# A relative config_path resolves from project_root.
+locals {
+  config_path = (
+    var.config_path == "" || var.project_root == "" || can(regex("^([/\\\\~]|[A-Za-z]:)", var.config_path))
+    ? var.config_path
+    : "${var.project_root}/${var.config_path}"
+  )
+}
+
 provider "kubernetes" {
-  config_path    = var.config_path != "" ? var.config_path : null
+  config_path    = local.config_path != "" ? local.config_path : null
   config_context = var.config_context != "" ? var.config_context : null
 }
 
