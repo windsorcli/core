@@ -339,6 +339,61 @@ cases:
                     nodeLabels:
                       tier: edge
 
+  # Three declared VM workers beside two metal workers, with Mayastor on the mini PC only.
+  - name: metal workers beside VM workers on mayastor
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            worker-1: {node: 10.5.0.21}
+            worker-2: {node: 10.5.0.22}
+            worker-3: {node: 10.5.0.23}
+            pi-1: {platform: metal, board: rpi_generic, node: 10.5.0.31, storage: false, labels: {tier: edge}, taints: [{key: tier, value: edge, effect: NoSchedule}]}
+            minisforum-1:
+              platform: metal
+              node: 10.5.0.41
+              disk_selector: {model: "Samsung SSD 870*"}
+              storage_devices: [/dev/disk/by-id/nvme-a]
+        storage:
+          driver: mayastor
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.5.0.10:6443", node: 10.5.0.10, hostname: controlplane-1}
+        workers:
+          - {endpoint: "10.5.0.21:50000", node: 10.5.0.21, hostname: worker-1}
+          - {endpoint: "10.5.0.22:50000", node: 10.5.0.22, hostname: worker-2}
+          - {endpoint: "10.5.0.23:50000", node: 10.5.0.23, hostname: worker-3}
+    expect:
+      terraform:
+        - name: compute
+          path: compute/incus
+          inputs:
+            instances:
+              - role: controlplane
+              - role: worker
+              - role: worker
+              - role: worker
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            workers:
+              - node: 10.5.0.21
+              - node: 10.5.0.22
+              - node: 10.5.0.23
+              - node: 10.5.0.31
+                platform: metal
+              - node: 10.5.0.41
+                platform: metal
+
   # With Mayastor beside metal workers, each node carries its own Mayastor patch in place of the shared worker patch.
   - name: mayastor patches each node when metal workers join
     values:
