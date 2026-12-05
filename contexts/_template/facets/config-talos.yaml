@@ -476,6 +476,11 @@ config:
         ${map(talos_node_devices.worker_drivers, uniq(flatten(map(#, get(talos_devices.extensions, #) ?? []))))}
       # Every driver any node takes.
       drivers: "${uniq(flatten(concat(talos_node_devices.controlplane_drivers, talos_node_devices.worker_drivers)))}"
+      # True when a node without a per-node patch takes the NVIDIA extensions.
+      nvidia_common: >-
+        ${talos_node_devices.scoped
+          ? (platform != 'metal' && 'siderolabs/nvidia-container-toolkit-production' in flatten(concat(talos_node_devices.controlplanes, talos_node_devices.workers)))
+          : 'nvidia' in (devices.gpu.drivers ?? [])}
 
   # Entries for the metal workers, appended after the VM workers in each platform's cluster step.
   - name: metal_workers
@@ -526,9 +531,12 @@ config:
 
   # Nodes without a per-node patch load the NVIDIA modules from the common patch.
   - name: talos_common
-    when: devices.enabled == true
+    when: devices.enabled == true && talos_node_devices.nvidia_common == true
     value:
-      common_patch: "${(talos_node_devices.scoped ? (platform != 'metal' && 'siderolabs/nvidia-container-toolkit-production' in flatten(concat(talos_node_devices.controlplanes, talos_node_devices.workers))) : 'nvidia' in (devices.gpu.drivers ?? [])) ? talos_devices.nvidia_node_patch : {}}"
+      common_patch:
+        machine:
+          kernel: ${talos_devices.nvidia_node_patch.machine.kernel}
+          sysctls: ${talos_devices.nvidia_node_patch.machine.sysctls}
 
   # Mounted devices take the pod's runAsUser and runAsGroup.
   - name: talos_common

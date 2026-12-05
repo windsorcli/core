@@ -549,3 +549,145 @@ cases:
       devices:
         enabled: true
     expectError: true
+
+  - name: devices without nvidia keeps the cilium patch and adds no nvidia modules
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        cni:
+          driver: cilium
+      devices:
+        enabled: true
+        gpu:
+          drivers: [intel]
+    expect:
+      config:
+        talos_common:
+          common_patch: &cilium-common-patch
+            cluster:
+              network:
+                cni:
+                  name: none
+              proxy:
+                disabled: true
+              discovery:
+                enabled: false
+            machine:
+              kubelet:
+                extraArgs:
+                  rotate-server-certificates: "true"
+    exclude:
+      config:
+        talos_common:
+          common_patch: &nvidia-common-patch
+            machine:
+              kernel:
+                modules:
+                  - name: nvidia
+                  - name: nvidia_uvm
+                  - name: nvidia_drm
+                  - name: nvidia_modeset
+
+  - name: cluster-wide nvidia keeps the cilium patch beside the nvidia modules
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        cni:
+          driver: cilium
+      devices:
+        enabled: true
+        gpu:
+          drivers: [nvidia]
+    expect:
+      config:
+        talos_common:
+          common_patch:
+            <<: *cilium-common-patch
+            machine:
+              kubelet:
+                extraArgs:
+                  rotate-server-certificates: "true"
+              kernel:
+                modules:
+                  - name: nvidia
+                  - name: nvidia_uvm
+                  - name: nvidia_drm
+                  - name: nvidia_modeset
+              sysctls:
+                net.core.bpf_jit_harden: "1"
+
+  - name: per-node nvidia on a metal worker keeps no nvidia modules in the metal common patch
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        cni:
+          driver: cilium
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            minisforum-1: {endpoint: "10.5.0.41:50000", node: 10.5.0.41, devices: {gpu: {drivers: [nvidia]}}}
+      devices:
+        enabled: true
+    expect:
+      config:
+        talos_common:
+          common_patch: *cilium-common-patch
+    exclude:
+      config:
+        talos_common:
+          common_patch: *nvidia-common-patch
+
+  - name: per-node nvidia on an incus metal worker keeps the cilium patch beside the nvidia modules
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        cni:
+          driver: cilium
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21, hostname: worker-1}
+            minisforum-1: {platform: metal, endpoint: "10.5.0.41:50000", node: 10.5.0.41, hostname: minisforum-1, devices: {gpu: {drivers: [nvidia]}}}
+      devices:
+        enabled: true
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.5.0.10:6443", node: 10.5.0.10, hostname: controlplane-1}
+        workers:
+          - {endpoint: "10.5.0.21:50000", node: 10.5.0.21, hostname: worker-1}
+    expect:
+      config:
+        talos_common:
+          common_patch:
+            <<: *cilium-common-patch
+            machine:
+              kubelet:
+                extraArgs:
+                  rotate-server-certificates: "true"
+              kernel:
+                modules:
+                  - name: nvidia
+                  - name: nvidia_uvm
+                  - name: nvidia_drm
+                  - name: nvidia_modeset
