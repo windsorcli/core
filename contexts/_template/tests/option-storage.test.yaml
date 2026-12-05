@@ -378,6 +378,71 @@ cases:
             - substitutions:
                 mayastor_pool_devices: "data:/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_data minisforum-1-0:/dev/disk/by-id/nvme-minisforum-1 minisforum-1-1:/dev/disk/by-id/nvme-minisforum-2 "
 
+  - name: mayastor with arm64 metal workers beside amd64 VMs pins amd64
+    values:
+      platform: incus
+      workstation:
+        arch: amd64
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+            pi-1:
+              platform: metal
+              board: rpi_generic
+              storage: false
+              endpoint: 10.5.0.31:50000
+              node: 10.5.0.31
+        storage:
+          driver: mayastor
+    expect:
+      flux:
+        - name: csi
+          install:
+            components:
+              - openebs
+              - openebs/mayastor
+              - openebs/mayastor/amd64-only
+
+  - name: mayastor on an arm64 workstation with metal workers keeps the develop tags unpinned
+    values:
+      platform: incus
+      workstation:
+        arch: arm64
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+            pi-1:
+              platform: metal
+              board: rpi_generic
+              storage: false
+              endpoint: 10.5.0.31:50000
+              node: 10.5.0.31
+        storage:
+          driver: mayastor
+    expect:
+      flux:
+        - name: csi
+          install:
+            components:
+              - openebs
+              - openebs/mayastor
+
   - name: mayastor metal worker without storage_devices fails composition
     values:
       platform: incus
