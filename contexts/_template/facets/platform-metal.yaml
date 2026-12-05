@@ -33,7 +33,7 @@ config:
             let board = get(#, 'board') ?? cluster.controlplanes.board ?? '';
             let disks = get(#, 'disks') ?? cluster.controlplanes.disks ?? [];
             let gpu = get(talos_node_devices.controlplanes, #index) ?? [];
-            let patches = concat(talos_node_devices.scoped && 'siderolabs/nvidia-container-toolkit-production' in gpu ? [talos_devices.nvidia_node_patch] : [], get(#, 'config_patches') ?? []);
+            let patches = concat('siderolabs/nvidia-container-toolkit-production' in gpu ? [talos_devices.nvidia_node_patch] : [], get(#, 'config_patches') ?? []);
             concat(
               board != '' ? [["overlay", {name: board, image: metal_overlays[board]}]] : [],
               len(disks) > 0 ? [["disks", disks]] : [],
@@ -46,7 +46,7 @@ config:
                 let board = get(#, 'board') ?? cluster.workers.board ?? '';
                 let disks = get(#, 'disks') ?? cluster.workers.disks ?? [];
                 let gpu = get(talos_node_devices.workers, #index) ?? [];
-                let patches = concat(talos_node_devices.scoped && 'siderolabs/nvidia-container-toolkit-production' in gpu ? [talos_devices.nvidia_node_patch] : [], get(#, 'config_patches') ?? []);
+                let patches = concat('siderolabs/nvidia-container-toolkit-production' in gpu ? [talos_devices.nvidia_node_patch] : [], get(#, 'config_patches') ?? []);
                 concat(
                   board != '' ? [["overlay", {name: board, image: metal_overlays[board]}]] : [],
                   len(disks) > 0 ? [["disks", disks]] : [],

@@ -672,7 +672,7 @@ cases:
                   - name: nvidia_drm
                   - name: nvidia_modeset
 
-  - name: cluster-wide nvidia keeps the cilium patch beside the nvidia modules
+  - name: cluster-wide nvidia patches each node and keeps the nvidia modules out of the common patch
     values:
       platform: metal
       gateway:
@@ -689,20 +689,26 @@ cases:
     expect:
       config:
         talos_common:
-          common_patch:
-            <<: *cilium-common-patch
-            machine:
-              kubelet:
-                extraArgs:
-                  rotate-server-certificates: "true"
-              kernel:
-                modules:
-                  - name: nvidia
-                  - name: nvidia_uvm
-                  - name: nvidia_drm
-                  - name: nvidia_modeset
-              sysctls:
-                net.core.bpf_jit_harden: "1"
+          common_patch: *cilium-common-patch
+      terraform:
+        - name: cluster
+          inputs:
+            controlplanes:
+              - node: 10.5.0.10
+                config_patches: |-
+                  machine:
+                    kernel:
+                      modules:
+                      - name: nvidia
+                      - name: nvidia_uvm
+                      - name: nvidia_drm
+                      - name: nvidia_modeset
+                    sysctls:
+                      net.core.bpf_jit_harden: "1"
+    exclude:
+      config:
+        talos_common:
+          common_patch: *nvidia-common-patch
 
   - name: per-node nvidia on a metal worker keeps no nvidia modules in the metal common patch
     values:
@@ -731,7 +737,7 @@ cases:
         talos_common:
           common_patch: *nvidia-common-patch
 
-  - name: per-node nvidia on an incus metal worker keeps the cilium patch beside the nvidia modules
+  - name: per-node nvidia on an incus metal worker keeps the nvidia modules out of the common patch
     values:
       platform: incus
       gateway:
@@ -759,15 +765,201 @@ cases:
     expect:
       config:
         talos_common:
-          common_patch:
-            <<: *cilium-common-patch
-            machine:
-              kubelet:
-                extraArgs:
-                  rotate-server-certificates: "true"
-              kernel:
-                modules:
-                  - name: nvidia
-                  - name: nvidia_uvm
-                  - name: nvidia_drm
-                  - name: nvidia_modeset
+          common_patch: *cilium-common-patch
+      terraform:
+        - name: cluster
+          inputs:
+            workers:
+              - node: 10.5.0.21
+              - node: 10.5.0.41
+                platform: metal
+                config_patches: |-
+                  apiVersion: v1alpha1
+                  auto: "off"
+                  hostname: minisforum-1
+                  kind: HostnameConfig
+                  ---
+                  machine:
+                    kernel:
+                      modules:
+                      - name: nvidia
+                      - name: nvidia_uvm
+                      - name: nvidia_drm
+                      - name: nvidia_modeset
+                    sysctls:
+                      net.core.bpf_jit_harden: "1"
+    exclude:
+      config:
+        talos_common:
+          common_patch: *nvidia-common-patch
+
+  - name: per-node nvidia on an incus vm worker patches only that worker
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        cni:
+          driver: cilium
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21, hostname: worker-1}
+            worker-2: {endpoint: "10.5.0.22:50000", node: 10.5.0.22, hostname: worker-2, devices: {gpu: {drivers: [nvidia]}}}
+      devices:
+        enabled: true
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.5.0.10:6443", node: 10.5.0.10, hostname: controlplane-1}
+        workers:
+          - {endpoint: "10.5.0.21:50000", node: 10.5.0.21, hostname: worker-1}
+          - {endpoint: "10.5.0.22:50000", node: 10.5.0.22, hostname: worker-2}
+    expect:
+      config:
+        talos_common:
+          common_patch: *cilium-common-patch
+      terraform:
+        - name: cluster
+          inputs:
+            workers:
+              - node: 10.5.0.21
+              - node: 10.5.0.22
+                config_patches: |-
+                  machine:
+                    kernel:
+                      modules:
+                      - name: nvidia
+                      - name: nvidia_uvm
+                      - name: nvidia_drm
+                      - name: nvidia_modeset
+                    sysctls:
+                      net.core.bpf_jit_harden: "1"
+        - name: cluster-extensions
+          inputs:
+            worker_extensions:
+              - []
+              - - siderolabs/nvidia-open-gpu-kernel-modules-production
+                - siderolabs/nvidia-container-toolkit-production
+    exclude:
+      config:
+        talos_common:
+          common_patch: *nvidia-common-patch
+
+  - name: per-node nvidia on an incus control plane patches only that control plane
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        cni:
+          driver: cilium
+        controlplanes:
+          nodes:
+            controlplane-1: {endpoint: "10.5.0.10:50000", node: 10.5.0.10, hostname: controlplane-1, devices: {gpu: {drivers: [nvidia]}}}
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21, hostname: worker-1}
+      devices:
+        enabled: true
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.5.0.10:6443", node: 10.5.0.10, hostname: controlplane-1}
+        workers:
+          - {endpoint: "10.5.0.21:50000", node: 10.5.0.21, hostname: worker-1}
+    expect:
+      config:
+        talos_common:
+          common_patch: *cilium-common-patch
+      terraform:
+        - name: cluster
+          inputs:
+            controlplanes:
+              - node: 10.5.0.10
+                config_patches: |-
+                  machine:
+                    kernel:
+                      modules:
+                      - name: nvidia
+                      - name: nvidia_uvm
+                      - name: nvidia_drm
+                      - name: nvidia_modeset
+                    sysctls:
+                      net.core.bpf_jit_harden: "1"
+            workers:
+              - node: 10.5.0.21
+    exclude:
+      config:
+        talos_common:
+          common_patch: *nvidia-common-patch
+
+  # The NVIDIA patch follows compute's own patch.
+  - name: per-node nvidia on a proxmox control plane appends to its compute patches
+    values:
+      platform: proxmox
+      gateway:
+        enabled: false
+      network: *default-network
+      proxmox:
+        nodes: [pve]
+      cluster:
+        driver: talos
+        controlplanes:
+          count: 1
+          nodes:
+            controlplane-1: {endpoint: "10.5.0.10:50000", node: 10.5.0.10, devices: {gpu: {drivers: [nvidia]}}}
+        workers:
+          count: 0
+      devices:
+        enabled: true
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.5.0.10:50000", node: 10.5.0.10, hostname: controlplane-1, config_patches: "machine: {}"}
+        workers: []
+    expect:
+      terraform:
+        - name: cluster
+          inputs:
+            controlplanes:
+              - node: 10.5.0.10
+                config_patches: |-
+                  machine: {}
+                  ---
+                  machine:
+                    kernel:
+                      modules:
+                      - name: nvidia
+                      - name: nvidia_uvm
+                      - name: nvidia_drm
+                      - name: nvidia_modeset
+                    sysctls:
+                      net.core.bpf_jit_harden: "1"
+
+  - name: nvidia on hetzner fails composition
+    values:
+      platform: hetzner
+      hetzner:
+        token: test-token
+        location: fsn1
+        network_zone: eu-central
+      gateway:
+        enabled: false
+      network: *default-network
+      devices:
+        enabled: true
+        gpu:
+          drivers: [nvidia]
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.5.0.10:6443", node: 10.5.0.10, hostname: controlplane-1}
+        workers: []
+    expectError: true

@@ -257,7 +257,12 @@ terraform:
       platform: "${talos_common.talos_platform ?? 'metal'}"
       talos_schematic_id: ${incus_effective.talos_schematic_id}
       # Compute's control planes, else declared nodes.
-      controlplanes: "${terraform_output(\"compute\", \"controlplanes\") ?? filter(cluster_node_entries.controlplanes, # != null)}"
+      controlplanes: >-
+        ${map(
+          terraform_output("compute", "controlplanes") ?? filter(cluster_node_entries.controlplanes, # != null),
+          let n = #; let x = #index < len(talos_node_devices.controlplane_patches) ? talos_node_devices.controlplane_patches[#index] : '';
+          x == '' ? n : fromPairs(concat(filter(toPairs(n), get(#, 0) != 'config_patches'),
+            [['config_patches', join(filter([get(n, 'config_patches') ?? '', x], # != ''), '\n---\n')]])))}
       # Compute's workers, else declared nodes, then the metal workers.
       workers: >-
         ${concat(
@@ -265,7 +270,9 @@ terraform:
             len(terraform_output("compute", "workers") ?? []) > 0
               ? terraform_output("compute", "workers")
               : (cluster_node_counts.workers > 0 ? filter(cluster_node_entries.workers, # != null) : []),
-            fromPairs(concat(toPairs(#), (#index < len(metal_workers.vm_extra) ? metal_workers.vm_extra[#index] : [])))),
+            let n = #; let x = #index < len(metal_workers.vm_extra) ? metal_workers.vm_extra[#index] : '';
+            x == '' ? n : fromPairs(concat(filter(toPairs(n), get(#, 0) != 'config_patches'),
+              [['config_patches', join(filter([get(n, 'config_patches') ?? '', x], # != ''), '\n---\n')]]))),
           metal_workers.entries)}
       common_config_patches: ${talos_common.common_config_patches}
       controlplane_config_patches: ${talos_common.controlplane_config_patches}

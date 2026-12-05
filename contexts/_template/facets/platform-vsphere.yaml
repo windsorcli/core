@@ -240,9 +240,13 @@ terraform:
       upgrade_nodes: ${len(talos_common.extensions ?? []) == 0}
       # Compute's control planes, else declared nodes unless DHCP.
       controlplanes: >-
-        ${len(terraform_output("compute", "controlplanes") ?? []) > 0
-          ? terraform_output("compute", "controlplanes")
-          : (vsphere_effective.dhcp ? [] : filter(cluster_node_entries.controlplanes, # != null))}
+        ${map(
+          len(terraform_output("compute", "controlplanes") ?? []) > 0
+            ? terraform_output("compute", "controlplanes")
+            : (vsphere_effective.dhcp ? [] : filter(cluster_node_entries.controlplanes, # != null)),
+          let n = #; let x = #index < len(talos_node_devices.controlplane_patches) ? talos_node_devices.controlplane_patches[#index] : '';
+          x == '' ? n : fromPairs(concat(filter(toPairs(n), get(#, 0) != 'config_patches'),
+            [['config_patches', join(filter([get(n, 'config_patches') ?? '', x], # != ''), '\n---\n')]])))}
       # Compute's workers, else declared nodes unless DHCP, then the metal workers.
       workers: >-
         ${concat(
@@ -251,7 +255,9 @@ terraform:
               ? terraform_output("compute", "workers")
               : (vsphere_effective.dhcp ? [] : ((cluster.workers.count ?? 0) > 0
                 ? filter(cluster_node_entries.workers, # != null) : [])),
-            fromPairs(concat(toPairs(#), (#index < len(metal_workers.vm_extra) ? metal_workers.vm_extra[#index] : [])))),
+            let n = #; let x = #index < len(metal_workers.vm_extra) ? metal_workers.vm_extra[#index] : '';
+            x == '' ? n : fromPairs(concat(filter(toPairs(n), get(#, 0) != 'config_patches'),
+              [['config_patches', join(filter([get(n, 'config_patches') ?? '', x], # != ''), '\n---\n')]]))),
           metal_workers.entries)}
       common_config_patches: ${talos_common.common_config_patches}
       controlplane_config_patches: ${talos_common.controlplane_config_patches}

@@ -22,6 +22,8 @@ requires:
     message: devices.enabled is not supported on platform docker.
   - when: devices.enabled == true && platform in ['aws', 'azure', 'gcp']
     message: devices.enabled is not supported on platforms aws, azure, and gcp.
+  - when: platform == 'hetzner' && 'nvidia' in (devices_effective.gpu_drivers ?? [])
+    message: devices.gpu.drivers nvidia is not supported on platform hetzner.
   - when: len(devices_effective.passthrough ?? []) > 0 && platform == 'metal'
     message: passthrough is not supported on platform metal
   - when: len(devices_effective.passthrough ?? []) > 0 && !(platform in ['incus', 'proxmox'])

@@ -476,11 +476,10 @@ config:
         ${map(talos_node_devices.worker_drivers, uniq(flatten(map(#, get(talos_devices.extensions, #) ?? []))))}
       # Every driver any node takes.
       drivers: "${uniq(flatten(concat(talos_node_devices.controlplane_drivers, talos_node_devices.worker_drivers)))}"
-      # True when a node without a per-node patch takes the NVIDIA extensions.
-      nvidia_common: >-
-        ${talos_node_devices.scoped
-          ? (platform != 'metal' && 'siderolabs/nvidia-container-toolkit-production' in flatten(concat(talos_node_devices.controlplanes, talos_node_devices.workers)))
-          : 'nvidia' in (devices.gpu.drivers ?? [])}
+      # Per-position NVIDIA node patch for each control plane, or an empty string.
+      controlplane_patches: >-
+        ${map(talos_node_devices.controlplanes,
+          'siderolabs/nvidia-container-toolkit-production' in # ? string(talos_devices.nvidia_node_patch) : '')}
 
   # Entries for the metal workers, appended after the VM workers in each platform's cluster step.
   - name: metal_workers
@@ -507,7 +506,7 @@ config:
                   len(taints) > 0 ? [["nodeTaints", fromPairs(map(taints, [#.key, (#.value ?? '') + ':' + #.effect]))]] : []))})]
               : [],
             local_volume.per_node && (n.local_storage ?? cluster.workers.local_storage ?? true) != false ? [string(local_volume.node_patch)] : [],
-            talos_node_devices.scoped && 'siderolabs/nvidia-container-toolkit-production' in gpu ? [string(talos_devices.nvidia_node_patch)] : [],
+            'siderolabs/nvidia-container-toolkit-production' in gpu ? [string(talos_devices.nvidia_node_patch)] : [],
             storage ? [string(talos_common.mayastor_node_patch)] : [],
             mayastor && !storage ? [string(talos_common.mayastor_client_patch)] : [],
             map(n.config_patches ?? [], string(#)));
@@ -521,22 +520,14 @@ config:
             wipe_disk != nil ? [["wipe_disk", wipe_disk]] : [],
             len(extra_kernel_args) > 0 ? [["extra_kernel_args", extra_kernel_args]] : [],
             len(patches) > 0 ? [["config_patches", join(patches, '\n---\n')]] : [])))}
-      # Per-position config_patches: the Mayastor node patch, then the local volume patch.
+      # Per-position patches for each VM worker: the Mayastor node patch, the local volume patch, then the NVIDIA node patch.
       vm_extra: >-
         ${map(1..int(cluster_node_counts.workers),
-          let patches = concat(
+          join(concat(
             len(cluster_metal_workers.names) > 0 && talos_common.storage_driver == 'mayastor' ? [string(talos_common.mayastor_node_patch)] : [],
-            local_volume.per_node && ((cluster_node_entries.workers[# - 1] ?? {}).local_storage ?? cluster.workers.local_storage ?? true) != false ? [string(local_volume.node_patch)] : []);
-          len(patches) > 0 ? [["config_patches", join(patches, '\n---\n')]] : [])}
-
-  # Nodes without a per-node patch load the NVIDIA modules from the common patch.
-  - name: talos_common
-    when: devices.enabled == true && talos_node_devices.nvidia_common == true
-    value:
-      common_patch:
-        machine:
-          kernel: ${talos_devices.nvidia_node_patch.machine.kernel}
-          sysctls: ${talos_devices.nvidia_node_patch.machine.sysctls}
+            local_volume.per_node && ((cluster_node_entries.workers[# - 1] ?? {}).local_storage ?? cluster.workers.local_storage ?? true) != false ? [string(local_volume.node_patch)] : [],
+            'siderolabs/nvidia-container-toolkit-production' in (get(talos_node_devices.workers, # - 1) ?? []) ? [string(talos_devices.nvidia_node_patch)] : []),
+            '\n---\n'))}
 
   # Mounted devices take the pod's runAsUser and runAsGroup.
   - name: talos_common
