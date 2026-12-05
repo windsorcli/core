@@ -45,6 +45,17 @@ variable "machine_secrets" {
   default     = null
 }
 
+variable "machine_configurations" {
+  description = "Pre-rendered machine configurations by node hostname. A node with an entry applies it plus its own config_patches."
+  type        = map(string)
+  sensitive   = true
+  default     = {}
+  validation {
+    condition     = alltrue([for h in nonsensitive(keys(var.machine_configurations)) : contains(concat([for n in var.controlplanes : n.hostname], [for n in var.workers : n.hostname]), h)])
+    error_message = "Each machine_configurations key must match the hostname of a controlplane or worker."
+  }
+}
+
 variable "skip_machine_config_apply" {
   description = "Skip talos_machine_configuration_apply because the machineconfig reached the nodes out of band (hyperv CIDATA). Null (default) infers it from machine_secrets being supplied."
   type        = bool
@@ -122,6 +133,7 @@ variable "talos_schematic_id" {
 variable "controlplanes" {
   description = "A list of machine configuration details for control planes. endpoint defaults to node. platform replaces var.platform for the node."
   type = list(object({
+    hostname = optional(string)
     endpoint = optional(string)
     node     = string
     disks = optional(list(object({
@@ -168,6 +180,7 @@ variable "controlplanes" {
 variable "workers" {
   description = "A list of machine configuration details. endpoint defaults to node. platform replaces var.platform for the node."
   type = list(object({
+    hostname = optional(string)
     endpoint = optional(string)
     node     = string
     disks = optional(list(object({
