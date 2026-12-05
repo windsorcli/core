@@ -337,7 +337,6 @@ cases:
                   machine:
                     nodeLabels:
                       tier: edge
-                    nodeTaints: {}
 
   # With Mayastor beside metal workers, each node carries its own Mayastor patch in place of the shared worker patch.
   - name: mayastor patches each node when metal workers join
@@ -354,7 +353,8 @@ cases:
         workers:
           nodes:
             worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
-            pi-1: {platform: metal, endpoint: "10.5.0.31:50000", node: 10.5.0.31, storage_device: /dev/disk/by-id/usb-pi1}
+            pi-1: {platform: metal, endpoint: "10.5.0.31:50000", node: 10.5.0.31, storage_devices: [/dev/disk/by-id/usb-pi1], disk_selector: {type: sd}}
+            pi-2: {platform: metal, storage: false, endpoint: "10.5.0.32:50000", node: 10.5.0.32}
         storage:
           driver: mayastor
     terraformOutputs:
@@ -390,6 +390,73 @@ cases:
                       openebs.io/engine: mayastor
                     sysctls:
                       vm.nr_hugepages: "1024"
+              - node: 10.5.0.32
+                platform: metal
+                config_patches: |-
+                  machine:
+                    kernel:
+                      modules:
+                      - name: nvme_tcp
+
+  # disk_selector, wipe_disk and extra_kernel_args reach the cluster step; the pool's values fill in for a node that sets none.
+  - name: metal worker install disk settings pass through
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          wipe_disk: false
+          extra_kernel_args: [console=ttyS0]
+          nodes:
+            minisforum-1:
+              platform: metal
+              endpoint: 10.5.0.41:50000
+              node: 10.5.0.41
+              disk_selector: {model: "Samsung SSD 970*"}
+            minisforum-2: {platform: metal, endpoint: "10.5.0.42:50000", node: 10.5.0.42, wipe_disk: true}
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.5.0.10:6443", node: 10.5.0.10, hostname: controlplane-1}
+        workers: []
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            workers:
+              - node: 10.5.0.41
+                disk_selector:
+                  model: Samsung SSD 970*
+                wipe_disk: false
+                extra_kernel_args:
+                  - console=ttyS0
+              - node: 10.5.0.42
+                wipe_disk: true
+
+  - name: metal worker with storage_devices and no disk_selector fails composition
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            minisforum-1: {platform: metal, endpoint: "10.5.0.41:50000", node: 10.5.0.41, storage_devices: [/dev/disk/by-id/nvme-a]}
+        storage:
+          driver: mayastor
+    expectError: true
 
   - name: metal worker without an address fails composition
     values:

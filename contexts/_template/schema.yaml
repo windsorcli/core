@@ -166,6 +166,39 @@ $defs:
           type: string
           minLength: 1
           description: Talos installer image for installs and upgrades on platform metal, such as factory.talos.dev/metal-installer/<schematic>:v1.14.7. It wins over the node's board and the pool's board. Its schematic MUST carry any system extensions the storage driver installs. Unset with no board uses the stock factory metal installer at talos.talos_version.
+        disk_selector: &diskSelector
+          type: object
+          minProperties: 1
+          additionalProperties: false
+          properties:
+            busPath:
+              type: string
+            modalias:
+              type: string
+            model:
+              type: string
+            name:
+              type: string
+            serial:
+              type: string
+            size:
+              type: string
+            type:
+              type: string
+            uuid:
+              type: string
+            wwid:
+              type: string
+          description: Talos install disk matcher for this metal worker, matching on fields such as model, serial or type. Unset installs to the first disk Talos finds.
+        wipe_disk:
+          type: boolean
+          default: true
+          description: Whether Talos wipes the install disk on install. Overrides the pool's wipe_disk for this node.
+        extra_kernel_args:
+          type: array
+          items:
+            type: string
+          description: Kernel arguments added to this metal worker's install. Replaces the pool's extra_kernel_args for this node.
         disks:
           type: array
           items: *diskItem
@@ -197,11 +230,13 @@ $defs:
         storage:
           type: boolean
           default: true
-          description: Whether this metal worker runs the Mayastor io-engine and contributes a disk pool. Overrides the pool's storage for this node.
-        storage_device:
-          type: string
-          pattern: '^/dev/\S+$'
-          description: Block device path of this metal worker's Mayastor disk pool, such as /dev/disk/by-id/nvme-.... Overrides the pool's storage_device for this node.
+          description: Whether this metal worker contributes its storage_devices to the cluster.storage.driver. Overrides the pool's storage for this node.
+        storage_devices:
+          type: array
+          items:
+            type: string
+            pattern: '^/dev/\S+$'
+          description: Block devices on this metal worker, such as /dev/disk/by-id/nvme-..., that the cluster.storage.driver consumes. Replaces the pool's storage_devices for this node.
         volumes:
           type: array
           items:
@@ -280,11 +315,23 @@ $defs:
     storage:
       type: boolean
       default: true
-      description: Whether the pool's metal workers run the Mayastor io-engine and contribute a disk pool. A node's storage wins over it.
-    storage_device:
-      type: string
-      pattern: '^/dev/\S+$'
-      description: Block device path of each metal worker's Mayastor disk pool. A node's storage_device wins over it.
+      description: Whether the pool's metal workers contribute their storage_devices to the cluster.storage.driver. A node's storage wins over it.
+    storage_devices:
+      type: array
+      items:
+        type: string
+        pattern: '^/dev/\S+$'
+      description: Block devices on each metal worker in the pool that the cluster.storage.driver consumes. A node's storage_devices replace this list for that node.
+    disk_selector: *diskSelector
+    wipe_disk:
+      type: boolean
+      default: true
+      description: Whether Talos wipes the install disk on each metal worker in the pool. A node's wipe_disk wins over it.
+    extra_kernel_args:
+      type: array
+      items:
+        type: string
+      description: Kernel arguments added to each metal worker's install in the pool. A node's extra_kernel_args replace this list for that node.
     instance_type:
       type: string
       description: Cloud provider instance type

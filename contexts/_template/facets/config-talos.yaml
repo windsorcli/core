@@ -365,6 +365,16 @@ config:
             modules:
               - name: nvme_tcp
 
+  # The nvme_tcp module alone, for metal workers that mount Mayastor volumes without hosting an io-engine.
+  - name: talos_common
+    when: talos_common.storage_driver == 'mayastor'
+    value:
+      mayastor_client_patch:
+        machine:
+          kernel:
+            modules:
+              - name: nvme_tcp
+
   # Entries for the metal workers, appended after the VM workers in each platform's cluster step.
   # vm_extra is the config_patches pair each VM worker takes when Mayastor runs per node.
   - name: metal_workers
@@ -378,19 +388,29 @@ config:
           let install_image = n.install_image ?? cluster.workers.install_image ?? '';
           let labels = n.labels ?? cluster.workers.labels ?? {};
           let taints = n.taints ?? cluster.workers.taints ?? [];
-          let storage = talos_common.storage_driver == 'mayastor' && (n.storage ?? cluster.workers.storage ?? true) != false;
+          let mayastor = talos_common.storage_driver == 'mayastor';
+          let storage = mayastor && (n.storage ?? cluster.workers.storage ?? true) != false;
+          let disk_selector = n.disk_selector ?? cluster.workers.disk_selector ?? {};
+          let wipe_disk = n.wipe_disk ?? cluster.workers.wipe_disk;
+          let extra_kernel_args = n.extra_kernel_args ?? cluster.workers.extra_kernel_args ?? [];
           let patches = concat(
             len(labels) + len(taints) > 0
-              ? [string({machine: {nodeLabels: labels, nodeTaints: fromPairs(map(taints, [#.key, (#.value ?? '') + ':' + #.effect]))}})]
+              ? [string({machine: fromPairs(concat(
+                  len(labels) > 0 ? [["nodeLabels", labels]] : [],
+                  len(taints) > 0 ? [["nodeTaints", fromPairs(map(taints, [#.key, (#.value ?? '') + ':' + #.effect]))]] : []))})]
               : [],
             storage ? [string(talos_common.mayastor_node_patch)] : [],
+            mayastor && !storage ? [string(talos_common.mayastor_client_patch)] : [],
             map(n.config_patches ?? [], string(#)));
           fromPairs(concat(
-            filter(toPairs(n), get(#, 0) not in ["board", "disks", "config_patches", "labels", "taints", "storage", "storage_device", "platform", "install_image"]),
+            filter(toPairs(n), get(#, 0) not in ["board", "disks", "config_patches", "labels", "taints", "storage", "storage_devices", "platform", "install_image", "disk_selector", "wipe_disk", "extra_kernel_args"]),
             [["platform", "metal"]],
             board != '' ? [["overlay", {name: board, image: metal_overlays[board]}]] : [],
             install_image != '' ? [["install_image", install_image]] : [],
             len(disks) > 0 ? [["disks", disks]] : [],
+            len(disk_selector) > 0 ? [["disk_selector", disk_selector]] : [],
+            wipe_disk != nil ? [["wipe_disk", wipe_disk]] : [],
+            len(extra_kernel_args) > 0 ? [["extra_kernel_args", extra_kernel_args]] : [],
             len(patches) > 0 ? [["config_patches", join(patches, '\n---\n')]] : [])))}
       vm_extra: >-
         ${len(cluster_metal_workers.names) > 0 && talos_common.storage_driver == 'mayastor'

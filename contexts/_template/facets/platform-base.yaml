@@ -58,15 +58,22 @@ requires:
         (#.platform ?? cluster.workers.platform ?? '') == 'metal' && (#.node ?? #.endpoint ?? '') == '')
     message: Each metal worker in cluster.workers.nodes needs node or endpoint.
   - when: >-
-      (cluster.workers.storage == false && (cluster.workers.storage_device ?? '') != '')
-      || any(values(cluster.workers.nodes ?? {}), #.storage == false && (#.storage_device ?? '') != '')
-    message: storage_device and storage false conflict; remove storage_device from a worker that sets storage to false.
+      (cluster.workers.storage == false && len(cluster.workers.storage_devices ?? []) > 0)
+      || any(values(cluster.workers.nodes ?? {}), #.storage == false && len(#.storage_devices ?? []) > 0)
+    message: storage_devices and storage false conflict; remove storage_devices from a worker that sets storage to false.
   - when: >-
       cluster.storage.driver == 'mayastor' && platform in ['incus', 'proxmox', 'vsphere', 'hyperv']
       && any(values(cluster.workers.nodes ?? {}),
         (#.platform ?? cluster.workers.platform ?? '') == 'metal' && (#.storage ?? cluster.workers.storage ?? true) != false
-        && (#.storage_device ?? cluster.workers.storage_device ?? '') == '')
-    message: With cluster.storage.driver mayastor, each metal worker needs storage_device, or storage false.
+        && len(#.storage_devices ?? cluster.workers.storage_devices ?? []) == 0)
+    message: With cluster.storage.driver mayastor, each metal worker needs storage_devices, or storage false.
+  - when: >-
+      platform in ['incus', 'proxmox', 'vsphere', 'hyperv']
+      && any(values(cluster.workers.nodes ?? {}),
+        (#.platform ?? cluster.workers.platform ?? '') == 'metal'
+        && len(#.storage_devices ?? cluster.workers.storage_devices ?? []) > 0
+        && len(#.disk_selector ?? cluster.workers.disk_selector ?? {}) == 0)
+    message: A metal worker with storage_devices needs disk_selector, so Talos installs to a disk the storage driver does not use.
   - when: load_balancer.driver == 'metallb'
     paths:
       - network.loadbalancer_ips.start

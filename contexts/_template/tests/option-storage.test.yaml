@@ -360,7 +360,10 @@ cases:
               platform: metal
               endpoint: 10.5.0.41:50000
               node: 10.5.0.41
-              storage_device: /dev/disk/by-id/nvme-minisforum
+              disk_selector: {model: "Samsung SSD 970*"}
+              storage_devices:
+                - /dev/disk/by-id/nvme-minisforum-1
+                - /dev/disk/by-id/nvme-minisforum-2
             pi-1:
               platform: metal
               storage: false
@@ -373,9 +376,9 @@ cases:
         - name: csi
           resources:
             - substitutions:
-                mayastor_pool_devices: "data:/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_data minisforum-1:/dev/disk/by-id/nvme-minisforum "
+                mayastor_pool_devices: "data:/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_data minisforum-1-0:/dev/disk/by-id/nvme-minisforum-1 minisforum-1-1:/dev/disk/by-id/nvme-minisforum-2 "
 
-  - name: mayastor metal worker without storage_device fails composition
+  - name: mayastor metal worker without storage_devices fails composition
     values:
       platform: incus
       gateway:
