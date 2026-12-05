@@ -15,7 +15,6 @@ rules:
       - private-ca
     verbs:
       - get
-      - list
   - apiGroups:
       - apps
     resources:
@@ -44,7 +43,6 @@ rules:
       - private-ca
     verbs:
       - get
-      - list
   - apiGroups:
       - apps
     resources:
