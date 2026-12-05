@@ -73,7 +73,7 @@ flux:
         - node-feature-discovery
         - "${len(devices_effective.plugin_device_list) > 0 ? 'generic-device-plugin' : ''}"
         - "${'intel' in devices_effective.gpu_drivers ? 'intel-gpu-plugin' : ''}"
-        - "${'nvidia' in devices_effective.gpu_drivers ? 'nvidia-device-plugin' : ''}"
+        - "${'nvidia' in devices_effective.gpu_drivers ? 'gpu-operator' : ''}"
       substitutions:
         generic_device_plugin_devices: ${devices_effective.plugin_devices}
       timeout: 10m

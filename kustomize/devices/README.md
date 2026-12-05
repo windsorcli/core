@@ -75,7 +75,7 @@ flux:
     install:
       components:
         - node-feature-discovery
-        - nvidia-device-plugin
+        - gpu-operator
     resources:
       - components:
           - node-feature-rules
@@ -88,15 +88,16 @@ A pod requests `nvidia.com/gpu` and sets `runtimeClassName: nvidia`.
 - If a USB serial device gets no resource, list `/dev/serial/by-id/` on the node and check that a glob in its `devices.serial` entry matches the name.
 - If a GPU node has no `gpu-intel` label, check that the i915 or xe Talos extension is installed and its module is loaded.
 - If a GPU node has no `gpu-nvidia` label, check that the NVIDIA Talos extensions are installed and the `nvidia` module is loaded.
+- If a GPU node does not advertise `nvidia.com/gpu`, check the `nvidia-operator-validator` pod in `system-devices` on that node.
 - If a pod waits on `gpu.intel.com/i915`, check whether the node advertises `gpu.intel.com/xe` instead. Lunar Lake, Battlemage, and newer GPUs bind xe.
 - If a non-root pod cannot open its device, check that the node carries the containerd `device_ownership_from_security_context` patch.
 - The `usb-serial` label stays after the dongle is unplugged, until the node reboots.
 
 ## Security
 
-- `system-devices` runs at the `privileged` Pod Security level, because nfd-worker and both device plugins mount host paths and generic-device-plugin runs privileged.
+- `system-devices` runs at the `privileged` Pod Security level, because nfd-worker, the device plugins, and the GPU Operator mount host paths and generic-device-plugin runs privileged.
 - A pod that requests a device resource passes the `baseline` level. The plugin mounts the device node, so the pod needs no extra capability.
-- Neither device plugin mounts a service account token.
+- Neither the generic nor the Intel device plugin mounts a service account token.
 
 ## Substitutions
 
@@ -124,11 +125,11 @@ _Enabled when a node's effective `devices.gpu.drivers` has `intel`._
 
 Intel's GPU device plugin DaemonSet, vendored from its upstream deployment, with `-shared-dev-num=10` on nodes labeled `feature.node.kubernetes.io/gpu-intel`. A pod gets the card and render nodes under `/dev/dri/`.
 
-### `nvidia-device-plugin`
+### `gpu-operator`
 
 _Enabled when a node's effective `devices.gpu.drivers` has `nvidia`._
 
-NVIDIA's device plugin DaemonSet and the `nvidia` RuntimeClass, on nodes labeled `feature.node.kubernetes.io/gpu-nvidia`. A pod gets `nvidia.com/gpu`.
+NVIDIA's GPU Operator with the driver, container toolkit, NFD, and MIG manager disabled, because the Talos extensions and the `node-feature-discovery` component supply them. It runs the device plugin, GPU Feature Discovery, the DCGM exporter, and the validator on nodes with an NVIDIA PCI device, and creates the `nvidia` RuntimeClass. A pod gets `nvidia.com/gpu`, and GPU Feature Discovery labels the node with `nvidia.com/gpu.product`, `nvidia.com/gpu.count`, and `nvidia.com/gpu.memory`.
 
 ### `node-feature-rules`
 

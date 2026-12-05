@@ -391,7 +391,7 @@ cases:
           install:
             components:
               - node-feature-discovery
-              - nvidia-device-plugin
+              - gpu-operator
       terraform:
         - name: cluster-extensions
           inputs:
@@ -432,7 +432,7 @@ cases:
             components:
               - node-feature-discovery
               - intel-gpu-plugin
-              - nvidia-device-plugin
+              - gpu-operator
       terraform:
         - name: cluster-extensions
           inputs:
