@@ -167,9 +167,25 @@ locals {
   ]
 }
 
+locals {
+  # var.talos_version as major * 10^6 + minor * 10^3 + patch.
+  talos_version_number = try(sum([for i, p in split(".", var.talos_version) : tonumber(p) * pow(1000, 2 - i)]), 0)
+}
+
+# The talos_machine_secrets is the cluster PKI and bootstrap tokens.
+# It keeps the Talos version it was created with and rejects a lower var.talos_version.
 resource "talos_machine_secrets" "this" {
   count         = local.bake_machineconfig ? 1 : 0
   talos_version = "v${var.talos_version}"
+
+  lifecycle {
+    ignore_changes = [talos_version]
+
+    postcondition {
+      condition     = local.talos_version_number >= try(sum([for i, p in split(".", trimprefix(self.talos_version, "v")) : tonumber(p) * pow(1000, 2 - i)]), 0)
+      error_message = "talos_version ${var.talos_version} is lower than ${trimprefix(self.talos_version, "v")}, the version the cluster secrets were created with. Downgrading Talos is not supported."
+    }
+  }
 }
 
 data "talos_machine_configuration" "controlplane" {
@@ -271,14 +287,13 @@ locals {
 # image key that resolves to a URL in var.images. Non-Talos VMs with no image
 # (or an image referencing a non-OVA artifact) get a blank disk instead.
 #
-# extra_config delivers the Talos machineconfig only when the role is
-# controlplane or worker AND a config exists in local.guestinfo_configs.
+# extra_config seeds the Talos machineconfig at VM creation only when the role
+# is controlplane or worker AND a config exists in local.guestinfo_configs.
 # The map is generated inside this module from talos_machine_configuration
 # data sources. Non-cluster VMs receive an empty extra_config map.
 #
-# lifecycle.ignore_changes covers ovf_deploy (initial bootstrap only), guest_id,
-# and firmware — the OVA sets all three and Terraform should not fight them on
-# subsequent applies.
+# lifecycle.ignore_changes holds ovf_deploy, guest_id, firmware, disk, and
+# extra_config at their create-time values.
 
 # The vsphere_folder groups this deployment's VMs. Created only when var.folder
 # is empty (the default "windsor-<context>" path); an operator-supplied folder
@@ -350,6 +365,7 @@ resource "vsphere_virtual_machine" "instances" {
       guest_id,
       firmware,
       disk,
+      extra_config,
     ]
   }
 }
