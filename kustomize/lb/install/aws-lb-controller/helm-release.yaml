@@ -40,7 +40,7 @@ spec:
     image:
       repository: public.ecr.aws/eks/aws-load-balancer-controller
       # artifact: type=image name=public.ecr.aws/eks/aws-load-balancer-controller
-      tag: v3.7.0@sha256:abb2f486bfc041d1dba6c8171f04d00f17b1050184d24eade8bb4472aa69897b
+      tag: v3.7.1@sha256:3b1fefd03bd43924976913851073826f690c80c78d9a03f2ee4b605bb6c8bcc4
     serviceAccount:
       create: true
       name: aws-load-balancer-controller
