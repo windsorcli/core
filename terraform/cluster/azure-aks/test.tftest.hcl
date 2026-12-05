@@ -878,6 +878,21 @@ run "pools_resolves_class_to_vm_size" {
     condition     = azurerm_kubernetes_cluster_node_pool.pools["app"].auto_scaling_enabled == true && azurerm_kubernetes_cluster_node_pool.pools["app"].min_count == 1 && azurerm_kubernetes_cluster_node_pool.pools["app"].max_count == 3
     error_message = "A non-system pool should autoscale by default (min 1 / max 3)."
   }
+
+  assert {
+    condition     = azurerm_kubernetes_cluster_node_pool.pools["app"].temporary_name_for_rotation == "tmp${substr(md5("app"), 0, 9)}" && azurerm_kubernetes_cluster_node_pool.pools["cpu"].temporary_name_for_rotation == "tmp${substr(md5("cpu"), 0, 9)}"
+    error_message = "Each pool should set a distinct 12-character temporary_name_for_rotation derived from its name."
+  }
+
+  assert {
+    condition     = can(regex("^[a-z][a-z0-9]{0,11}$", azurerm_kubernetes_cluster_node_pool.pools["app"].temporary_name_for_rotation))
+    error_message = "temporary_name_for_rotation must be a valid AKS agent pool name."
+  }
+
+  assert {
+    condition     = azurerm_kubernetes_cluster_node_pool.pools["app"].upgrade_settings[0].max_surge == "10%" && azurerm_kubernetes_cluster_node_pool.pools["app"].upgrade_settings[0].drain_timeout_in_minutes == 30 && azurerm_kubernetes_cluster_node_pool.pools["app"].upgrade_settings[0].node_soak_duration_in_minutes == 10
+    error_message = "Regular pools should surge 10% with a 30 minute drain timeout and a 10 minute soak."
+  }
 }
 
 # System-class pools stay fixed by default; an explicit autoscaling block
@@ -1076,6 +1091,16 @@ run "pools_explicit_instance_types_and_lifecycle" {
   assert {
     condition     = azurerm_kubernetes_cluster_node_pool.pools["batch"].eviction_policy == "Delete"
     error_message = "Spot pools must set eviction_policy=Delete."
+  }
+
+  assert {
+    condition     = length(azurerm_kubernetes_cluster_node_pool.pools["batch"].upgrade_settings) == 0
+    error_message = "Spot pools must omit upgrade_settings, which AKS rejects for priority=Spot."
+  }
+
+  assert {
+    condition     = azurerm_kubernetes_cluster_node_pool.pools["batch"].temporary_name_for_rotation == "tmp${substr(md5("batch"), 0, 9)}"
+    error_message = "Spot pools should still set temporary_name_for_rotation."
   }
 
   assert {

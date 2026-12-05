@@ -456,6 +456,10 @@ resource "aws_eks_node_group" "main" {
     min_size     = each.value.min_size
   }
 
+  update_config {
+    max_unavailable = 1
+  }
+
   dynamic "taint" {
     for_each = each.value.taints
     content {
