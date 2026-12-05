@@ -5,6 +5,17 @@ metadata:
   name: openebs
   namespace: system-csi
 spec:
+  # Matches kstatus for DaemonSets, except an OnDelete DaemonSet skips the updated-pod count.
+  healthCheckExprs:
+    - apiVersion: apps/v1
+      kind: DaemonSet
+      current: >-
+        status.?desiredNumberScheduled.hasValue() &&
+        status.?currentNumberScheduled.orValue(0) >= status.desiredNumberScheduled &&
+        status.?numberReady.orValue(0) >= status.desiredNumberScheduled &&
+        status.?numberAvailable.orValue(0) >= status.desiredNumberScheduled &&
+        (spec.?updateStrategy.?type.orValue('RollingUpdate') == 'OnDelete' ||
+        status.?updatedNumberScheduled.orValue(0) >= status.desiredNumberScheduled)
   values:
     # The chart's own default StorageClass (openebs-single-replica);
     # redundant with our own single/replicated/local classes.
