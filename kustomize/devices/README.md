@@ -87,7 +87,6 @@ A pod requests `nvidia.com/gpu` and sets `runtimeClassName: nvidia`.
 
 - If a USB serial device gets no resource, list `/dev/serial/by-id/` on the node and check that a glob in its `devices.serial` entry matches the name.
 - If a GPU node has no `gpu-intel` label, check that the i915 or xe Talos extension is installed and its module is loaded.
-- If a GPU node has no `gpu-nvidia` label, check that the NVIDIA Talos extensions are installed and the `nvidia` module is loaded.
 - If a GPU node does not advertise `nvidia.com/gpu`, check the `nvidia-operator-validator` pod in `system-devices` on that node.
 - If a pod waits on `gpu.intel.com/i915`, check whether the node advertises `gpu.intel.com/xe` instead. Lunar Lake, Battlemage, and newer GPUs bind xe.
 - If a non-root pod cannot open its device, check that the node carries the containerd `device_ownership_from_security_context` patch.
@@ -135,7 +134,7 @@ NVIDIA's GPU Operator with the driver, container toolkit, NFD, and MIG manager d
 
 _Enabled when `devices.enabled: true`._
 
-The `devices` NodeFeatureRule. It sets `feature.node.kubernetes.io/usb-serial`, `gpu-intel`, `gpu-nvidia`, `video-encode`, and `video-decode` to `"true"`.
+The `devices` NodeFeatureRule. It sets `feature.node.kubernetes.io/usb-serial`, `gpu-intel`, `video-encode`, and `video-decode` to `"true"`.
 
 ## Dependencies
 
