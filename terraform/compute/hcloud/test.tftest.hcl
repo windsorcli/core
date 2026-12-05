@@ -188,3 +188,36 @@ run "node_identity_patches" {
     error_message = "Nodes should install from the hcloud platform installer."
   }
 }
+
+run "server_type_baseline" {
+  command = apply
+
+  variables {
+    instances = [
+      { name = "controlplane", role = "controlplane", count = 3, server_type = "cx22" },
+      { name = "worker", role = "worker", count = 2, server_type = "cx22" },
+    ]
+  }
+}
+
+# Verifies that a control-plane server_type change leaves servers untouched and a worker change replaces them.
+run "server_type_change" {
+  command = plan
+
+  variables {
+    instances = [
+      { name = "controlplane", role = "controlplane", count = 3, server_type = "cx32" },
+      { name = "worker", role = "worker", count = 2, server_type = "cx32" },
+    ]
+  }
+
+  assert {
+    condition     = alltrue([for k in ["controlplane-1", "controlplane-2", "controlplane-3"] : hcloud_server.this[k].server_type == "cx22"])
+    error_message = "A control-plane server_type change must not reach the provider."
+  }
+
+  assert {
+    condition     = alltrue([for k in ["worker-1", "worker-2"] : hcloud_server.this[k].server_type == "cx32"])
+    error_message = "A worker server_type change should replace the server with the new type."
+  }
+}
