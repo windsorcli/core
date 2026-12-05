@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      kind: StorageClass
+      name: ^(local|single)$
+      annotationSelector: openebs.io/cas-type=local
+    patch: |-
+      - op: add
+        path: /allowedTopologies
+        value:
+          - matchLabelExpressions:
+              - key: windsorcli.dev/local-storage
+                values:
+                  - "true"
