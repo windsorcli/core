@@ -827,6 +827,9 @@ cases:
                     requests:
                       cpu: 50m
                       memory: 64Mi
+              machine:
+                nodeLabels:
+                  windsorcli.dev/local-storage: "true"
 
   # compute.host_cpu exceeds the quota but host_memory matches it: only the
   # cpu key reserves a gap, memory is omitted (regression for a bug where
@@ -898,6 +901,9 @@ cases:
                     requests:
                       cpu: 50m
                       memory: 64Mi
+              machine:
+                nodeLabels:
+                  windsorcli.dev/local-storage: "true"
 
   # compute.host_memory exceeds the quota but host_cpu matches it: only the
   # memory key reserves a gap. Regression for the mirror-image bug where a
@@ -969,6 +975,9 @@ cases:
                     requests:
                       cpu: 50m
                       memory: 64Mi
+              machine:
+                nodeLabels:
+                  windsorcli.dev/local-storage: "true"
 
   # Controlplanes and workers commonly run different quotas against the same
   # shared host; each role reserves its own gap independently, not the
@@ -1062,6 +1071,8 @@ cases:
                     systemReserved:
                       cpu: 2500m
                       memory: 11Gi
+                nodeLabels:
+                  windsorcli.dev/local-storage: "true"
 
   # compute.host_cpu matches the quota (host and quota are the same size, e.g.
   # a dedicated runner): no gap to reserve.

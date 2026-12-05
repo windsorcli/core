@@ -62,6 +62,29 @@ config:
       auths: "${filter(talos_registries.endpoints, #.username != '')}"
       credentials_conflict: "${len(uniq(map(talos_registries.auths, #.host + ' ' + #.username + ' ' + #.password))) > len(uniq(map(talos_registries.auths, #.host)))}"
 
+  # Local-class volumes: schedulable nodes take the windsorcli.dev/local-storage label and a kubelet mount of cluster.storage.local_base_path.
+  # Workers take them per node on a virtualized platform with a local_storage: false pool or node, else from the role patch.
+  - name: local_volume
+    value:
+      path: "${cluster.storage.local_base_path ?? '/var/mnt/local'}"
+      # The worker role's own volumes, before the local base path.
+      worker_base: "${concat(cluster.workers.volumes ?? [], (cluster.storage.driver ?? 'openebs') == 'mayastor' ? ['/var/local'] : [])}"
+      # True when the workers pool or any worker node sets local_storage: false.
+      opt_out: "${(cluster.workers.local_storage ?? true) == false || any(values(cluster.workers.nodes ?? {}), #.local_storage == false)}"
+      per_node: "${platform in virtualized_platforms && ((cluster.workers.local_storage ?? true) == false || any(values(cluster.workers.nodes ?? {}), #.local_storage == false))}"
+      # Workers take the label and mount from the role patch.
+      workers_role: "${!local_volume.per_node && (cluster.workers.local_storage ?? true) != false}"
+      # The machine patch for one node that hosts local volumes, given the worker role's volumes.
+      node_patch:
+        machine:
+          nodeLabels:
+            windsorcli.dev/local-storage: "true"
+          kubelet:
+            extraMounts: >-
+              ${map(uniq(concat(cluster.workers.volumes ?? [], (cluster.storage.driver ?? 'openebs') == 'mayastor' ? ['/var/local'] : [], [cluster.storage.local_base_path ?? '/var/mnt/local'])),
+                let d = len(split(#, ':')) > 1 ? split(#, ':')[1] : #;
+                {source: d, destination: d, type: 'bind', options: ['rbind', 'rw']})}
+
   # talos_common defaults, unless set by a platform facet.
   - name: talos_common
     value:
@@ -76,8 +99,9 @@ config:
 
       # Control planes schedule workloads with cluster.controlplanes.schedulable or topology single-node.
       allowSchedulingOnControlPlanes: "${(cluster.controlplanes.schedulable ?? false) || topology == 'single-node'}"
-      controlplane_volumes: "${cluster.controlplanes.volumes ?? []}"
-      worker_volumes: "${let vols = cluster.workers.volumes ?? []; talos_common.storage_driver == 'mayastor' ? concat(vols, ['/var/local']) : vols}"
+      # The local base path joins the volumes of every node that hosts local volumes.
+      controlplane_volumes: "${let vols = cluster.controlplanes.volumes ?? []; talos_common.allowSchedulingOnControlPlanes ? uniq(concat(vols, [local_volume.path])) : vols}"
+      worker_volumes: "${local_volume.workers_role ? uniq(concat(local_volume.worker_base, [local_volume.path])) : local_volume.worker_base}"
       csi_local_volume_path: "${cluster.storage.local_base_path ?? \"/var/mnt/local\"}"
 
       # Data disks Incus compute creates on each node, by default the longhorn disk under longhorn.
@@ -192,7 +216,7 @@ config:
       worker_factor: "${talos_common.worker_ratio > 2 ? 0 : (talos_common.worker_ratio < 1 ? 1 : (2 - talos_common.worker_ratio))}"
       worker_constrained: "${talos_common.worker_factor > 0}"
       worker_reserve_needed: "${talos_common.resource_constrained || talos_common.worker_constrained}"
-      worker_patch_emit: "${talos_common.worker_reserve_needed || platform == 'docker' || (talos_common.storage_driver == 'mayastor' && len(cluster_metal_workers.names) == 0)}"
+      worker_patch_emit: "${talos_common.worker_reserve_needed || platform == 'docker' || local_volume.workers_role || (talos_common.storage_driver == 'mayastor' && len(cluster_metal_workers.names) == 0)}"
 
       # Worker machine patch. Other talos_common blocks add keys to it.
       worker_patch: {}
@@ -302,6 +326,23 @@ config:
                 cpu: ${talos_common.worker_reserve.kubelet_cpu}
                 memory: ${talos_common.worker_reserve.kubelet_memory}
 
+  # The local-storage node label on every worker the role patch covers and on schedulable control planes.
+  - name: talos_common
+    when: local_volume.workers_role
+    value:
+      worker_patch:
+        machine:
+          nodeLabels:
+            windsorcli.dev/local-storage: "true"
+
+  - name: talos_common
+    when: talos_common.allowSchedulingOnControlPlanes
+    value:
+      controlplane_patch:
+        machine:
+          nodeLabels:
+            windsorcli.dev/local-storage: "true"
+
   # Mayastor hugepages, the nvme_tcp module and the io-engine node label, on every worker.
   # Its /var/local mount is in worker_volumes, since extraMounts replaces rather than merges.
   - name: talos_common
@@ -376,7 +417,6 @@ config:
               - name: nvme_tcp
 
   # Entries for the metal workers, appended after the VM workers in each platform's cluster step.
-  # vm_extra is the config_patches pair each VM worker takes when Mayastor runs per node.
   - name: metal_workers
     value:
       entries: >-
@@ -399,11 +439,12 @@ config:
                   len(labels) > 0 ? [["nodeLabels", labels]] : [],
                   len(taints) > 0 ? [["nodeTaints", fromPairs(map(taints, [#.key, (#.value ?? '') + ':' + #.effect]))]] : []))})]
               : [],
+            local_volume.per_node && (n.local_storage ?? cluster.workers.local_storage ?? true) != false ? [string(local_volume.node_patch)] : [],
             storage ? [string(talos_common.mayastor_node_patch)] : [],
             mayastor && !storage ? [string(talos_common.mayastor_client_patch)] : [],
             map(n.config_patches ?? [], string(#)));
           fromPairs(concat(
-            filter(toPairs(n), get(#, 0) not in ["board", "disks", "config_patches", "labels", "taints", "storage", "storage_devices", "platform", "install_image", "disk_selector", "wipe_disk", "extra_kernel_args"]),
+            filter(toPairs(n), get(#, 0) not in ["board", "disks", "config_patches", "labels", "taints", "storage", "local_storage", "storage_devices", "platform", "install_image", "disk_selector", "wipe_disk", "extra_kernel_args"]),
             [["platform", "metal"]],
             board != '' ? [["overlay", {name: board, image: metal_overlays[board]}]] : [],
             install_image != '' ? [["install_image", install_image]] : [],
@@ -412,9 +453,13 @@ config:
             wipe_disk != nil ? [["wipe_disk", wipe_disk]] : [],
             len(extra_kernel_args) > 0 ? [["extra_kernel_args", extra_kernel_args]] : [],
             len(patches) > 0 ? [["config_patches", join(patches, '\n---\n')]] : [])))}
+      # The config_patches pair of each VM worker position, from the Mayastor node patch and the local volume patch.
       vm_extra: >-
-        ${len(cluster_metal_workers.names) > 0 && talos_common.storage_driver == 'mayastor'
-          ? [["config_patches", string(talos_common.mayastor_node_patch)]] : []}
+        ${map(1..int(cluster_node_counts.workers),
+          let patches = concat(
+            len(cluster_metal_workers.names) > 0 && talos_common.storage_driver == 'mayastor' ? [string(talos_common.mayastor_node_patch)] : [],
+            local_volume.per_node && ((cluster_node_entries.workers[# - 1] ?? {}).local_storage ?? cluster.workers.local_storage ?? true) != false ? [string(local_volume.node_patch)] : []);
+          len(patches) > 0 ? [["config_patches", join(patches, '\n---\n')]] : [])}
 
   # Mounted devices take the pod's runAsUser and runAsGroup.
   - name: talos_common

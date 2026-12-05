@@ -162,6 +162,9 @@ cases:
                     requests:
                       cpu: 50m
                       memory: 64Mi
+              machine:
+                nodeLabels:
+                  windsorcli.dev/local-storage: "true"
               ---
               machine:
                 sysctls:
@@ -173,6 +176,8 @@ cases:
                     kubeReserved:
                       cpu: 80m
                       memory: 1843Mi
+                nodeLabels:
+                  windsorcli.dev/local-storage: "true"
               ---
               machine:
                 sysctls:
@@ -207,6 +212,9 @@ cases:
                     requests:
                       cpu: 50m
                       memory: 64Mi
+              machine:
+                nodeLabels:
+                  windsorcli.dev/local-storage: "true"
               ---
               machine:
                 sysctls:
@@ -1085,12 +1093,14 @@ cases:
                       memory: 1843Mi
                 nodeLabels:
                   openebs.io/engine: mayastor
+                  windsorcli.dev/local-storage: "true"
                 sysctls:
                   vm.nr_hugepages: "1024"
             controlplane_volumes:
               - /var/mnt/cp
             worker_volumes:
               - /var/local
+              - /var/mnt/local
             controlplane_disks: []
             worker_disks:
               - name: data
@@ -1111,6 +1121,7 @@ cases:
                       memory: 1843Mi
                 nodeLabels:
                   openebs.io/engine: mayastor
+                  windsorcli.dev/local-storage: "true"
                 sysctls:
                   vm.nr_hugepages: "1024"
 

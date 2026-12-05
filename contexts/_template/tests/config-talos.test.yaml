@@ -554,6 +554,8 @@ cases:
                     kubeReserved:
                       cpu: 80m
                       memory: 1843Mi
+                nodeLabels:
+                  windsorcli.dev/local-storage: "true"
 
   - name: large worker gets an explicit zero override, correcting the small control plane's leaked kubeReserved
     values:
@@ -626,6 +628,8 @@ cases:
                     kubeReserved:
                       cpu: 0m
                       memory: 0Mi
+                nodeLabels:
+                  windsorcli.dev/local-storage: "true"
 
   - name: small worker gets its own reservation even when the control plane is comfortably large
     values:
@@ -657,6 +661,8 @@ cases:
                     kubeReserved:
                       cpu: 80m
                       memory: 1843Mi
+                nodeLabels:
+                  windsorcli.dev/local-storage: "true"
 
   - name: worker between its threshold and 2x it gets a tapered reservation
     values:
@@ -688,6 +694,8 @@ cases:
                     kubeReserved:
                       cpu: 40m
                       memory: 922Mi
+                nodeLabels:
+                  windsorcli.dev/local-storage: "true"
 
   - name: default dedicated control plane gets no reservation
     values:

@@ -542,6 +542,8 @@ cases:
                     kubeReserved:
                       cpu: 80m
                       memory: 1843Mi
+                nodeLabels:
+                  windsorcli.dev/local-storage: "true"
               ---
               machine:
                 sysctls:

@@ -231,6 +231,10 @@ $defs:
           type: boolean
           default: true
           description: Whether this metal worker contributes its storage_devices to the cluster.storage.driver. Overrides the pool's storage for this node.
+        local_storage:
+          type: boolean
+          default: true
+          description: Whether this node hosts local-class volumes. Overrides the pool's local_storage for this node.
         storage_devices:
           type: array
           items:
@@ -316,6 +320,10 @@ $defs:
       type: boolean
       default: true
       description: Whether the pool's metal workers contribute their storage_devices to the cluster.storage.driver. A node's storage wins over it.
+    local_storage:
+      type: boolean
+      default: true
+      description: Whether the pool's nodes host local-class volumes. A node's local_storage wins over it.
     storage_devices:
       type: array
       items:

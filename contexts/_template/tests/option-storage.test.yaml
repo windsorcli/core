@@ -536,3 +536,224 @@ cases:
               - longhorn
               - longhorn/single-node
               - longhorn/ha
+
+  # local class on longhorn: the hostpath provisioner and the local class component
+  - name: longhorn adds the openebs provisioner and the local class
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          volumes:
+            - /var/mnt/local
+        storage:
+          driver: longhorn
+    expect:
+      flux:
+        - <<: *csi-longhorn
+          install:
+            components:
+              - longhorn
+              - openebs
+              - longhorn/local
+            substitutions:
+              local_volume_path: /var/mnt/local
+              local_volume_quota: "true"
+
+  - name: no opt-out leaves the classes without a topology term on every driver
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          volumes:
+            - /var/mnt/local
+        storage:
+          driver: mayastor
+    expect:
+      flux:
+        - <<: *csi-base
+          install:
+            components:
+              - openebs
+              - openebs/mayastor
+
+  # A workers pool with local_storage false adds the topology term and recreates the classes
+  - name: workers local_storage false adds the topology component and force on openebs
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          count: 1
+          local_storage: false
+          nodes:
+            worker-1:
+              endpoint: 10.5.0.20:50000
+              node: 10.5.0.20
+              hostname: worker-1
+          volumes:
+            - /var/mnt/local
+        storage:
+          driver: openebs
+    expect:
+      flux:
+        - <<: *csi-base
+          install:
+            force: true
+            components:
+              - openebs
+              - openebs/dynamic-localpv
+              - openebs/local-topology
+
+  # A single worker node with local_storage false triggers the same term
+  - name: a worker node with local_storage false adds the topology component on longhorn
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          count: 1
+          nodes:
+            worker-1:
+              endpoint: 10.5.0.20:50000
+              node: 10.5.0.20
+              hostname: worker-1
+              local_storage: false
+        storage:
+          driver: longhorn
+    expect:
+      flux:
+        - <<: *csi-longhorn
+          install:
+            force: true
+            components:
+              - longhorn
+              - openebs
+              - longhorn/local
+              - openebs/local-topology
+
+  # Mayastor etcd claims get an unscoped class once the topology term applies
+  - name: mayastor opt-out adds the topology term and the etcd class
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          count: 1
+          local_storage: false
+          nodes:
+            worker-1:
+              endpoint: 10.5.0.20:50000
+              node: 10.5.0.20
+              hostname: worker-1
+        storage:
+          driver: mayastor
+    expect:
+      flux:
+        - <<: *csi-base
+          install:
+            force: true
+            components:
+              - openebs
+              - openebs/mayastor
+              - openebs/local-topology
+              - openebs/mayastor-etcd-class
+
+  # A metal worker with a local disk and storage_devices keeps both: the disk mounts at the local path, the devices join the pool
+  - name: mayastor metal worker with a local disk and storage_devices
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          disks:
+            - name: data
+              size: 100
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+            minisforum-1:
+              platform: metal
+              endpoint: 10.5.0.41:50000
+              node: 10.5.0.41
+              disk_selector: {model: "Samsung SSD 970*"}
+              disks:
+                - name: local
+                  selector: "disk.model == 'Samsung SSD 970'"
+              storage_devices:
+                - /dev/disk/by-id/nvme-minisforum-1
+        storage:
+          driver: mayastor
+    expect:
+      flux:
+        - name: csi
+          resources:
+            - substitutions:
+                mayastor_pool_devices: "data:/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_data minisforum-1-0:/dev/disk/by-id/nvme-minisforum-1 "
+
+  # Role volumes that already hold local_base_path do not duplicate the mount on an opted-out node
+  - name: node volumes already holding local_base_path add no duplicate mount
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          count: 1
+          volumes:
+            - /var/mnt/local
+          nodes:
+            worker-1:
+              endpoint: 10.5.0.20:50000
+              node: 10.5.0.20
+              hostname: worker-1
+        storage:
+          driver: openebs
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            worker_volumes:
+              - /var/mnt/local

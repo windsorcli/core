@@ -265,7 +265,7 @@ terraform:
             len(terraform_output("compute", "workers") ?? []) > 0
               ? terraform_output("compute", "workers")
               : (cluster_node_counts.workers > 0 ? filter(cluster_node_entries.workers, # != null) : []),
-            fromPairs(concat(toPairs(#), metal_workers.vm_extra))),
+            fromPairs(concat(toPairs(#), (#index < len(metal_workers.vm_extra) ? metal_workers.vm_extra[#index] : [])))),
           metal_workers.entries)}
       common_config_patches: ${talos_common.common_config_patches}
       controlplane_config_patches: ${talos_common.controlplane_config_patches}

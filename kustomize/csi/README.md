@@ -25,6 +25,13 @@ A workload asks for `single` and gets the provisioner that cluster
 wired. Longhorn HA clusters also expose a `replicated` class for
 explicit multi-replica volumes.
 
+The OpenEBS, Mayastor, and Longhorn drivers also expose a `local`
+class. It allocates a directory on the node the pod lands on through
+the OpenEBS hostpath provisioner, so volumes are unreplicated and tied
+to that node. `local_storage: false` on a worker pool or node removes
+the node from the classes' candidate set (see
+[Opting nodes out of `local`](#opting-nodes-out-of-local)).
+
 ## Recipes
 
 ### EKS
@@ -146,12 +153,51 @@ flux:
 gated on `telemetry-install`.
 
 
+### Opting nodes out of `local`
+
+Every schedulable Talos node carries the label
+`windsorcli.dev/local-storage: "true"` and mounts `cluster.storage.local_base_path`
+(default `/var/mnt/local`). A disk with a `selector` named `local` in a
+node's `storage` list mounts at `/var/mnt/local` through the same path.
+
+Setting `local_storage: false` on a worker pool, or on a node, removes
+the label and the mount for that node. When any pool or node opts out,
+the composition adds an `allowedTopologies` term matching the label to
+the hostpath classes: `local` and `single` on `openebs`, `local` on
+`mayastor` and `longhorn`. With no opt-out the classes are unchanged.
+
+A StorageClass's `allowedTopologies` is immutable. The `csi` Kustomization
+sets `force: true` while an opt-out exists, so Flux recreates the
+classes when the term is added or removed. Existing PersistentVolumes
+keep their binding.
+
+On Mayastor with an opt-out, the etcd claims use an unscoped `etcd`
+class so they schedule on any node. Adding or removing the opt-out on a
+running cluster changes the etcd StatefulSet's claim class, which
+Kubernetes does not allow in place; delete the StatefulSet with
+`--cascade=orphan` before the change.
+
+Node-level `local_storage: false` takes effect on platforms where
+Windsor builds a per-node machine patch. Elsewhere only the pool-level
+value is honored.
+
+### Quota
+
+`local_volume_quota` makes the hostpath classes set `XFSQuota`, which needs
+the volume at `cluster.storage.local_base_path` mounted with `prjquota`.
+On Talos, `machine.features.diskQuotaSupport` covers the EPHEMERAL
+partition and `projectQuotaSupport` in a user volume's `filesystem` covers
+a `local` disk. Neither default is documented upstream. Where the mount
+lacks `prjquota`, set `cluster.storage.quota: false`; the classes then
+skip quota enforcement and a PVC can use more than its requested size.
+
 ## Substitutions
 
 | Name | Required when | Effect |
 |---|---|---|
 | `single_storage_type` | `aws-ebs` or `azure-disk` is enabled | Disk type for the cloud `single` StorageClass. Sourced from `cluster.storage.single_storage_type`. AWS values: `gp3` (default), `gp2`, `io1`. Azure values: `StandardSSD_LRS` (default), `Premium_LRS`, `UltraSSD_LRS`. |
-| `local_volume_path` | `openebs/dynamic-localpv` is enabled | Host directory the OpenEBS hostpath provisioner allocates from. Sourced from `cluster.storage.local_base_path` (schema default `/var/mnt/local`). The directory must exist on every node before any PVC is created. |
+| `local_volume_quota` | `longhorn/local` or `openebs/dynamic-localpv` is enabled | Whether the hostpath classes set `XFSQuota` to enforce each PVC's requested size. Sourced from `cluster.storage.quota`. |
+| `local_volume_path` | `longhorn/local` or `openebs/dynamic-localpv` is enabled | Host directory the OpenEBS hostpath provisioner allocates from. Sourced from `cluster.storage.local_base_path` (schema default `/var/mnt/local`). The directory must exist on every node before any PVC is created. |
 
 ## Components
 
@@ -171,7 +217,7 @@ StorageClass `single` (default class) using `disk.csi.azure.com`, `WaitForFirstC
 
 _Enabled when `cluster.storage.driver: openebs`._
 
-Helm release of the `openebs` chart in `system-csi`. `localpv-provisioner` is disabled at this layer and enabled by the variant components below so single-node clusters can disable leader election. zfs-localpv, lvm-localpv, and mayastor sub-charts are disabled.
+Helm release of the `openebs` chart in `system-csi`. The hostpath `localpv-provisioner` is enabled at this layer; the variant components below tune it. zfs-localpv, lvm-localpv, and mayastor sub-charts are disabled.
 
 | Variant | Enabled when | Effect |
 |---|---|---|
@@ -180,7 +226,7 @@ Helm release of the `openebs` chart in `system-csi`. `localpv-provisioner` is di
 
 ### `longhorn`
 
-_Enabled when `cluster.storage.driver: longhorn`._
+_Enabled when `cluster.storage.driver: longhorn`. Composed with the `openebs` component (hostpath provisioner only) and `longhorn/local`, a `local` StorageClass using `openebs.io/local`._
 
 Helm release of Longhorn in `system-csi`, plus a StorageClass `single` (default class) using `driver.longhorn.io` with `numberOfReplicas: "1"`, `volumeBindingMode: Immediate`, `allowVolumeExpansion: true`.
 
@@ -191,6 +237,8 @@ Helm release of Longhorn in `system-csi`, plus a StorageClass `single` (default 
 | `prometheus` | longhorn driver AND `observability.enabled: true` | ServiceMonitor for `longhorn-manager` metrics on the `manager` port. |
 
 ## Dependencies
+
+`csi-install` includes the `openebs` HelmRelease that `longhorn` composes, so the install tier's wait covers it.
 
 | Add-on | Required when | Reason |
 |---|---|---|
