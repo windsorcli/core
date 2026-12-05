@@ -55,6 +55,7 @@ cases:
       terraform:
         - name: compute
           path: compute/vsphere
+          parallelism: 1
           inputs:
             datacenter: dc-prod
             cluster: cluster-01

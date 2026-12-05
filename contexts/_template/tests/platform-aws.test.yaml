@@ -972,6 +972,7 @@ cases:
           dependsOn:
             - backend
             - network
+          parallelism: 1
           inputs:
             region: us-east-2
             subnet_id: subnet-aaa

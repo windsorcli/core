@@ -37,6 +37,7 @@ cases:
       terraform:
         - name: compute
           path: compute/hcloud
+          parallelism: 1
           inputs:
             location: fsn1
             network_zone: eu-central

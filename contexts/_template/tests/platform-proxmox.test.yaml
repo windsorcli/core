@@ -46,6 +46,7 @@ cases:
       terraform:
         - name: compute
           path: compute/proxmox
+          parallelism: 1
           inputs:
             node_name: pve
             datastore_id: local-lvm
