@@ -348,6 +348,7 @@ terraform:
     path: compute/hyperv
     dependsOn:
       - pki
+    parallelism: 1
     inputs:
       network_name: "${hyperv_effective.nat == true ? '' : (hyperv.switch_name ?? '')}"
       create_network: ${hyperv_effective.nat == true || (hyperv.switch_name ?? '') == ''}

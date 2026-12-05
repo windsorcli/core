@@ -193,6 +193,7 @@ terraform:
     dependsOn:
       - "${backend_effective.managed == true ? 'backend' : ''}"
       - network
+    parallelism: 1
     inputs:
       region: ${aws.region}
       subnet_id: ${terraform_output('network', 'private_subnet_ids')[0]}

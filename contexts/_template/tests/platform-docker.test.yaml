@@ -427,6 +427,7 @@ cases:
       terraform:
         - name: compute
           path: compute/docker
+          parallelism: 1
           inputs:
             cluster_nodes:
               controlplanes:

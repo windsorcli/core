@@ -178,6 +178,7 @@ terraform:
   # cax* server types are arm.
   - name: compute
     path: compute/hcloud
+    parallelism: 1
     inputs:
       hcloud_token: ${hetzner.token}
       talos_version: ${talos.talos_version}

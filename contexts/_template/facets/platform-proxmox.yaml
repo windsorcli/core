@@ -165,6 +165,7 @@ terraform:
     path: compute/proxmox
     dependsOn:
       - "${proxmox_effective.manage_image_datastore ? 'host' : ''}"
+    parallelism: 1
     inputs:
       node_name: "${proxmox_effective.node}"
       nodes: ${proxmox_effective.nodes}
