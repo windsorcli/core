@@ -237,9 +237,26 @@ The client is public (PKCE, no secret) — pair it with a `kubectl` OIDC login p
 (e.g. `kubelogin`) pointed at this realm. Override `issuer_url`/`client_id` to bypass
 inference, e.g. to point at a different realm or an already-existing client.
 
-OIDC only authenticates; it grants no RBAC on its own. In `dev`, a `ClusterRoleBinding`
-maps `platform-admins` to `cluster-admin` so the seeded `dev-admin` user can do something
-after logging in. Outside dev, bind `platform-admins` (or another claim) to a role yourself.
+OIDC only authenticates. `cluster.oidc.admin_group` binds one group, as it appears in the
+groups claim, to `cluster-admin`. The binding needs no identity add-on, so a cluster whose
+`issuer_url` points at another cluster's Keycloak can set it too:
+
+```yaml
+cluster:
+  oidc:
+    enabled: true
+    issuer_url: https://keycloak.example.com/realms/platform
+    client_id: kubernetes
+    admin_group: /platform-admins
+    public_ca: true
+```
+
+In `dev` with the hosted Keycloak, `admin_group` defaults to `/platform-admins`, so the seeded
+`dev-admin` user is a cluster admin after login.
+
+The kube-apiserver verifies an explicit `issuer_url` against the pki CA and `pki.trusted_cas`.
+Set `public_ca: true` when the issuer has a publicly trusted certificate, such as Let's Encrypt,
+to verify it against system roots instead.
 
 ### External identity provider
 
@@ -342,11 +359,11 @@ _Enabled when `dev == true`._
 
 Dev-only fragment seeding standard platform-realm users so local SSO works out of the box: `dev-admin` / `admin-password` (in `platform-admins` → admin everywhere) and `dev-viewer` / `viewer-password` (no group → read-only). Neither name collides with a consumer's reserved local admin. Passwords satisfy the realm's length(12) policy. Never applied outside dev.
 
-### `keycloak/realm/clients/kubernetes/dev-rbac`
+### `oidc-admin`
 
-_Enabled when `dev == true` and `cluster.oidc.enabled == true`._
+_Enabled when `cluster.oidc.enabled == true` and `cluster.oidc.admin_group` resolves, from the Talos facet._
 
-Dev-only `ClusterRoleBinding` mapping the `platform-admins` group to `cluster-admin`, so the seeded `dev-admin` user can do something after logging in via kubectl OIDC. Never applied outside dev.
+`ClusterRoleBinding` `oidc-cluster-admins` mapping `cluster.oidc.admin_group` to `cluster-admin`, in the `identity-resources-oidc-admin` tier.
 
 ### `keycloak/gateway`
 

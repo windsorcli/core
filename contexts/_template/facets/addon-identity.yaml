@@ -150,8 +150,6 @@ flux:
           - "${cluster.oidc.enabled == true && (cluster.oidc.client_id ?? 'kubernetes') == 'kubernetes' ? 'keycloak/realm/clients/kubernetes' : ''}"
           # Dev-only admin/viewer users.
           - "${dev == true ? 'keycloak/realm/dev-user' : ''}"
-          # Dev-only: binds platform-admins to cluster-admin for kubectl OIDC login.
-          - "${dev == true && cluster.oidc.enabled == true && (cluster.oidc.client_id ?? 'kubernetes') == 'kubernetes' ? 'keycloak/realm/clients/kubernetes/dev-rbac' : ''}"
         timeout: 10m
         interval: 5m
         substitutions:

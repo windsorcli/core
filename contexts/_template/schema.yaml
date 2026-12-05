@@ -1338,6 +1338,12 @@ properties:
             type: string
             default: groups
             description: JWT claim mapped to Kubernetes groups.
+          admin_group:
+            type: string
+            description: Group, as it appears in the groups claim, bound to cluster-admin. With the hosted Keycloak, the group path, such as /platform-admins.
+          public_ca:
+            type: boolean
+            description: Verify the issuer's certificate against system roots instead of the pki CA and pki.trusted_cas. Set true for a publicly trusted issuer certificate, such as Let's Encrypt.
         additionalProperties: false
     additionalProperties: false
 
