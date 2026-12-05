@@ -50,6 +50,10 @@ variable "machine_configurations" {
   type        = map(string)
   sensitive   = true
   default     = {}
+  validation {
+    condition     = alltrue([for h in nonsensitive(keys(var.machine_configurations)) : contains(concat([for n in var.controlplanes : n.hostname], [for n in var.workers : n.hostname]), h)])
+    error_message = "Each machine_configurations key must match the hostname of a controlplane or worker."
+  }
 }
 
 variable "skip_machine_config_apply" {

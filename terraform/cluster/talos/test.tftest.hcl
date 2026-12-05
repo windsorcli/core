@@ -950,8 +950,8 @@ run "machine_configurations_replace_rendered_config_per_node" {
   }
 }
 
-# Verifies that machine_configurations is ignored for nodes without a hostname
-run "machine_configurations_ignored_without_hostname" {
+# Verifies that a machine_configurations key with no matching node hostname is rejected
+run "machine_configurations_rejects_unmatched_hostname" {
   command = plan
 
   variables {
@@ -965,8 +965,5 @@ run "machine_configurations_ignored_without_hostname" {
     ]
   }
 
-  assert {
-    condition     = !local.controlplane_prerendered[0]
-    error_message = "A node without a hostname should not match a machine_configurations entry"
-  }
+  expect_failures = [var.machine_configurations]
 }
