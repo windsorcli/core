@@ -276,6 +276,228 @@ cases:
               node: 10.5.0.20
     expectError: true
 
+  # Metal workers join beside the VM workers; the VM pool is sized from the nodes left over.
+  - name: metal workers join beside incus VM workers
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21, hostname: worker-1}
+            worker-2: {endpoint: "10.5.0.22:50000", node: 10.5.0.22, hostname: worker-2}
+            worker-3: {endpoint: "10.5.0.23:50000", node: 10.5.0.23, hostname: worker-3}
+            pi-1: {platform: metal, board: rpi_generic, endpoint: "10.5.0.31:50000", node: 10.5.0.31, hostname: pi-1}
+            pi-2: {platform: metal, board: rpi_generic, endpoint: "10.5.0.32:50000", node: 10.5.0.32, hostname: pi-2}
+            minisforum-1: {platform: metal, endpoint: "10.5.0.41:50000", node: 10.5.0.41, hostname: minisforum-1, labels: {tier: edge}}
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.5.0.10:6443", node: 10.5.0.10, hostname: controlplane-1}
+        workers:
+          - {endpoint: "10.5.0.21:50000", node: 10.5.0.21, hostname: worker-1}
+          - {endpoint: "10.5.0.22:50000", node: 10.5.0.22, hostname: worker-2}
+          - {endpoint: "10.5.0.23:50000", node: 10.5.0.23, hostname: worker-3}
+    expect:
+      terraform:
+        - name: compute
+          path: compute/incus
+          inputs:
+            instances:
+              - role: controlplane
+              - role: worker
+              - role: worker
+              - role: worker
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            workers:
+              - node: 10.5.0.21
+              - node: 10.5.0.22
+              - node: 10.5.0.23
+              - node: 10.5.0.31
+                platform: metal
+                overlay:
+                  name: rpi_generic
+                  image: siderolabs/sbc-raspberrypi
+              - node: 10.5.0.32
+                platform: metal
+                overlay:
+                  name: rpi_generic
+                  image: siderolabs/sbc-raspberrypi
+              - node: 10.5.0.41
+                platform: metal
+                config_patches: |-
+                  machine:
+                    nodeLabels:
+                      tier: edge
+
+  # With Mayastor beside metal workers, each node carries its own Mayastor patch in place of the shared worker patch.
+  - name: mayastor patches each node when metal workers join
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+            pi-1: {platform: metal, endpoint: "10.5.0.31:50000", node: 10.5.0.31, storage_devices: [/dev/disk/by-id/usb-pi1], disk_selector: {type: sd}}
+            pi-2: {platform: metal, storage: false, endpoint: "10.5.0.32:50000", node: 10.5.0.32}
+        storage:
+          driver: mayastor
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.5.0.10:6443", node: 10.5.0.10, hostname: controlplane-1}
+        workers:
+          - {endpoint: "10.5.0.21:50000", node: 10.5.0.21, hostname: worker-1}
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            workers:
+              - node: 10.5.0.21
+                config_patches: |-
+                  machine:
+                    kernel:
+                      modules:
+                      - name: nvme_tcp
+                    nodeLabels:
+                      openebs.io/engine: mayastor
+                    sysctls:
+                      vm.nr_hugepages: "1024"
+              - node: 10.5.0.31
+                platform: metal
+                config_patches: |-
+                  machine:
+                    kernel:
+                      modules:
+                      - name: nvme_tcp
+                    nodeLabels:
+                      openebs.io/engine: mayastor
+                    sysctls:
+                      vm.nr_hugepages: "1024"
+              - node: 10.5.0.32
+                platform: metal
+                config_patches: |-
+                  machine:
+                    kernel:
+                      modules:
+                      - name: nvme_tcp
+
+  # disk_selector, wipe_disk and extra_kernel_args reach the cluster step; the pool's values fill in for a node that sets none.
+  - name: metal worker install disk settings pass through
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          wipe_disk: false
+          extra_kernel_args: [console=ttyS0]
+          nodes:
+            minisforum-1:
+              platform: metal
+              endpoint: 10.5.0.41:50000
+              node: 10.5.0.41
+              disk_selector: {model: "Samsung SSD 970*"}
+            minisforum-2: {platform: metal, endpoint: "10.5.0.42:50000", node: 10.5.0.42, wipe_disk: true}
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.5.0.10:6443", node: 10.5.0.10, hostname: controlplane-1}
+        workers: []
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            workers:
+              - node: 10.5.0.41
+                disk_selector:
+                  model: Samsung SSD 970*
+                wipe_disk: false
+                extra_kernel_args:
+                  - console=ttyS0
+              - node: 10.5.0.42
+                wipe_disk: true
+
+  - name: metal worker with storage_devices and no disk_selector fails composition
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            minisforum-1: {platform: metal, endpoint: "10.5.0.41:50000", node: 10.5.0.41, storage_devices: [/dev/disk/by-id/nvme-a]}
+        storage:
+          driver: mayastor
+    expectError: true
+
+  - name: metal worker without an address fails composition
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.5.0.20:50000", node: 10.5.0.20}
+            pi-1: {platform: metal, hostname: pi-1}
+    expectError: true
+
+  - name: metal worker on a non-virtualized platform fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        workers:
+          platform: bogus
+    expectError: true
+
+  - name: metal control plane on incus fails composition
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: {platform: metal, endpoint: "10.5.0.10:50000", node: 10.5.0.10}
+        workers: *default-workers
+    expectError: true
+
   - name: cluster.vip passes the VIP interface to the cluster step
     values:
       platform: incus

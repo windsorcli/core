@@ -195,6 +195,49 @@ cases:
                 role: worker
                 ipv4: 10.10.0.21
 
+  # A metal worker is excluded from the VM pool and appended to the cluster step.
+  - name: proxmox metal worker joins beside VM workers
+    values:
+      platform: proxmox
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          count: 1
+          nodes: *default-cp-nodes
+        workers:
+          count: 1
+          nodes:
+            worker-1:
+              node: 10.10.0.20
+              endpoint: 10.10.0.20:50000
+            minisforum-1:
+              platform: metal
+              node: 10.10.0.41
+              endpoint: 10.10.0.41:50000
+      proxmox: *default-proxmox
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.10.0.10:6443", node: 10.10.0.10}
+        workers:
+          - {endpoint: "10.10.0.20:50000", node: 10.10.0.20}
+    expect:
+      terraform:
+        - name: compute
+          inputs:
+            instances:
+              - name: controlplane
+              - name: worker
+        - name: cluster
+          inputs:
+            workers:
+              - node: 10.10.0.20
+              - node: 10.10.0.41
+                platform: metal
+
   # Declared node IPs on a shared LAN become the guest addresses.
   - name: proxmox declared node IPs become guest addresses
     values:

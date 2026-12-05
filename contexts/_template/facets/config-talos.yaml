@@ -104,7 +104,7 @@ config:
         kubelet_extra_args:
           rotate-server-certificates: "true"
         # One approver replica on a one-node cluster, two otherwise.
-        approver_replicas: "${cluster_node_counts.controlplanes + cluster_node_counts.workers == 1 ? 1 : 2}"
+        approver_replicas: "${cluster_node_totals.controlplanes + cluster_node_totals.workers == 1 ? 1 : 2}"
         # Approves the kubelet serving CSRs that rotation requests.
         approver_manifest:
           name: kubelet-csr-approver
@@ -192,7 +192,7 @@ config:
       worker_factor: "${talos_common.worker_ratio > 2 ? 0 : (talos_common.worker_ratio < 1 ? 1 : (2 - talos_common.worker_ratio))}"
       worker_constrained: "${talos_common.worker_factor > 0}"
       worker_reserve_needed: "${talos_common.resource_constrained || talos_common.worker_constrained}"
-      worker_patch_emit: "${talos_common.worker_reserve_needed || platform == 'docker' || talos_common.storage_driver == 'mayastor'}"
+      worker_patch_emit: "${talos_common.worker_reserve_needed || platform == 'docker' || (talos_common.storage_driver == 'mayastor' && len(cluster_metal_workers.names) == 0)}"
 
       # Worker machine patch. Other talos_common blocks add keys to it.
       worker_patch: {}
@@ -302,10 +302,10 @@ config:
                 cpu: ${talos_common.worker_reserve.kubelet_cpu}
                 memory: ${talos_common.worker_reserve.kubelet_memory}
 
-  # Mayastor hugepages, the nvme_tcp module and the io-engine node label.
+  # Mayastor hugepages, the nvme_tcp module and the io-engine node label, on every worker.
   # Its /var/local mount is in worker_volumes, since extraMounts replaces rather than merges.
   - name: talos_common
-    when: talos_common.storage_driver == 'mayastor'
+    when: talos_common.storage_driver == 'mayastor' && len(cluster_metal_workers.names) == 0
     value:
       worker_patch:
         machine:
@@ -316,6 +316,105 @@ config:
           kernel:
             modules:
               - name: nvme_tcp
+
+  # Image Factory official overlays by board, from factory.talos.dev/version/<talos version>/overlays/official.
+  # The keys MUST match the talosBoard enum in schema.yaml.
+  - name: metal_overlays
+    value:
+      bananapi_m64: siderolabs/sbc-allwinner
+      libretech_all_h3_cc_h5: siderolabs/sbc-allwinner
+      pine64: siderolabs/sbc-allwinner
+      jetson_nano: siderolabs/sbc-jetson
+      revpi_generic: siderolabs/sbc-raspberrypi
+      rpi_generic: siderolabs/sbc-raspberrypi
+      rpi_5: siderolabs/sbc-raspberrypi
+      helios64: siderolabs/sbc-rockchip
+      nanopi-r4s: siderolabs/sbc-rockchip
+      nanopi-r5s: siderolabs/sbc-rockchip
+      odroid-m1: siderolabs/sbc-rockchip
+      orangepi-5: siderolabs/sbc-rockchip
+      orangepi-5-max: siderolabs/sbc-rockchip
+      orangepi-5-plus: siderolabs/sbc-rockchip
+      orangepi-r1-plus-lts: siderolabs/sbc-rockchip
+      radxa-zero-3e: siderolabs/sbc-rockchip
+      rock3b: siderolabs/sbc-rockchip
+      rock4cplus: siderolabs/sbc-rockchip
+      rock4se: siderolabs/sbc-rockchip
+      rock5a: siderolabs/sbc-rockchip
+      rock5b: siderolabs/sbc-rockchip
+      rock5b-plus: siderolabs/sbc-rockchip
+      rock5t: siderolabs/sbc-rockchip
+      rock64: siderolabs/sbc-rockchip
+      rockpi4: siderolabs/sbc-rockchip
+      rockpi4c: siderolabs/sbc-rockchip
+      rockpro64: siderolabs/sbc-rockchip
+      turingrk1: siderolabs/sbc-rockchip
+      friendlyelec-cm3588-nas: siderolabs/sbc-rockchip
+
+  # The Mayastor worker patch as one document, for the per-node config_patches of workers beside metal workers.
+  - name: talos_common
+    when: talos_common.storage_driver == 'mayastor'
+    value:
+      mayastor_node_patch:
+        machine:
+          sysctls:
+            vm.nr_hugepages: "1024"
+          nodeLabels:
+            openebs.io/engine: mayastor
+          kernel:
+            modules:
+              - name: nvme_tcp
+
+  # The nvme_tcp module alone, for metal workers that mount Mayastor volumes without hosting an io-engine.
+  - name: talos_common
+    when: talos_common.storage_driver == 'mayastor'
+    value:
+      mayastor_client_patch:
+        machine:
+          kernel:
+            modules:
+              - name: nvme_tcp
+
+  # Entries for the metal workers, appended after the VM workers in each platform's cluster step.
+  # vm_extra is the config_patches pair each VM worker takes when Mayastor runs per node.
+  - name: metal_workers
+    value:
+      entries: >-
+        ${map(cluster_metal_workers.names,
+          let name = #;
+          let n = get(cluster.workers.nodes, name);
+          let board = n.board ?? cluster.workers.board ?? '';
+          let disks = n.disks ?? cluster.workers.disks ?? [];
+          let install_image = n.install_image ?? cluster.workers.install_image ?? '';
+          let labels = n.labels ?? cluster.workers.labels ?? {};
+          let taints = n.taints ?? cluster.workers.taints ?? [];
+          let mayastor = talos_common.storage_driver == 'mayastor';
+          let storage = mayastor && (n.storage ?? cluster.workers.storage ?? true) != false;
+          let disk_selector = n.disk_selector ?? cluster.workers.disk_selector ?? {};
+          let wipe_disk = n.wipe_disk ?? cluster.workers.wipe_disk;
+          let extra_kernel_args = n.extra_kernel_args ?? cluster.workers.extra_kernel_args ?? [];
+          let patches = concat(
+            len(labels) + len(taints) > 0
+              ? [string({machine: fromPairs(concat(
+                  len(labels) > 0 ? [["nodeLabels", labels]] : [],
+                  len(taints) > 0 ? [["nodeTaints", fromPairs(map(taints, [#.key, (#.value ?? '') + ':' + #.effect]))]] : []))})]
+              : [],
+            storage ? [string(talos_common.mayastor_node_patch)] : [],
+            mayastor && !storage ? [string(talos_common.mayastor_client_patch)] : [],
+            map(n.config_patches ?? [], string(#)));
+          fromPairs(concat(
+            filter(toPairs(n), get(#, 0) not in ["board", "disks", "config_patches", "labels", "taints", "storage", "storage_devices", "platform", "install_image", "disk_selector", "wipe_disk", "extra_kernel_args"]),
+            [["platform", "metal"]],
+            board != '' ? [["overlay", {name: board, image: metal_overlays[board]}]] : [],
+            install_image != '' ? [["install_image", install_image]] : [],
+            len(disks) > 0 ? [["disks", disks]] : [],
+            len(disk_selector) > 0 ? [["disk_selector", disk_selector]] : [],
+            wipe_disk != nil ? [["wipe_disk", wipe_disk]] : [],
+            len(extra_kernel_args) > 0 ? [["extra_kernel_args", extra_kernel_args]] : [],
+            len(patches) > 0 ? [["config_patches", join(patches, '\n---\n')]] : [])))}
+      vm_extra: >-
+        ${len(cluster_metal_workers.names) > 0 && talos_common.storage_driver == 'mayastor'
+          ? [["config_patches", string(talos_common.mayastor_node_patch)]] : []}
 
   # Mounted devices take the pod's runAsUser and runAsGroup.
   - name: talos_common

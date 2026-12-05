@@ -42,6 +42,38 @@ requires:
     message: cluster.vip makes the host in cluster.endpoint the Talos VIP; set cluster.endpoint.
   - when: cluster.vip == true && !(platform in ['incus', 'proxmox', 'vsphere', 'hyperv', 'metal'])
     message: cluster.vip is supported on incus, proxmox, vsphere, hyperv, and metal.
+  - when: >-
+      !(platform in ['incus', 'proxmox', 'vsphere', 'hyperv', 'metal'])
+      && (cluster.workers.platform == 'metal' || any(values(cluster.workers.nodes ?? {}), #.platform == 'metal'))
+    message: platform metal on cluster.workers or its nodes is supported on incus, proxmox, vsphere, and hyperv.
+  - when: >-
+      platform != 'metal'
+      && (cluster.controlplanes.platform == 'metal' || any(values(cluster.controlplanes.nodes ?? {}), #.platform == 'metal'))
+    message: platform metal is supported on workers only; remove it from cluster.controlplanes.
+  - when: cluster.workers.platform == 'metal' && len(cluster.workers.nodes ?? {}) == 0
+    message: cluster.workers.platform metal needs the machines listed in cluster.workers.nodes.
+  - when: >-
+      platform in ['incus', 'proxmox', 'vsphere', 'hyperv']
+      && any(values(cluster.workers.nodes ?? {}),
+        (#.platform ?? cluster.workers.platform ?? '') == 'metal' && (#.node ?? #.endpoint ?? '') == '')
+    message: Each metal worker in cluster.workers.nodes needs node or endpoint.
+  - when: >-
+      (cluster.workers.storage == false && len(cluster.workers.storage_devices ?? []) > 0)
+      || any(values(cluster.workers.nodes ?? {}), #.storage == false && len(#.storage_devices ?? []) > 0)
+    message: storage_devices and storage false conflict; remove storage_devices from a worker that sets storage to false.
+  - when: >-
+      cluster.storage.driver == 'mayastor' && platform in ['incus', 'proxmox', 'vsphere', 'hyperv']
+      && any(values(cluster.workers.nodes ?? {}),
+        (#.platform ?? cluster.workers.platform ?? '') == 'metal' && (#.storage ?? cluster.workers.storage ?? true) != false
+        && len(#.storage_devices ?? cluster.workers.storage_devices ?? []) == 0)
+    message: With cluster.storage.driver mayastor, each metal worker needs storage_devices, or storage false.
+  - when: >-
+      platform in ['incus', 'proxmox', 'vsphere', 'hyperv']
+      && any(values(cluster.workers.nodes ?? {}),
+        (#.platform ?? cluster.workers.platform ?? '') == 'metal'
+        && len(#.storage_devices ?? cluster.workers.storage_devices ?? []) > 0
+        && len(#.disk_selector ?? cluster.workers.disk_selector ?? {}) == 0)
+    message: A metal worker with storage_devices needs disk_selector, so Talos installs to a disk the storage driver does not use.
   - when: load_balancer.driver == 'metallb'
     paths:
       - network.loadbalancer_ips.start
@@ -70,11 +102,35 @@ config:
     value:
       runtime: "${workstation.runtime ?? ''}"
 
+  # Platforms that provision VMs and accept bare-metal workers beside them.
+  - name: virtualized_platforms
+    value: ['incus', 'proxmox', 'vsphere', 'hyperv']
+
+  # Names of the cluster.workers.nodes entries on platform metal, sorted. Empty off a virtualized platform.
+  - name: cluster_metal_workers
+    value:
+      names: >-
+        ${platform in virtualized_platforms
+          ? map(sortBy(filter(toPairs(cluster.workers.nodes ?? {}), (get(#, 1).platform ?? cluster.workers.platform ?? '') == 'metal'),
+              repeat('0', 63 - len(get(#, 0))) + get(#, 0)), get(#, 0))
+          : []}
+
   - name: cluster_node_counts
     value:
       controlplanes: "${max(1, cluster.controlplanes.count ?? len(cluster.controlplanes.nodes ?? {}))}"
-      # cluster.workers.count, else the size of cluster.workers.nodes. Hetzner defaults to 1 worker.
-      workers: "${cluster.workers.count ?? (len(cluster.workers.nodes ?? {}) > 0 ? len(cluster.workers.nodes) : (platform == 'hetzner' ? 1 : 0))}"
+      # VM workers: cluster.workers.count, else the size of cluster.workers.nodes less the metal workers.
+      # Hetzner defaults to 1 worker, and a metal pool has none.
+      workers: >-
+        ${(platform in virtualized_platforms && cluster.workers.platform == 'metal') ? 0
+          : (cluster.workers.count ?? (len(cluster.workers.nodes ?? {}) > 0
+              ? len(cluster.workers.nodes) - len(cluster_metal_workers.names)
+              : (platform == 'hetzner' ? 1 : 0)))}
+
+  # VM and metal workers together.
+  - name: cluster_node_totals
+    value:
+      controlplanes: ${cluster_node_counts.controlplanes}
+      workers: ${cluster_node_counts.workers + len(cluster_metal_workers.names)}
 
   # The nodes entry named controlplane-N or worker-N for each position, or null if undeclared.
   - name: cluster_node_entries
@@ -116,7 +172,7 @@ config:
       cni:
         driver: "${cluster.cni.driver ?? ((cluster.driver ?? (platform == 'aws' ? 'eks' : (platform == 'azure' ? 'aks' : (platform == 'gcp' ? 'gke' : 'talos')))) == 'talos' ? 'cilium' : '')}"
       # The control plane is schedulable with one control plane and no workers.
-      # Copies the cluster_node_counts counts to avoid a cycle.
+      # Copies the cluster_node_counts counts and the metal worker test to avoid a cycle.
       controlplanes:
         schedulable: >-
           ${cluster.controlplanes.schedulable
@@ -124,6 +180,7 @@ config:
                   ?? (len(cluster.workers.nodes ?? {}) > 0
                         ? len(cluster.workers.nodes)
                         : (platform == 'hetzner' ? 1 : 0))) == 0
+                && !any(values(cluster.workers.nodes ?? {}), platform in ['incus', 'proxmox', 'vsphere', 'hyperv'] && (#.platform ?? cluster.workers.platform ?? '') == 'metal')
                 && max(1, cluster.controlplanes.count ?? len(cluster.controlplanes.nodes ?? {})) == 1)}
 
   # flannel on Docker Desktop, where Cilium can't bootstrap through the localhost API tunnel.
@@ -140,7 +197,7 @@ config:
         # 4 by default, since docker rejects more CPUs than the host has.
         cpu: "${cluster.controlplanes.cpu ?? 4}"
         # 12 when the control plane is schedulable or there are no workers, else 8.
-        memory: "${cluster.controlplanes.memory ?? ((cluster_node_counts.workers == 0 || (cluster.controlplanes.schedulable ?? false)) ? 12 : 8)}"
+        memory: "${cluster.controlplanes.memory ?? ((cluster_node_totals.workers == 0 || (cluster.controlplanes.schedulable ?? false)) ? 12 : 8)}"
       workers:
         cpu: "${cluster.workers.cpu ?? 4}"
         memory: "${cluster.workers.memory ?? 8}"
@@ -333,9 +390,9 @@ config:
       ${
         topology
         ?? (
-          (cluster_node_counts.controlplanes + cluster_node_counts.workers) == 1
+          (cluster_node_totals.controlplanes + cluster_node_totals.workers) == 1
             ? 'single-node'
-            : (cluster_node_counts.controlplanes >= 3 ? 'ha' : 'multi-node')
+            : (cluster_node_totals.controlplanes >= 3 ? 'ha' : 'multi-node')
         )
       }
 

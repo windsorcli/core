@@ -93,12 +93,15 @@ config:
             ? terraform_output("compute", "controlplanes")
             : filter(cluster_node_entries.controlplanes, # != null),
           fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint")))}
+      # Metal workers keep their install_image, overlay and platform.
       workers: >-
-        ${map(
-          len(terraform_output("compute", "workers") ?? []) > 0
-            ? terraform_output("compute", "workers")
-            : (cluster_node_counts.workers > 0 ? filter(cluster_node_entries.workers, # != null) : []),
-          fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint")))}
+        ${concat(
+          map(
+            len(terraform_output("compute", "workers") ?? []) > 0
+              ? terraform_output("compute", "workers")
+              : (cluster_node_counts.workers > 0 ? filter(cluster_node_entries.workers, # != null) : []),
+            fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint"))),
+          map(metal_workers.entries, fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint" || get(#, 0) == "install_image" || get(#, 0) == "overlay" || get(#, 0) == "platform"))))}
 
   # Incus limits and the TALOSSKU string per role.
   - name: incus_sizes
@@ -255,8 +258,15 @@ terraform:
       talos_schematic_id: ${incus_effective.talos_schematic_id}
       # Compute's control planes, else declared nodes.
       controlplanes: "${terraform_output(\"compute\", \"controlplanes\") ?? filter(cluster_node_entries.controlplanes, # != null)}"
-      # Compute's workers, else declared nodes.
-      workers: "${terraform_output(\"compute\", \"workers\") ?? (cluster_node_counts.workers > 0 ? filter(cluster_node_entries.workers, # != null) : [])}"
+      # Compute's workers, else declared nodes, then the metal workers.
+      workers: >-
+        ${concat(
+          map(
+            len(terraform_output("compute", "workers") ?? []) > 0
+              ? terraform_output("compute", "workers")
+              : (cluster_node_counts.workers > 0 ? filter(cluster_node_entries.workers, # != null) : []),
+            fromPairs(concat(toPairs(#), metal_workers.vm_extra))),
+          metal_workers.entries)}
       common_config_patches: ${talos_common.common_config_patches}
       controlplane_config_patches: ${talos_common.controlplane_config_patches}
       worker_config_patches: ${talos_common.worker_config_patches}

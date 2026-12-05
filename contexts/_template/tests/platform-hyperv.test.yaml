@@ -1596,3 +1596,39 @@ cases:
                   openebs.io/engine: mayastor
                 sysctls:
                   vm.nr_hugepages: "1024"
+
+  # A metal worker is excluded from the VM pool and appended to the cluster step.
+  - name: hyperv metal worker joins beside VM workers
+    values:
+      platform: hyperv
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          count: 1
+          nodes:
+            controlplane-1:
+              endpoint: 10.20.0.10:50000
+              node: 10.20.0.10
+              hostname: controlplane-1
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.20.0.20:50000", node: 10.20.0.20}
+            minisforum-1: {platform: metal, endpoint: "10.20.0.41:50000", node: 10.20.0.41}
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.20.0.10:50000", node: 10.20.0.10, hostname: controlplane-1}
+        workers:
+          - {endpoint: "10.20.0.20:50000", node: 10.20.0.20}
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            workers:
+              - node: 10.20.0.20
+              - node: 10.20.0.41
+                platform: metal

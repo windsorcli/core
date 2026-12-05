@@ -40,7 +40,25 @@ $defs:
   k8sLabelValue:
     type: string
     pattern: '^([A-Za-z0-9]([A-Za-z0-9._-]{0,61}[A-Za-z0-9])?)?$'
-  # Talos Image Factory official overlay names. Keep in step with metal_overlays in facets/platform-metal.yaml.
+  # Kubernetes taint.
+  k8sTaint: &taintItem
+    type: object
+    required:
+      - key
+      - effect
+    properties:
+      key:
+        $ref: '#/$defs/k8sLabelKey'
+      value:
+        $ref: '#/$defs/k8sLabelValue'
+      effect:
+        type: string
+        enum:
+          - NoSchedule
+          - PreferNoSchedule
+          - NoExecute
+    additionalProperties: false
+  # Talos Image Factory official overlay names. Keep in step with metal_overlays in facets/config-talos.yaml.
   talosBoard:
     type: string
     enum:
@@ -148,6 +166,39 @@ $defs:
           type: string
           minLength: 1
           description: Talos installer image for installs and upgrades on platform metal, such as factory.talos.dev/metal-installer/<schematic>:v1.14.7. It wins over the node's board and the pool's board. Its schematic MUST carry any system extensions the storage driver installs. Unset with no board uses the stock factory metal installer at talos.talos_version.
+        disk_selector: &diskSelector
+          type: object
+          minProperties: 1
+          additionalProperties: false
+          properties:
+            busPath:
+              type: string
+            modalias:
+              type: string
+            model:
+              type: string
+            name:
+              type: string
+            serial:
+              type: string
+            size:
+              type: string
+            type:
+              type: string
+            uuid:
+              type: string
+            wwid:
+              type: string
+          description: Talos install disk matcher for this metal worker, matching on fields such as model, serial or type. Unset installs to the first disk Talos finds.
+        wipe_disk:
+          type: boolean
+          default: true
+          description: Whether Talos wipes the install disk on install. Overrides the pool's wipe_disk for this node.
+        extra_kernel_args:
+          type: array
+          items:
+            type: string
+          description: Kernel arguments added to this metal worker's install. Replaces the pool's extra_kernel_args for this node.
         disks:
           type: array
           items: *diskItem
@@ -160,6 +211,32 @@ $defs:
           description: >-
             Talos config patches for this node on platform metal, in the form talosctl --config-patch takes.
             Applied last, after Windsor's patches and its pool's config_patches, so it wins where they set the same key.
+        platform:
+          type: string
+          enum:
+            - metal
+          description: On a virtualized platform (incus, proxmox, vsphere, hyperv), metal makes this worker a bare-metal machine that joins the cluster, in place of a VM. Overrides the pool's platform for this node.
+        labels:
+          type: object
+          propertyNames:
+            $ref: '#/$defs/k8sLabelKey'
+          additionalProperties:
+            $ref: '#/$defs/k8sLabelValue'
+          description: Kubernetes labels for this node, on a metal worker. Replaces the pool's labels for this node.
+        taints:
+          type: array
+          items: *taintItem
+          description: Kubernetes taints for this node, on a metal worker. Replaces the pool's taints for this node.
+        storage:
+          type: boolean
+          default: true
+          description: Whether this metal worker contributes its storage_devices to the cluster.storage.driver. Overrides the pool's storage for this node.
+        storage_devices:
+          type: array
+          items:
+            type: string
+            pattern: '^/dev/\S+$'
+          description: Block devices on this metal worker, such as /dev/disk/by-id/nvme-..., that the cluster.storage.driver consumes. Replaces the pool's storage_devices for this node.
         volumes:
           type: array
           items:
@@ -219,6 +296,42 @@ $defs:
         strategic merge patch of the v1alpha1 config, or a typed document such as a VolumeConfig. Applied
         after Windsor's own patches, so it wins where both set the same key. A node's config_patches
         apply after it.
+    platform:
+      type: string
+      enum:
+        - metal
+      description: On a virtualized platform (incus, proxmox, vsphere, hyperv), metal makes every worker in the pool a bare-metal machine that joins the cluster, in place of a VM. A node's platform wins over it.
+    labels:
+      type: object
+      propertyNames:
+        $ref: '#/$defs/k8sLabelKey'
+      additionalProperties:
+        $ref: '#/$defs/k8sLabelValue'
+      description: Kubernetes labels for the pool's metal workers. A node's labels replace this map for that node.
+    taints:
+      type: array
+      items: *taintItem
+      description: Kubernetes taints for the pool's metal workers. A node's taints replace this list for that node.
+    storage:
+      type: boolean
+      default: true
+      description: Whether the pool's metal workers contribute their storage_devices to the cluster.storage.driver. A node's storage wins over it.
+    storage_devices:
+      type: array
+      items:
+        type: string
+        pattern: '^/dev/\S+$'
+      description: Block devices on each metal worker in the pool that the cluster.storage.driver consumes. A node's storage_devices replace this list for that node.
+    disk_selector: *diskSelector
+    wipe_disk:
+      type: boolean
+      default: true
+      description: Whether Talos wipes the install disk on each metal worker in the pool. A node's wipe_disk wins over it.
+    extra_kernel_args:
+      type: array
+      items:
+        type: string
+      description: Kernel arguments added to each metal worker's install in the pool. A node's extra_kernel_args replace this list for that node.
     instance_type:
       type: string
       description: Cloud provider instance type

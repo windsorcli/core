@@ -123,13 +123,16 @@ config:
             ? terraform_output("compute", "controlplanes")
             : (proxmox_effective.dhcp ? [] : filter(cluster_node_entries.controlplanes, # != null)),
           fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint")))}
+      # Metal workers keep their install_image, overlay and platform.
       workers: >-
-        ${map(
-          len(terraform_output("compute", "workers") ?? []) > 0
-            ? terraform_output("compute", "workers")
-            : (proxmox_effective.dhcp ? []
-              : ((cluster.workers.count ?? 0) > 0 ? filter(cluster_node_entries.workers, # != null) : [])),
-          fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint")))}
+        ${concat(
+          map(
+            len(terraform_output("compute", "workers") ?? []) > 0
+              ? terraform_output("compute", "workers")
+              : (proxmox_effective.dhcp ? []
+                : ((cluster.workers.count ?? 0) > 0 ? filter(cluster_node_entries.workers, # != null) : [])),
+            fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint"))),
+          map(metal_workers.entries, fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint" || get(#, 0) == "install_image" || get(#, 0) == "overlay" || get(#, 0) == "platform"))))}
 
   # dns.private_domain falls back to dns.domain, then <id>.local.
   - name: dns
@@ -237,12 +240,16 @@ terraform:
         ${len(terraform_output("compute", "controlplanes") ?? []) > 0
           ? terraform_output("compute", "controlplanes")
           : (proxmox_effective.dhcp ? [] : filter(cluster_node_entries.controlplanes, # != null))}
-      # Compute's workers, else declared nodes unless DHCP.
+      # Compute's workers, else declared nodes unless DHCP, then the metal workers.
       workers: >-
-        ${len(terraform_output("compute", "workers") ?? []) > 0
-          ? terraform_output("compute", "workers")
-          : (proxmox_effective.dhcp ? [] : ((cluster.workers.count ?? 0) > 0
-            ? filter(cluster_node_entries.workers, # != null) : []))}
+        ${concat(
+          map(
+            len(terraform_output("compute", "workers") ?? []) > 0
+              ? terraform_output("compute", "workers")
+              : (proxmox_effective.dhcp ? [] : ((cluster.workers.count ?? 0) > 0
+                ? filter(cluster_node_entries.workers, # != null) : [])),
+            fromPairs(concat(toPairs(#), metal_workers.vm_extra))),
+          metal_workers.entries)}
       common_config_patches: ${talos_common.common_config_patches}
       controlplane_config_patches: ${talos_common.controlplane_config_patches}
       worker_config_patches: ${talos_common.worker_config_patches}
