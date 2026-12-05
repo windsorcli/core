@@ -62,8 +62,8 @@ config:
       auths: "${filter(talos_registries.endpoints, #.username != '')}"
       credentials_conflict: "${len(uniq(map(talos_registries.auths, #.host + ' ' + #.username + ' ' + #.password))) > len(uniq(map(talos_registries.auths, #.host)))}"
 
-  # Local-class volumes: schedulable nodes take the windsorcli.dev/local-storage label and a kubelet mount of cluster.storage.local_base_path.
-  # Workers take them per node on a virtualized platform with a local_storage: false pool or node, else from the role patch.
+  # Schedulable nodes take the windsorcli.dev/local-storage label and the local_base_path mount.
+  # Per-node patches on a virtualized platform with an opt-out, else the role patch.
   - name: local_volume
     value:
       path: "${cluster.storage.local_base_path ?? '/var/mnt/local'}"
@@ -71,10 +71,10 @@ config:
       worker_base: "${concat(cluster.workers.volumes ?? [], (cluster.storage.driver ?? 'openebs') == 'mayastor' ? ['/var/local'] : [])}"
       # True when the workers pool or any worker node sets local_storage: false.
       opt_out: "${(cluster.workers.local_storage ?? true) == false || any(values(cluster.workers.nodes ?? {}), #.local_storage == false)}"
-      per_node: "${platform in virtualized_platforms && ((cluster.workers.local_storage ?? true) == false || any(values(cluster.workers.nodes ?? {}), #.local_storage == false))}"
+      per_node: "${platform in virtualized_platforms && local_volume.opt_out}"
       # Workers take the label and mount from the role patch.
       workers_role: "${!local_volume.per_node && (cluster.workers.local_storage ?? true) != false}"
-      # The machine patch for one node that hosts local volumes, given the worker role's volumes.
+      # Machine patch with the node label and the merged kubelet mounts of one node.
       node_patch:
         machine:
           nodeLabels:
@@ -329,7 +329,7 @@ config:
                 cpu: ${talos_common.worker_reserve.kubelet_cpu}
                 memory: ${talos_common.worker_reserve.kubelet_memory}
 
-  # The local-storage node label on every worker the role patch covers and on schedulable control planes.
+  # The local-storage label on role-patch workers and schedulable control planes.
   - name: talos_common
     when: local_volume.workers_role
     value:
@@ -516,7 +516,7 @@ config:
             wipe_disk != nil ? [["wipe_disk", wipe_disk]] : [],
             len(extra_kernel_args) > 0 ? [["extra_kernel_args", extra_kernel_args]] : [],
             len(patches) > 0 ? [["config_patches", join(patches, '\n---\n')]] : [])))}
-      # The config_patches pair of each VM worker position, from the Mayastor node patch and the local volume patch.
+      # Per-position config_patches: the Mayastor node patch, then the local volume patch.
       vm_extra: >-
         ${map(1..int(cluster_node_counts.workers),
           let patches = concat(
