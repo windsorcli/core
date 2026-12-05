@@ -409,7 +409,14 @@ terraform:
       talos_version: ${talos.talos_version}
       upgrade_nodes: ${len(talos_common.extensions ?? []) == 0}
       # The bench IP endpoints in NAT mode. Otherwise compute's nodes, else declared nodes unless DHCP.
-      controlplanes: "${hyperv_effective.nat == true ? hyperv_controlplanes.for_cluster : (len(terraform_output(\"compute\", \"controlplanes\") ?? []) > 0 ? terraform_output(\"compute\", \"controlplanes\") : (hyperv_effective.dhcp ? [] : filter(cluster_node_entries.controlplanes, # != null)))}"
+      controlplanes: >-
+        ${map(
+          hyperv_effective.nat == true ? hyperv_controlplanes.for_cluster
+            : (len(terraform_output("compute", "controlplanes") ?? []) > 0 ? terraform_output("compute", "controlplanes")
+              : (hyperv_effective.dhcp ? [] : filter(cluster_node_entries.controlplanes, # != null))),
+          let n = #; let x = #index < len(talos_node_devices.controlplane_patches) ? talos_node_devices.controlplane_patches[#index] : '';
+          x == '' ? n : fromPairs(concat(filter(toPairs(n), get(#, 0) != 'config_patches'),
+            [['config_patches', join(filter([get(n, 'config_patches') ?? '', x], # != ''), '\n---\n')]])))}
       # The VM workers, then the metal workers.
       workers: >-
         ${concat(
@@ -417,7 +424,9 @@ terraform:
             hyperv_effective.nat == true ? hyperv_workers.for_cluster
               : (len(terraform_output("compute", "workers") ?? []) > 0 ? terraform_output("compute", "workers")
                 : (hyperv_effective.dhcp ? [] : ((cluster.workers.count ?? 0) > 0 ? filter(cluster_node_entries.workers, # != null) : []))),
-            fromPairs(concat(toPairs(#), (#index < len(metal_workers.vm_extra) ? metal_workers.vm_extra[#index] : [])))),
+            let n = #; let x = #index < len(metal_workers.vm_extra) ? metal_workers.vm_extra[#index] : '';
+            x == '' ? n : fromPairs(concat(filter(toPairs(n), get(#, 0) != 'config_patches'),
+              [['config_patches', join(filter([get(n, 'config_patches') ?? '', x], # != ''), '\n---\n')]]))),
           metal_workers.entries)}
       common_config_patches: ${talos_common.common_config_patches}
       controlplane_config_patches: ${talos_common.controlplane_config_patches}
