@@ -88,14 +88,10 @@ terraform:
     parallelism: 1
     inputs:
       talos_version: ${talos.talos_version}
-      controlplanes: >-
-        ${talos_node_devices.scoped
-          ? map(talos_node_targets.controlplanes ?? [], fromPairs(concat(toPairs(#), [["extensions", get(talos_node_devices.controlplanes, #index) ?? []]])))
-          : talos_node_targets.controlplanes ?? []}
-      workers: >-
-        ${talos_node_devices.scoped
-          ? map(talos_node_targets.workers ?? [], fromPairs(concat(toPairs(#), [["extensions", get(talos_node_devices.workers, #index) ?? []]])))
-          : talos_node_targets.workers ?? []}
+      controlplanes: ${talos_node_targets.controlplanes ?? []}
+      workers: ${talos_node_targets.workers ?? []}
+      controlplane_extensions: "${talos_node_devices.scoped ? talos_node_devices.controlplanes : []}"
+      worker_extensions: "${talos_node_devices.scoped ? talos_node_devices.workers : []}"
       extensions: ${talos_common.module_extensions ?? []}
       base_extensions: ${talos_common.base_extensions ?? []}
       platform: "${talos_common.talos_platform ?? 'metal'}"

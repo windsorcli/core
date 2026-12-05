@@ -24,6 +24,8 @@ locals {
   talosconfig_path     = "${var.context_path}/.talos/config"
   kubeconfig_path      = "${var.context_path}/.kube/config"
   schematic_extensions = distinct(concat(var.base_extensions, var.extensions))
+  controlplanes        = [for i, n in var.controlplanes : merge(n, { extensions = distinct(concat(n.extensions, try(var.controlplane_extensions[i], []))) })]
+  workers              = [for i, n in var.workers : merge(n, { extensions = distinct(concat(n.extensions, try(var.worker_extensions[i], []))) })]
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -47,7 +49,7 @@ resource "talos_image_factory_schematic" "this" {
 # Nodes with a board overlay, such as rpi_5, take one schematic per overlay that holds the overlay and the
 # extensions, installed from the metal installer.
 locals {
-  overlays = { for o in [for n in concat(var.controlplanes, var.workers) : n.overlay if n.overlay != null] : o.name => o... }
+  overlays = { for o in [for n in concat(local.controlplanes, local.workers) : n.overlay if n.overlay != null] : o.name => o... }
 }
 
 resource "talos_image_factory_schematic" "overlay" {
@@ -69,9 +71,9 @@ resource "talos_image_factory_schematic" "overlay" {
 # Nodes with their own extensions take one schematic per overlay and extension set, since the shared schematic
 # does not hold them.
 locals {
-  node_extension_sets = { for n in concat(var.controlplanes, var.workers) : n.node => sort(distinct(concat(local.schematic_extensions, n.extensions))) if length(n.extensions) > 0 }
+  node_extension_sets = { for n in concat(local.controlplanes, local.workers) : n.node => sort(distinct(concat(local.schematic_extensions, n.extensions))) if length(n.extensions) > 0 }
   node_schematics = { for k, v in {
-    for n in concat(var.controlplanes, var.workers) : "${n.overlay != null ? n.overlay.name : ""}|${join(",", local.node_extension_sets[n.node])}" => {
+    for n in concat(local.controlplanes, local.workers) : "${n.overlay != null ? n.overlay.name : ""}|${join(",", local.node_extension_sets[n.node])}" => {
       overlay    = n.overlay
       extensions = local.node_extension_sets[n.node]
     }... if length(n.extensions) > 0
@@ -91,7 +93,7 @@ locals {
   platform_installers = { metal = "installer", nocloud = "nocloud-installer" }
   upgrade_image       = length(var.extensions) > 0 ? "factory.talos.dev/${local.platform_installers[var.platform]}/${talos_image_factory_schematic.this[0].id}:v${var.talos_version}" : ""
 
-  node_upgrade_images = { for n in concat(var.controlplanes, var.workers) : n.node => (
+  node_upgrade_images = { for n in concat(local.controlplanes, local.workers) : n.node => (
     n.install_image != null ? n.install_image :
     length(n.extensions) > 0 ? (
       n.overlay != null
@@ -116,7 +118,7 @@ locals {
 # Triggers on upgrade_image (extensions list, overlay, or talos version changed) and node (IP changed).
 
 resource "null_resource" "upgrade_controlplane" {
-  for_each = { for n in var.controlplanes : n.node => n if local.node_upgrade_images[n.node] != "" }
+  for_each = { for n in local.controlplanes : n.node => n if local.node_upgrade_images[n.node] != "" }
 
   triggers = {
     upgrade_image = local.node_upgrade_images[each.key]
@@ -133,7 +135,7 @@ resource "null_resource" "upgrade_controlplane" {
 }
 
 resource "null_resource" "upgrade_worker" {
-  for_each   = { for n in var.workers : n.node => n if local.node_upgrade_images[n.node] != "" }
+  for_each   = { for n in local.workers : n.node => n if local.node_upgrade_images[n.node] != "" }
   depends_on = [null_resource.upgrade_controlplane]
 
   triggers = {
