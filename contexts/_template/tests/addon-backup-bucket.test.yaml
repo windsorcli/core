@@ -1,0 +1,124 @@
+# addon-backup-bucket.yaml facet tests
+# Bucket creation for each driver, and the rejected combinations.
+
+x-defaults:
+  network: &default-network
+    cidr_block: 10.5.0.0/16
+    loadbalancer_mode: arp
+    loadbalancer_ips:
+      start: "10.5.1.20"
+      end: "10.5.1.100"
+
+  cluster: &default-cluster
+    driver: talos
+    controlplanes:
+      nodes:
+        controlplane-1:
+          endpoint: 10.5.0.10:50000
+          node: 10.5.0.10
+          hostname: controlplane-1
+    workers:
+      volumes:
+        - /var/mnt/local
+
+cases:
+  - name: aws driver creates an S3 bucket
+    values:
+      platform: metal
+      backup:
+        bucket:
+          driver: aws
+          region: us-east-1
+          retention_days: 14
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      terraform:
+        - name: backup-bucket
+          path: backup-bucket/aws
+          inputs:
+            region: us-east-1
+            retention_days: 14
+
+  - name: cloudflare driver creates an R2 bucket
+    values:
+      platform: metal
+      backup:
+        bucket:
+          driver: cloudflare
+          cloudflare:
+            account_id: acct123
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      terraform:
+        - name: backup-bucket
+          path: backup-bucket/cloudflare
+          inputs:
+            account_id: acct123
+            retention_days: 30
+
+  - name: backblaze driver creates a B2 bucket
+    values:
+      platform: metal
+      backup:
+        bucket:
+          driver: backblaze
+          region: us-west-004
+          name: home-backup
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      terraform:
+        - name: backup-bucket
+          path: backup-bucket/backblaze
+          inputs:
+            bucket_name: home-backup
+            region: us-west-004
+
+  - name: an existing bucket creates nothing
+    values:
+      platform: metal
+      backup:
+        bucket:
+          endpoint: https://s3.example.com
+          region: us-east-1
+          name: existing
+      network: *default-network
+      cluster: *default-cluster
+    exclude:
+      terraform:
+        - name: backup-bucket
+
+  - name: endpoint with a driver is rejected
+    values:
+      platform: metal
+      backup:
+        bucket:
+          driver: aws
+          region: us-east-1
+          endpoint: https://s3.example.com
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: an existing bucket without a name is rejected
+    values:
+      platform: metal
+      backup:
+        bucket:
+          endpoint: https://s3.example.com
+          region: us-east-1
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: cloudflare driver without an account is rejected
+    values:
+      platform: metal
+      backup:
+        bucket:
+          driver: cloudflare
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true

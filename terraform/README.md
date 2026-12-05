@@ -21,6 +21,10 @@ layer. Links from there land here.
 | [backend/gcs](backend/gcs/) | Remote Terraform state on Google Cloud Storage. |
 | [backend/kubernetes](backend/kubernetes/) | Namespace for Terraform state on the Kubernetes backend. |
 | [backend/s3](backend/s3/) | Remote Terraform state on S3 + DynamoDB lock. |
+| [backup-bucket](backup-bucket/) | Off-cluster object storage buckets for backups, with a credential scoped to each bucket. |
+| [backup-bucket/aws](backup-bucket/aws/) | S3 bucket with an expiry rule and an IAM user scoped to the bucket. |
+| [backup-bucket/backblaze](backup-bucket/backblaze/) | B2 bucket with an expiry rule and an application key scoped to the bucket. |
+| [backup-bucket/cloudflare](backup-bucket/cloudflare/) | R2 bucket with an expiry rule and an account token scoped to the bucket. |
 | [cluster](cluster/) | Kubernetes control plane provisioning across Talos, EKS, and AKS. |
 | [cluster/aws-eks](cluster/aws-eks/) | Managed Kubernetes control plane on AWS. |
 | [cluster/aws-eks/additions](cluster/aws-eks/additions/) | system-dns namespace and external-dns ConfigMap for EKS. |

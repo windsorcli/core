@@ -2210,6 +2210,57 @@ properties:
           and becomes the resource devices.windsorcli.dev/<name>, mounted at /dev/<name>.
     additionalProperties: false
 
+  backup:
+    type: object
+    description: Backup settings.
+    properties:
+      bucket:
+        type: object
+        description: Off-cluster S3-compatible bucket for backups. Set driver to create one, or set endpoint, region, and name to use a bucket created elsewhere.
+        properties:
+          driver:
+            type: string
+            enum:
+              - aws
+              - cloudflare
+              - backblaze
+            description: Provider that creates the bucket and a credential scoped to it. Unset uses endpoint, region, and name.
+          name:
+            type: string
+            description: Bucket name. Defaults to the context ID followed by -backup when driver is set.
+          region:
+            type: string
+            description: Region of the bucket. Required for the aws and backblaze drivers, and with endpoint.
+          endpoint:
+            type: string
+            pattern: '^https://\S+$'
+            description: S3 endpoint URL of a bucket created elsewhere. Not allowed with driver.
+          retention_days:
+            type: integer
+            minimum: 1
+            default: 30
+            description: Days before an object in a created bucket expires.
+          cloudflare:
+            type: object
+            description: Settings for the cloudflare driver. The API token comes from CLOUDFLARE_API_TOKEN in the environment.
+            properties:
+              account_id:
+                type: string
+                description: Cloudflare account that owns the bucket.
+              location:
+                type: string
+                enum:
+                  - apac
+                  - eeur
+                  - enam
+                  - weur
+                  - wnam
+                  - oc
+                description: R2 location hint. Unset lets Cloudflare choose.
+            additionalProperties: false
+        additionalProperties: false
+    additionalProperties: false
+
   object_store:
     type: object
     properties:

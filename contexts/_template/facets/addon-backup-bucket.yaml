@@ -1,0 +1,64 @@
+kind: Facet
+apiVersion: blueprints.windsorcli.dev/v1alpha1
+metadata:
+  name: backup-bucket
+  description: Off-cluster S3-compatible bucket for backups
+
+when: (backup.bucket.driver ?? '') != '' || (backup.bucket.endpoint ?? '') != ''
+
+# Requires
+# =============================================================================
+requires:
+  - when: (backup.bucket.driver ?? '') != '' && (backup.bucket.endpoint ?? '') != ''
+    message: backup.bucket.endpoint names a bucket created elsewhere; remove it or remove backup.bucket.driver.
+  - when: (backup.bucket.driver ?? '') == '' && ((backup.bucket.region ?? '') == '' || (backup.bucket.name ?? '') == '')
+    message: A bucket created elsewhere needs backup.bucket.region and backup.bucket.name.
+  - when: backup.bucket.driver in ['aws', 'backblaze']
+    paths:
+      - backup.bucket.region
+    message: The bucket is created in this region.
+  - when: backup.bucket.driver == 'cloudflare'
+    paths:
+      - backup.bucket.cloudflare.account_id
+    message: The R2 bucket is created in this Cloudflare account.
+
+# Config
+# =============================================================================
+config:
+
+  - name: backup_bucket_effective
+    value:
+      created: "${(backup.bucket.driver ?? '') != ''}"
+      name: "${backup.bucket.name ?? ((id ?? 'windsor') + '-backup')}"
+      retention_days: "${backup.bucket.retention_days ?? 30}"
+
+# Terraform
+# =============================================================================
+terraform:
+  # S3 bucket and bucket-scoped IAM user.
+  - name: backup-bucket
+    path: backup-bucket/aws
+    when: backup.bucket.driver == 'aws'
+    inputs:
+      bucket_name: ${backup_bucket_effective.name}
+      region: ${backup.bucket.region}
+      retention_days: ${backup_bucket_effective.retention_days}
+
+  # R2 bucket and bucket-scoped account token.
+  - name: backup-bucket
+    path: backup-bucket/cloudflare
+    when: backup.bucket.driver == 'cloudflare'
+    inputs:
+      account_id: ${backup.bucket.cloudflare.account_id}
+      bucket_name: ${backup_bucket_effective.name}
+      location: "${backup.bucket.cloudflare.location ?? null}"
+      retention_days: ${backup_bucket_effective.retention_days}
+
+  # B2 bucket and bucket-scoped application key.
+  - name: backup-bucket
+    path: backup-bucket/backblaze
+    when: backup.bucket.driver == 'backblaze'
+    inputs:
+      bucket_name: ${backup_bucket_effective.name}
+      region: ${backup.bucket.region}
+      retention_days: ${backup_bucket_effective.retention_days}
