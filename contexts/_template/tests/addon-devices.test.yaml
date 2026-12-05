@@ -397,11 +397,11 @@ cases:
           inputs:
             workers:
               - node: 10.5.0.21
-                extensions: []
               - node: 10.5.0.22
-                extensions:
-                  - siderolabs/nvidia-open-gpu-kernel-modules-production
-                  - siderolabs/nvidia-container-toolkit-production
+            worker_extensions:
+              - []
+              - - siderolabs/nvidia-open-gpu-kernel-modules-production
+                - siderolabs/nvidia-container-toolkit-production
 
   - name: role devices apply to every worker and node devices win over the role
     values:
@@ -438,15 +438,14 @@ cases:
           inputs:
             workers:
               - node: 10.5.0.21
-                extensions:
-                  - siderolabs/i915
-                  - siderolabs/xe
               - node: 10.5.0.22
-                extensions:
-                  - siderolabs/nvidia-open-gpu-kernel-modules-production
-                  - siderolabs/nvidia-container-toolkit-production
               - node: 10.5.0.23
-                extensions: []
+            worker_extensions:
+              - - siderolabs/i915
+                - siderolabs/xe
+              - - siderolabs/nvidia-open-gpu-kernel-modules-production
+                - siderolabs/nvidia-container-toolkit-production
+              - []
 
   # Only the Minisforum has a GPU; the Pi workers use an overlay and get no x86 extensions.
   - name: mixed cluster gives only the Minisforum the nvidia extensions
@@ -474,13 +473,13 @@ cases:
           inputs:
             workers:
               - node: 10.5.0.31
-                extensions: []
               - node: 10.5.0.32
-                extensions: []
               - node: 10.5.0.41
-                extensions:
-                  - siderolabs/nvidia-open-gpu-kernel-modules-production
-                  - siderolabs/nvidia-container-toolkit-production
+            worker_extensions:
+              - []
+              - []
+              - - siderolabs/nvidia-open-gpu-kernel-modules-production
+                - siderolabs/nvidia-container-toolkit-production
 
   - name: cluster-wide gpu drivers skip board nodes
     values:
@@ -508,11 +507,11 @@ cases:
           inputs:
             workers:
               - node: 10.5.0.31
-                extensions: []
               - node: 10.5.0.41
-                extensions:
-                  - siderolabs/i915
-                  - siderolabs/xe
+            worker_extensions:
+              - []
+              - - siderolabs/i915
+                - siderolabs/xe
 
   - name: node devices without cluster devices.enabled fails composition
     values:
@@ -549,3 +548,84 @@ cases:
       devices:
         enabled: true
     expectError: true
+
+  # The VM nodes keep their schematics, since a new image replaces an incus VM.
+  - name: incus metal worker with node gpu drivers gets the nvidia extensions
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: {node: 10.5.0.10}
+            controlplane-2: {node: 10.5.0.11}
+            controlplane-3: {node: 10.5.0.12}
+        workers:
+          nodes:
+            worker-1: {node: 10.5.0.20}
+            worker-2: {node: 10.5.0.21}
+            worker-3: {node: 10.5.0.22}
+            minisforum-1: {platform: metal, node: 192.168.3.29, devices: {gpu: {drivers: [nvidia]}}}
+      devices:
+        enabled: true
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.5.0.10:50000", node: 10.5.0.10, hostname: controlplane-1}
+          - {endpoint: "10.5.0.11:50000", node: 10.5.0.11, hostname: controlplane-2}
+          - {endpoint: "10.5.0.12:50000", node: 10.5.0.12, hostname: controlplane-3}
+        workers:
+          - {endpoint: "10.5.0.20:50000", node: 10.5.0.20, hostname: worker-1}
+          - {endpoint: "10.5.0.21:50000", node: 10.5.0.21, hostname: worker-2}
+          - {endpoint: "10.5.0.22:50000", node: 10.5.0.22, hostname: worker-3}
+    expect:
+      terraform:
+        - name: cluster
+          inputs:
+            workers:
+              - node: 10.5.0.20
+              - node: 10.5.0.21
+              - node: 10.5.0.22
+              - node: 192.168.3.29
+                platform: metal
+                config_patches: |-
+                  apiVersion: v1alpha1
+                  auto: "off"
+                  hostname: minisforum-1
+                  kind: HostnameConfig
+                  ---
+                  machine:
+                    kernel:
+                      modules:
+                      - name: nvidia
+                      - name: nvidia_uvm
+                      - name: nvidia_drm
+                      - name: nvidia_modeset
+                    sysctls:
+                      net.core.bpf_jit_harden: "1"
+        - name: cluster-extensions
+          inputs:
+            extensions: []
+            controlplanes:
+              - node: 10.5.0.10
+              - node: 10.5.0.11
+              - node: 10.5.0.12
+            workers:
+              - node: 10.5.0.20
+              - node: 10.5.0.21
+              - node: 10.5.0.22
+              - node: 192.168.3.29
+                platform: metal
+            controlplane_extensions:
+              - []
+              - []
+              - []
+            worker_extensions:
+              - []
+              - []
+              - []
+              - - siderolabs/nvidia-open-gpu-kernel-modules-production
+                - siderolabs/nvidia-container-toolkit-production
