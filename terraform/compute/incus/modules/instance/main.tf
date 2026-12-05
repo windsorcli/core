@@ -143,8 +143,7 @@ locals {
   )
 }
 
-# The incus_instance stays on the member it was created on when its target changes.
-# It sets limits only at create.
+# The incus_instance keeps the target, image, and limits it was created with.
 resource "incus_instance" "this" {
   name        = var.name
   description = var.description
@@ -156,7 +155,7 @@ resource "incus_instance" "this" {
   ephemeral   = var.ephemeral
 
   lifecycle {
-    ignore_changes = [target, config["limits.cpu"], config["limits.memory"]]
+    ignore_changes = [target, image, config["limits.cpu"], config["limits.memory"]]
   }
 
   # Wait for network addresses on primary interface (eth0)
