@@ -479,7 +479,7 @@ config:
       # True when a node without a per-node patch takes the NVIDIA extensions.
       nvidia_common: >-
         ${talos_node_devices.scoped
-          ? (platform != 'metal' && 'siderolabs/nvidia-container-toolkit-production' in flatten(concat(talos_node_devices.controlplanes, talos_node_devices.workers)))
+          ? (platform != 'metal' && 'siderolabs/nvidia-container-toolkit-production' in flatten(concat(talos_node_devices.controlplanes, talos_node_devices.workers[:int(cluster_node_counts.workers)])))
           : 'nvidia' in (devices.gpu.drivers ?? [])}
 
   # Entries for the metal workers, appended after the VM workers in each platform's cluster step.

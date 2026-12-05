@@ -731,7 +731,7 @@ cases:
         talos_common:
           common_patch: *nvidia-common-patch
 
-  - name: per-node nvidia on an incus metal worker keeps the cilium patch beside the nvidia modules
+  - name: per-node nvidia on an incus metal worker keeps the nvidia modules out of the common patch
     values:
       platform: incus
       gateway:
@@ -748,6 +748,61 @@ cases:
           nodes:
             worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21, hostname: worker-1}
             minisforum-1: {platform: metal, endpoint: "10.5.0.41:50000", node: 10.5.0.41, hostname: minisforum-1, devices: {gpu: {drivers: [nvidia]}}}
+      devices:
+        enabled: true
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.5.0.10:6443", node: 10.5.0.10, hostname: controlplane-1}
+        workers:
+          - {endpoint: "10.5.0.21:50000", node: 10.5.0.21, hostname: worker-1}
+    expect:
+      config:
+        talos_common:
+          common_patch: *cilium-common-patch
+      terraform:
+        - name: cluster
+          inputs:
+            workers:
+              - node: 10.5.0.21
+              - node: 10.5.0.41
+                platform: metal
+                config_patches: |-
+                  apiVersion: v1alpha1
+                  auto: "off"
+                  hostname: minisforum-1
+                  kind: HostnameConfig
+                  ---
+                  machine:
+                    kernel:
+                      modules:
+                      - name: nvidia
+                      - name: nvidia_uvm
+                      - name: nvidia_drm
+                      - name: nvidia_modeset
+                    sysctls:
+                      net.core.bpf_jit_harden: "1"
+    exclude:
+      config:
+        talos_common:
+          common_patch: *nvidia-common-patch
+
+  - name: per-node nvidia on an incus vm worker keeps the cilium patch beside the nvidia modules
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        cni:
+          driver: cilium
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21, hostname: worker-1, devices: {gpu: {drivers: [nvidia]}}}
       devices:
         enabled: true
     terraformOutputs:
