@@ -897,3 +897,83 @@ run "annotation_context_id" {
     error_message = "Annotation without notes should hold only the windsor lines"
   }
 }
+
+# A baked control plane applied at Talos 1.12.6, the starting state for the runs below.
+run "baked_controlplane_applied" {
+  command = apply
+
+  variables {
+    cluster_endpoint = "https://10.5.0.10:6443"
+    instances = [
+      { name = "controlplane", role = "controlplane", count = 1, ipv4 = "10.5.0.10" },
+    ]
+  }
+
+  assert {
+    condition     = vsphere_virtual_machine.instances["controlplane"].extra_config["guestinfo.talos.config"] == base64encode("version: v1alpha1\nmachine:\n  type: controlplane\n")
+    error_message = "Applied VM should carry the rendered machineconfig in guestinfo"
+  }
+}
+
+# A changed machineconfig leaves the applied guestinfo in place.
+run "machineconfig_change_keeps_extra_config" {
+  command = plan
+
+  variables {
+    cluster_endpoint   = "https://10.5.0.10:6443"
+    kubernetes_version = "1.35.1"
+    instances = [
+      { name = "controlplane", role = "controlplane", count = 1, ipv4 = "10.5.0.10" },
+    ]
+  }
+
+  override_data {
+    target = data.talos_machine_configuration.controlplane
+    values = {
+      machine_configuration = "version: v1alpha1\nmachine:\n  type: controlplane\n  kubelet: {}\n"
+    }
+  }
+
+  assert {
+    condition     = local.guestinfo_configs["controlplane"] == base64encode("version: v1alpha1\nmachine:\n  type: controlplane\n  kubelet: {}\n")
+    error_message = "The rendered machineconfig should reflect the override"
+  }
+
+  assert {
+    condition     = vsphere_virtual_machine.instances["controlplane"].extra_config["guestinfo.talos.config"] == base64encode("version: v1alpha1\nmachine:\n  type: controlplane\n")
+    error_message = "extra_config should keep the create-time machineconfig"
+  }
+}
+
+# A Talos upgrade whose patch number gains a digit passes the downgrade guard.
+run "talos_upgrade_accepted" {
+  command = plan
+
+  variables {
+    talos_version    = "1.12.10"
+    cluster_endpoint = "https://10.5.0.10:6443"
+    instances = [
+      { name = "controlplane", role = "controlplane", count = 1, ipv4 = "10.5.0.10" },
+    ]
+  }
+
+  assert {
+    condition     = talos_machine_secrets.this[0].talos_version == "v1.12.6"
+    error_message = "Secrets should keep the Talos version they were created with"
+  }
+}
+
+# A Talos downgrade fails at plan.
+run "talos_downgrade_rejected" {
+  command = plan
+
+  variables {
+    talos_version    = "1.11.5"
+    cluster_endpoint = "https://10.5.0.10:6443"
+    instances = [
+      { name = "controlplane", role = "controlplane", count = 1, ipv4 = "10.5.0.10" },
+    ]
+  }
+
+  expect_failures = [talos_machine_secrets.this]
+}
