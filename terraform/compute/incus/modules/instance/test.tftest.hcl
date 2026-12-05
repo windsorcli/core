@@ -639,3 +639,39 @@ run "limits_health_check_disabled" {
     error_message = "The health check should be skipped without node_health_check"
   }
 }
+
+# Creates an instance from a versioned Talos image.
+run "image_create" {
+  command   = apply
+  state_key = "image"
+
+  variables {
+    name         = "image-instance"
+    image        = "windsor:talos/v1.12.0/amd64/nocloud"
+    network_name = "test-network"
+    type         = "virtual-machine"
+  }
+
+  assert {
+    condition     = incus_instance.this.image == "windsor:talos/v1.12.0/amd64/nocloud"
+    error_message = "The instance should be created from the given image"
+  }
+}
+
+# Verifies that a new image keeps the existing instance and its original image.
+run "image_change_keeps_instance" {
+  command   = plan
+  state_key = "image"
+
+  variables {
+    name         = "image-instance"
+    image        = "windsor:talos/v1.13.0/amd64/nocloud"
+    network_name = "test-network"
+    type         = "virtual-machine"
+  }
+
+  assert {
+    condition     = incus_instance.this.image == "windsor:talos/v1.12.0/amd64/nocloud"
+    error_message = "A new image should not replace the instance"
+  }
+}
