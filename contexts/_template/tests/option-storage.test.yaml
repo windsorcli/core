@@ -462,6 +462,67 @@ cases:
           driver: mayastor
     expectError: true
 
+  - name: mayastor board worker with storage fails on the amd64 pin
+    values:
+      platform: incus
+      workstation:
+        arch: amd64
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+            pi-1:
+              platform: metal
+              board: rpi_generic
+              storage_devices: [/dev/disk/by-id/nvme-pi]
+              disk_selector: {type: sd}
+              endpoint: 10.5.0.31:50000
+              node: 10.5.0.31
+        storage:
+          driver: mayastor
+    expectError: true
+
+  - name: mayastor board worker with storage composes on an arm64 workstation
+    values:
+      platform: incus
+      workstation:
+        arch: arm64
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+            pi-1:
+              platform: metal
+              board: rpi_generic
+              storage_devices: [/dev/disk/by-id/nvme-pi]
+              disk_selector: {type: sd}
+              endpoint: 10.5.0.31:50000
+              node: 10.5.0.31
+        storage:
+          driver: mayastor
+    expect:
+      flux:
+        - name: csi
+          install:
+            components:
+              - openebs
+              - openebs/mayastor
+              - openebs/mayastor/any-arch
+
   - name: mayastor image tags default to the release pins
     values:
       platform: metal
