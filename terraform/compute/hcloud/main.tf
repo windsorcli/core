@@ -188,14 +188,9 @@ resource "hcloud_placement_group" "this" {
   labels = local.labels
 }
 
-# Force replacement instead of in-place resize when a worker's server_type
-# changes: an in-place hcloud resize reboots the node and can corrupt the
-# container image store. Control planes are excluded — destroying one can lose
-# etcd/cluster state — so they resize in place. Image changes are never a
-# trigger (Talos version upgrades run in place via talosctl).
+# Replaces a worker's server when its server_type changes. Control planes never replace.
 resource "terraform_data" "node_replacement" {
-  for_each = local.nodes
-  # Constant for control planes (never force-replaced); server_type for workers.
+  for_each         = local.nodes
   triggers_replace = each.value.role == "controlplane" ? "protected" : each.value.server_type
 }
 
@@ -223,9 +218,9 @@ resource "hcloud_server" "this" {
   # config over the network, so no user_data config is delivered here.
   depends_on = [hcloud_network_subnet.this]
 
-  # The image seeds first boot; Talos upgrades run in place.
+  # Image and server_type apply at create only; workers take a new server_type through node_replacement.
   lifecycle {
-    ignore_changes       = [image]
+    ignore_changes       = [image, server_type]
     replace_triggered_by = [terraform_data.node_replacement[each.key]]
   }
 }
