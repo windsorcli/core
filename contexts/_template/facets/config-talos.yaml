@@ -479,11 +479,11 @@ config:
         ${len(cluster_metal_workers.names) > 0 && talos_common.storage_driver == 'mayastor'
           ? [["config_patches", string(talos_common.mayastor_node_patch)]] : []}
 
-  # Every node loads the NVIDIA modules when the cluster-wide drivers include nvidia.
+  # Nodes without a per-node patch load the NVIDIA modules from the common patch.
   - name: talos_common
-    when: devices.enabled == true && 'nvidia' in (devices.gpu.drivers ?? [])
+    when: devices.enabled == true
     value:
-      common_patch: "${talos_node_devices.scoped ? {} : talos_devices.nvidia_node_patch}"
+      common_patch: "${(talos_node_devices.scoped ? (platform != 'metal' && 'siderolabs/nvidia-container-toolkit-production' in flatten(concat(talos_node_devices.controlplanes, talos_node_devices.workers))) : 'nvidia' in (devices.gpu.drivers ?? [])) ? talos_devices.nvidia_node_patch : {}}"
 
   # Mounted devices take the pod's runAsUser and runAsGroup.
   - name: talos_common
