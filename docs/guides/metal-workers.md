@@ -124,7 +124,7 @@ cluster:
 
 On an Incus network with static addresses, each VM worker is declared as `worker-1` to `worker-3` with its reserved address, and Incus creates those VMs. The entries with `platform: metal` are the physical machines. The `tier: edge` label and taint on the Pis are applied to the node by Talos at registration. The Mayastor `storage_devices` entry on `minisforum-1` produces the DiskPool `minisforum-1-0`, and `disk_selector` keeps the install on the SATA SSD.
 
-`windsor show blueprint` renders the result. The `cluster` Terraform component lists the six workers: the VMs first, then the metal workers in name order, with the Pi entries carrying the `rpi_generic` overlay.
+`windsor show blueprint` renders the result. The `cluster` Terraform component lists the six workers: the VMs first, then the metal workers ordered by name length and then by name, so `pi-1` precedes `minisforum-1`. The Pi entries carry the `rpi_generic` overlay.
 
 ## Reference
 
