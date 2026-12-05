@@ -373,7 +373,7 @@ $defs:
     disks:
       type: array
       items: *diskItem
-      description: Data disks for every node in the pool. A node's own disks replace this list for that node.
+      description: Data disks for every node in the pool except metal workers on a VM platform. A node's own disks replace this list for that node.
     hostports:
       type: array
       items:
