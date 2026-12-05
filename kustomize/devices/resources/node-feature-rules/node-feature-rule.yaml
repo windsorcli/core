@@ -27,3 +27,15 @@ spec:
           matchName:
             op: In
             value: ["i915", "xe"]
+    - name: gpu-nvidia
+      labels:
+        feature.node.kubernetes.io/gpu-nvidia: "true"
+      matchFeatures:
+        - feature: pci.device
+          matchExpressions:
+            vendor: {op: In, value: ["10de"]}
+            class: {op: In, value: ["0300", "0302"]}
+        - feature: kernel.loadedmodule
+          matchName:
+            op: In
+            value: ["nvidia"]

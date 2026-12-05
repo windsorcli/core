@@ -1,6 +1,6 @@
 ---
 title: Devices
-description: Node Feature Discovery labels for USB serial devices and Intel GPUs, and device plugins that expose them as extended resources.
+description: Node Feature Discovery labels for USB serial devices and Intel and NVIDIA GPUs, and device plugins that expose them as extended resources.
 ---
 
 Node Feature Discovery labels each node that has a USB serial device or an Intel GPU, and device plugins advertise those devices as extended resources. A pod requests a resource in `resources.limits` and selects a node by label, with no `hostPath` volume or privileged container.
@@ -67,10 +67,27 @@ flux:
           - node-feature-rules
 ```
 
+### NVIDIA GPU
+
+```yaml
+flux:
+  - name: devices
+    install:
+      components:
+        - node-feature-discovery
+        - nvidia-device-plugin
+    resources:
+      - components:
+          - node-feature-rules
+```
+
+A pod requests `nvidia.com/gpu` and sets `runtimeClassName: nvidia`.
+
 ## Operations
 
 - If a USB serial device gets no resource, list `/dev/serial/by-id/` on the node and check that a glob in its `devices.serial` entry matches the name.
 - If a GPU node has no `gpu-intel` label, check that the i915 or xe Talos extension is installed and its module is loaded.
+- If a GPU node has no `gpu-nvidia` label, check that the NVIDIA Talos extensions are installed and the `nvidia` module is loaded.
 - If a pod waits on `gpu.intel.com/i915`, check whether the node advertises `gpu.intel.com/xe` instead. Lunar Lake, Battlemage, and newer GPUs bind xe.
 - If a non-root pod cannot open its device, check that the node carries the containerd `device_ownership_from_security_context` patch.
 - The `usb-serial` label stays after the dongle is unplugged, until the node reboots.
@@ -103,15 +120,21 @@ Helm release of generic-device-plugin with `--domain devices.windsorcli.dev`. It
 
 ### `intel-gpu-plugin`
 
-_Enabled when `devices.gpu.drivers` has `intel`._
+_Enabled when a node's effective `devices.gpu.drivers` has `intel`._
 
 Intel's GPU device plugin DaemonSet, vendored from its upstream deployment, with `-shared-dev-num=10` on nodes labeled `feature.node.kubernetes.io/gpu-intel`. A pod gets the card and render nodes under `/dev/dri/`.
+
+### `nvidia-device-plugin`
+
+_Enabled when a node's effective `devices.gpu.drivers` has `nvidia`._
+
+NVIDIA's device plugin DaemonSet and the `nvidia` RuntimeClass, on nodes labeled `feature.node.kubernetes.io/gpu-nvidia`. A pod gets `nvidia.com/gpu`.
 
 ### `node-feature-rules`
 
 _Enabled when `devices.enabled: true`._
 
-The `devices` NodeFeatureRule. It sets `feature.node.kubernetes.io/usb-serial`, `gpu-intel`, `video-encode`, and `video-decode` to `"true"`.
+The `devices` NodeFeatureRule. It sets `feature.node.kubernetes.io/usb-serial`, `gpu-intel`, `gpu-nvidia`, `video-encode`, and `video-decode` to `"true"`.
 
 ## Dependencies
 
