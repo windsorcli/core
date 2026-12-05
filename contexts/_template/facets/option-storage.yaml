@@ -184,13 +184,14 @@ flux:
       interval: 5m
 
   # A DaemonSet registers one DiskPool per node with the mayastor label, since the operator has
-  # no auto-discovery.
+  # no auto-discovery. A CronJob rolls the OnDelete io-engine pods one node at a time.
   - name: csi
     when: talos_common.storage_driver == 'mayastor'
     resources:
       - dependsOn: [csi-install]
         components:
           - openebs/mayastor/diskpool
+          - openebs/mayastor/io-engine-roll
         substitutions:
           mayastor_pool_devices: ${mayastor_pool.devices}
 

@@ -223,6 +223,7 @@ Helm release of the `openebs` chart in `system-csi`. The hostpath `localpv-provi
 |---|---|---|
 | `single-node` | openebs driver AND single-node topology | Patches the openebs HelmRelease to set `localpv-provisioner.localpv.enableLeaderElection: false`. Avoids Lease churn on single-node clusters. |
 | `dynamic-localpv` | openebs driver | Enables the openebs localpv-provisioner and creates two StorageClasses (`local`, and `single` as default class). Both use `openebs.io/local` hostpath, `BasePath: ${local_volume_path}`, `WaitForFirstConsumer`. |
+| `mayastor` | mayastor driver | Enables the Mayastor sub-chart. The chart's `openebs-io-engine` DaemonSet uses `updateStrategy: OnDelete`, so the HelmRelease sets `healthCheckExprs` that skip the updated-pod count for OnDelete DaemonSets and keep kstatus's other DaemonSet checks. The `openebs/mayastor/io-engine-roll` resources component runs a CronJob every 10 minutes that deletes one outdated io-engine pod at a time. It waits for the replacement pod to be Ready and for every volume to report Online with its full replica count before it deletes the next pod. |
 
 ### `longhorn`
 
