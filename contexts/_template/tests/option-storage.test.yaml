@@ -338,6 +338,63 @@ cases:
               local_volume_path: /var/mnt/local
               local_volume_quota: "true"
 
+  - name: mayastor adds the io-engine roller beside the diskpool registrar
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        storage:
+          driver: mayastor
+    expect:
+      flux:
+        - name: csi
+          resources:
+            - dependsOn:
+                - csi-install
+              components:
+                - openebs/mayastor/diskpool
+                - openebs/mayastor/io-engine-roll
+
+  - name: openebs driver omits the io-engine roller
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        storage:
+          driver: openebs
+    exclude:
+      flux:
+        - name: csi
+          resources:
+            - components:
+                - openebs/mayastor/io-engine-roll
+
+  - name: mayastor on an arm64 workstation adds the io-engine roller
+    values:
+      platform: metal
+      workstation:
+        arch: arm64
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        storage:
+          driver: mayastor
+    expect:
+      flux:
+        - name: csi
+          resources:
+            - components:
+                - openebs/mayastor/diskpool
+                - openebs/mayastor/io-engine-roll
+
   - name: mayastor image tags default to the release pins
     values:
       platform: metal
