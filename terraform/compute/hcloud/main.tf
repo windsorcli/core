@@ -18,7 +18,7 @@ terraform {
     }
     imager = {
       source  = "hcloud-talos/imager"
-      version = "1.0.26"
+      version = "1.0.27"
     }
   }
 }
