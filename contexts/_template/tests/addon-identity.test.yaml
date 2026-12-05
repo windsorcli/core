@@ -484,9 +484,7 @@ cases:
                 - keycloak/realm
                 - keycloak/realm/clients/kubernetes
 
-  # Dev + cluster oidc: binds platform-admins to cluster-admin so the seeded
-  # dev admin user can do something after a kubectl OIDC login.
-  - name: dev with cluster oidc enabled adds the dev rbac binding
+  - name: dev with cluster oidc binds the admin group path to cluster-admin
     values:
       platform: metal
       dev: true
@@ -507,12 +505,39 @@ cases:
       flux:
         - name: identity
           resources:
-            - components:
-                - keycloak/realm/clients/kubernetes
-                - keycloak/realm/clients/kubernetes/dev-rbac
+            - name: oidc-admin
+              components:
+                - oidc-admin
+              substitutions:
+                oidc_admin_group: /platform-admins
 
-  # Outside dev, no cluster-admin binding is auto-created.
-  - name: cluster oidc enabled without dev skips the dev rbac binding
+  - name: cluster oidc admin_group overrides the dev admin group
+    values:
+      platform: metal
+      dev: true
+      dns:
+        domain: example.local
+      gateway:
+        internal:
+          ip: "10.5.1.10"
+        enabled: true
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        oidc:
+          enabled: true
+          admin_group: /ops
+      identity:
+        enabled: true
+    expect:
+      flux:
+        - name: identity
+          resources:
+            - name: oidc-admin
+              substitutions:
+                oidc_admin_group: /ops
+
+  - name: cluster oidc enabled without dev adds no admin binding
     values:
       platform: metal
       dns:
@@ -532,8 +557,7 @@ cases:
       flux:
         - name: identity
           resources:
-            - components:
-                - keycloak/realm/clients/kubernetes/dev-rbac
+            - name: oidc-admin
 
   # An overridden client_id means the operator already has their own client;
   # core doesn't patch a competing "kubernetes" one into the realm.

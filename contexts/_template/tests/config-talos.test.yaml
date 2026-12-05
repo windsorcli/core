@@ -287,6 +287,100 @@ cases:
           inputs:
             controlplane_config_patches: "cluster:\n  apiServer:\n    extraArgs:\n      oidc-ca-file: /etc/kubernetes/oidc-ca.crt\n      oidc-client-id: kubernetes\n      oidc-groups-claim: groups\n      oidc-issuer-url: https://keycloak.example.com/realms/windsor\n      oidc-username-claim: sub\n    extraVolumes:\n    - hostPath: /var/kubernetes/oidc-ca.crt\n      mountPath: /etc/kubernetes/oidc-ca.crt\n      readonly: true\n  controllerManager:\n    extraArgs:\n      leader-elect: \"false\"\n  etcd:\n    extraArgs:\n      auto-compaction-mode: revision\n      auto-compaction-retention: \"1000\"\n      max-snapshots: \"3\"\n      max-wals: \"3\"\n  scheduler:\n    extraArgs:\n      leader-elect: \"false\"\n---\nmachine:\n  files:\n  - op: create\n    path: /var/kubernetes/oidc-ca.crt\n    permissions: 420\n    content: |\n      \n        -----BEGIN CERTIFICATE-----\n        FAKECERT\n        -----END CERTIFICATE-----"
 
+  - name: oidc public_ca skips the oidc-ca-file for an explicit issuer
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        oidc:
+          enabled: true
+          issuer_url: https://keycloak.example.com/realms/platform
+          client_id: kubernetes
+          public_ca: true
+      pki:
+        trusted_cas:
+          - |-
+            -----BEGIN CERTIFICATE-----
+            FAKEROOT
+            -----END CERTIFICATE-----
+    expect:
+      config:
+        talos_oidc:
+          public_ca: true
+        talos_common:
+          controlplane_patch:
+            cluster:
+              apiServer:
+                extraArgs:
+                  oidc-client-id: kubernetes
+                  oidc-issuer-url: https://keycloak.example.com/realms/platform
+    exclude:
+      config:
+        talos_common:
+          controlplane_patch:
+            cluster:
+              apiServer:
+                extraArgs:
+                  oidc-ca-file: /etc/kubernetes/oidc-ca.crt
+
+  - name: oidc admin_group binds the group to cluster-admin without identity
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        oidc:
+          enabled: true
+          issuer_url: https://keycloak.example.com/realms/platform
+          client_id: kubernetes
+          admin_group: /platform-admins
+    expect:
+      flux:
+        - name: identity
+          resources:
+            - name: oidc-admin
+              components:
+                - oidc-admin
+              substitutions:
+                oidc_admin_group: /platform-admins
+              timeout: 5m
+              interval: 5m
+
+  - name: oidc without admin_group outside dev adds no binding
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        oidc:
+          enabled: true
+          issuer_url: https://keycloak.example.com/realms/platform
+          client_id: kubernetes
+    exclude:
+      flux:
+        - name: identity
+
+  - name: oidc admin_group without oidc enabled adds no binding
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        oidc:
+          admin_group: /platform-admins
+    exclude:
+      flux:
+        - name: identity
+
   - name: small dedicated control plane gets the larger reservation tier
     values:
       platform: metal
