@@ -2,13 +2,22 @@ kind: Facet
 apiVersion: blueprints.windsorcli.dev/v1alpha1
 metadata:
   name: devices
-  description: Node Feature Discovery labels and device plugins for USB serial devices and Intel GPUs
+  description: Node Feature Discovery labels and device plugins for USB serial devices and Intel and NVIDIA GPUs
 
 # Requires
 # =============================================================================
 requires:
   - when: len(devices.gpu.drivers ?? []) > 0 && devices.enabled != true
     message: "devices.gpu.drivers needs devices.enabled: true"
+  - when: >-
+      devices.enabled != true
+      && any(concat(values(cluster.controlplanes.nodes ?? {}), values(cluster.workers.nodes ?? {}), [cluster.controlplanes ?? {}, cluster.workers ?? {}]),
+        get(#, 'devices') != nil && (get(get(#, 'devices'), 'enabled') == true || len(get(get(get(#, 'devices'), 'gpu') ?? {}, 'drivers') ?? []) > 0))
+    message: "devices on a node, in cluster.controlplanes, or in cluster.workers needs devices.enabled: true"
+  - when: >-
+      any(concat(values(cluster.workers.nodes ?? {}), [cluster.workers ?? {}]),
+        (get(#, 'board') ?? '') != '' && len(get(get(get(#, 'devices') ?? {}, 'gpu') ?? {}, 'drivers') ?? []) > 0)
+    message: devices.gpu.drivers is not supported on a node with a board.
   - when: devices.enabled == true && platform == 'docker'
     message: devices.enabled is not supported on platform docker.
   - when: devices.enabled == true && platform in ['aws', 'azure', 'gcp']
@@ -27,7 +36,11 @@ requires:
 config:
   - name: devices_effective
     value:
-      gpu_drivers: "${devices.enabled == true ? (devices.gpu.drivers ?? []) : []}"
+      # Every driver any node takes.
+      gpu_drivers: >-
+        ${(cluster.driver == 'talos' && talos_node_devices.scoped)
+          ? talos_node_devices.drivers
+          : (devices.enabled == true ? (devices.gpu.drivers ?? []) : [])}
       # Passthrough entries from every node in cluster.controlplanes.nodes and cluster.workers.nodes.
       passthrough: >-
         ${flatten(map(concat(values(cluster.controlplanes.nodes ?? {}), values(cluster.workers.nodes ?? {})),
@@ -52,7 +65,7 @@ crds:
 # Flux
 # =============================================================================
 flux:
-  # Node Feature Discovery, the generic device plugin for serial devices, and the Intel GPU plugin.
+  # Node Feature Discovery, the generic device plugin for serial devices, and the Intel and NVIDIA GPU plugins.
   - name: devices
     when: devices.enabled == true
     install:
@@ -60,6 +73,8 @@ flux:
         - node-feature-discovery
         - "${len(devices_effective.plugin_device_list) > 0 ? 'generic-device-plugin' : ''}"
         - "${'intel' in devices_effective.gpu_drivers ? 'intel-gpu-plugin' : ''}"
+        - "${'nvidia' in devices_effective.gpu_drivers ? 'gpu-operator' : ''}"
+        - "${chart_registry != '' && 'nvidia' in devices_effective.gpu_drivers ? 'gpu-operator/chart-registry' : ''}"
       substitutions:
         generic_device_plugin_devices: ${devices_effective.plugin_devices}
       timeout: 10m

@@ -36,12 +36,13 @@ variable "platform" {
 }
 
 variable "controlplanes" {
-  description = "List of controlplane nodes to upgrade. Only node is required. A node's overlay adds its board overlay to the extensions schematic. A node's install_image replaces the extensions installer and MUST carry the extensions. A node's platform replaces var.platform."
+  description = "List of controlplane nodes to upgrade. Only node is required. A node's overlay adds its board overlay to the extensions schematic. A node's install_image replaces the extensions installer and MUST carry the extensions. A node's platform replaces var.platform. A node's extensions join var.extensions in that node's schematic."
   type = list(object({
     node          = string
     endpoint      = optional(string)
     install_image = optional(string)
     platform      = optional(string)
+    extensions    = optional(list(string), [])
     overlay = optional(object({
       name  = string
       image = string
@@ -56,12 +57,13 @@ variable "controlplanes" {
 }
 
 variable "workers" {
-  description = "List of worker nodes to upgrade. Only node is required. A node's overlay adds its board overlay to the extensions schematic. A node's install_image replaces the extensions installer and MUST carry the extensions. A node's platform replaces var.platform."
+  description = "List of worker nodes to upgrade. Only node is required. A node's overlay adds its board overlay to the extensions schematic. A node's install_image replaces the extensions installer and MUST carry the extensions. A node's platform replaces var.platform. A node's extensions join var.extensions in that node's schematic."
   type = list(object({
     node          = string
     endpoint      = optional(string)
     install_image = optional(string)
     platform      = optional(string)
+    extensions    = optional(list(string), [])
     overlay = optional(object({
       name  = string
       image = string

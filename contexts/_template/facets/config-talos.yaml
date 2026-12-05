@@ -124,7 +124,7 @@ config:
       common_config_patches: >-
         ${join(concat([string(talos_common.common_patch)], talos_common.registry_mirror_documents, talos_common.registry_auth_documents, talos_common.registry_tls_documents), "\n---\n")}
 
-      # Talos Image Factory extensions per storage driver and per GPU driver.
+      # Talos Image Factory extensions per storage driver.
       csi_extensions:
         longhorn:
           - siderolabs/iscsi-tools
@@ -132,17 +132,20 @@ config:
         mayastor:
           - siderolabs/nvme-cli
 
-      device_extensions:
-        intel:
-          - siderolabs/i915
-          - siderolabs/xe
+      # Extensions for cluster.storage.driver.
+      storage_extensions: "${get(talos_common.csi_extensions, talos_common.storage_driver) ?? []}"
 
-      # Extensions for cluster.storage.driver, plus each devices.gpu.drivers entry with devices enabled.
+      # Storage extensions plus the GPU driver extensions of every node.
       extensions: >-
-        ${uniq(concat(get(talos_common.csi_extensions, talos_common.storage_driver) ?? [],
-          devices.enabled == true
-            ? flatten(map(devices.gpu.drivers ?? [], get(talos_common.device_extensions, #) ?? []))
-            : []))}
+        ${uniq(concat(talos_common.storage_extensions,
+          talos_node_devices.scoped
+            ? flatten(concat(talos_node_devices.controlplanes, talos_node_devices.workers))
+            : (devices.enabled == true
+                ? flatten(map(devices.gpu.drivers ?? [], get(talos_devices.extensions, #) ?? []))
+                : [])))}
+
+      # The extensions every node's schematic holds. Scoped GPU extensions go to their own nodes.
+      module_extensions: "${talos_node_devices.scoped ? talos_common.storage_extensions : talos_common.extensions}"
 
       # RegistryMirrorConfig documents for the registries endpoints and the resolved workstation caches.
       registry_mirror_documents: >-
@@ -375,6 +378,64 @@ config:
             modules:
               - name: nvme_tcp
 
+  # Talos Image Factory extensions per GPU driver, and the machine patch the NVIDIA extensions need.
+  - name: talos_devices
+    value:
+      extensions:
+        intel:
+          - siderolabs/i915
+          - siderolabs/xe
+        nvidia:
+          - siderolabs/nvidia-open-gpu-kernel-modules-production
+          - siderolabs/nvidia-container-toolkit-production
+
+      # Kernel modules and sysctl the NVIDIA extensions need.
+      nvidia_node_patch:
+        machine:
+          kernel:
+            modules:
+              - name: nvidia
+              - name: nvidia_uvm
+              - name: nvidia_drm
+              - name: nvidia_modeset
+          sysctls:
+            net.core.bpf_jit_harden: "1"
+
+  # GPU drivers and their extensions for each node, in talos_node_targets order. A node with a board gets none.
+  - name: talos_node_devices
+    value:
+      controlplane_names: >-
+        ${platform == 'metal'
+          ? map(sortBy(toPairs(cluster.controlplanes.nodes ?? {}), repeat('0', 63 - len(get(#, 0))) + get(#, 0)), get(#, 0))
+          : map(1..int(cluster_node_counts.controlplanes), "controlplane-" + string(#))}
+      worker_names: >-
+        ${platform == 'metal'
+          ? map(sortBy(toPairs(cluster.workers.nodes ?? {}), repeat('0', 63 - len(get(#, 0))) + get(#, 0)), get(#, 0))
+          : concat(map(1..int(cluster_node_counts.workers), "worker-" + string(#)), cluster_metal_workers.names)}
+      # True when a node or role sets devices, or a node with a board would otherwise take the cluster's GPU drivers.
+      scoped: >-
+        ${any(concat(values(cluster.controlplanes.nodes ?? {}), values(cluster.workers.nodes ?? {}), [cluster.controlplanes ?? {}, cluster.workers ?? {}]), get(#, 'devices') != nil)
+          || (devices.enabled == true && len(devices.gpu.drivers ?? []) > 0
+              && any(concat(values(cluster.workers.nodes ?? {}), [cluster.workers ?? {}]), (get(#, 'board') ?? '') != ''))}
+      controlplane_drivers: >-
+        ${map(talos_node_devices.controlplane_names,
+          let n = get(cluster.controlplanes.nodes ?? {}, #) ?? {};
+          (n.devices.enabled ?? cluster.controlplanes.devices.enabled ?? devices.enabled) != true
+            ? []
+            : (n.devices.gpu.drivers ?? cluster.controlplanes.devices.gpu.drivers ?? devices.gpu.drivers ?? []))}
+      worker_drivers: >-
+        ${map(talos_node_devices.worker_names,
+          let n = get(cluster.workers.nodes ?? {}, #) ?? {};
+          (n.board ?? cluster.workers.board ?? '') != '' || (n.devices.enabled ?? cluster.workers.devices.enabled ?? devices.enabled) != true
+            ? []
+            : (n.devices.gpu.drivers ?? cluster.workers.devices.gpu.drivers ?? devices.gpu.drivers ?? []))}
+      controlplanes: >-
+        ${map(talos_node_devices.controlplane_drivers, uniq(flatten(map(#, get(talos_devices.extensions, #) ?? []))))}
+      workers: >-
+        ${map(talos_node_devices.worker_drivers, uniq(flatten(map(#, get(talos_devices.extensions, #) ?? []))))}
+      # Every driver any node takes.
+      drivers: "${uniq(flatten(concat(talos_node_devices.controlplane_drivers, talos_node_devices.worker_drivers)))}"
+
   # Entries for the metal workers, appended after the VM workers in each platform's cluster step.
   # vm_extra is the config_patches pair each VM worker takes when Mayastor runs per node.
   - name: metal_workers
@@ -387,6 +448,7 @@ config:
           let install_image = n.install_image ?? cluster.workers.install_image ?? '';
           let labels = n.labels ?? cluster.workers.labels ?? {};
           let taints = n.taints ?? cluster.workers.taints ?? [];
+          let gpu = get(talos_node_devices.workers, findIndex(talos_node_devices.worker_names, # == name)) ?? [];
           let mayastor = talos_common.storage_driver == 'mayastor';
           let storage = mayastor && (n.storage ?? cluster.workers.storage ?? true) != false;
           let disk_selector = n.disk_selector ?? cluster.workers.disk_selector ?? {};
@@ -399,11 +461,12 @@ config:
                   len(labels) > 0 ? [["nodeLabels", labels]] : [],
                   len(taints) > 0 ? [["nodeTaints", fromPairs(map(taints, [#.key, (#.value ?? '') + ':' + #.effect]))]] : []))})]
               : [],
+            talos_node_devices.scoped && 'siderolabs/nvidia-container-toolkit-production' in gpu ? [string(talos_devices.nvidia_node_patch)] : [],
             storage ? [string(talos_common.mayastor_node_patch)] : [],
             mayastor && !storage ? [string(talos_common.mayastor_client_patch)] : [],
             map(n.config_patches ?? [], string(#)));
           fromPairs(concat(
-            filter(toPairs(n), get(#, 0) not in ["hostname", "board", "disks", "config_patches", "labels", "taints", "storage", "storage_devices", "platform", "install_image", "disk_selector", "wipe_disk", "extra_kernel_args"]),
+            filter(toPairs(n), get(#, 0) not in ["hostname", "board", "disks", "config_patches", "labels", "taints", "storage", "storage_devices", "platform", "install_image", "disk_selector", "wipe_disk", "extra_kernel_args", "devices"]),
             [["platform", "metal"]],
             board != '' ? [["overlay", {name: board, image: metal_overlays[board]}]] : [],
             install_image != '' ? [["install_image", install_image]] : [],
@@ -415,6 +478,12 @@ config:
       vm_extra: >-
         ${len(cluster_metal_workers.names) > 0 && talos_common.storage_driver == 'mayastor'
           ? [["config_patches", string(talos_common.mayastor_node_patch)]] : []}
+
+  # Nodes without a per-node patch load the NVIDIA modules from the common patch.
+  - name: talos_common
+    when: devices.enabled == true
+    value:
+      common_patch: "${(talos_node_devices.scoped ? (platform != 'metal' && 'siderolabs/nvidia-container-toolkit-production' in flatten(concat(talos_node_devices.controlplanes, talos_node_devices.workers))) : 'nvidia' in (devices.gpu.drivers ?? [])) ? talos_devices.nvidia_node_patch : {}}"
 
   # Mounted devices take the pod's runAsUser and runAsGroup.
   - name: talos_common

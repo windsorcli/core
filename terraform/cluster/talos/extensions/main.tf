@@ -66,12 +66,39 @@ resource "talos_image_factory_schematic" "overlay" {
   })
 }
 
+# Nodes with their own extensions take one schematic per overlay and extension set, since the shared schematic
+# does not hold them.
+locals {
+  node_extension_sets = { for n in concat(var.controlplanes, var.workers) : n.node => sort(distinct(concat(local.schematic_extensions, n.extensions))) if length(n.extensions) > 0 }
+  node_schematics = { for k, v in {
+    for n in concat(var.controlplanes, var.workers) : "${n.overlay != null ? n.overlay.name : ""}|${join(",", local.node_extension_sets[n.node])}" => {
+      overlay    = n.overlay
+      extensions = local.node_extension_sets[n.node]
+    }... if length(n.extensions) > 0
+  } : k => v[0] }
+}
+
+resource "talos_image_factory_schematic" "node" {
+  for_each = local.node_schematics
+
+  schematic = yamlencode(merge(
+    each.value.overlay != null ? { overlay = { name = each.value.overlay.name, image = each.value.overlay.image } } : {},
+    { customization = { systemExtensions = { officialExtensions = each.value.extensions } } }
+  ))
+}
+
 locals {
   platform_installers = { metal = "installer", nocloud = "nocloud-installer" }
   upgrade_image       = length(var.extensions) > 0 ? "factory.talos.dev/${local.platform_installers[var.platform]}/${talos_image_factory_schematic.this[0].id}:v${var.talos_version}" : ""
 
-  node_upgrade_images = local.upgrade_image == "" ? {} : { for n in concat(var.controlplanes, var.workers) : n.node => (
+  node_upgrade_images = { for n in concat(var.controlplanes, var.workers) : n.node => (
     n.install_image != null ? n.install_image :
+    length(n.extensions) > 0 ? (
+      n.overlay != null
+      ? "factory.talos.dev/metal-installer/${talos_image_factory_schematic.node["${n.overlay.name}|${join(",", local.node_extension_sets[n.node])}"].id}:v${var.talos_version}"
+      : "factory.talos.dev/${local.platform_installers[n.platform != null ? n.platform : var.platform]}/${talos_image_factory_schematic.node["|${join(",", local.node_extension_sets[n.node])}"].id}:v${var.talos_version}"
+    ) :
+    local.upgrade_image == "" ? "" :
     n.overlay != null ? "factory.talos.dev/metal-installer/${talos_image_factory_schematic.overlay[n.overlay.name].id}:v${var.talos_version}" :
     n.platform != null ? "factory.talos.dev/${local.platform_installers[n.platform]}/${talos_image_factory_schematic.this[0].id}:v${var.talos_version}" :
     local.upgrade_image
@@ -89,7 +116,7 @@ locals {
 # Triggers on upgrade_image (extensions list, overlay, or talos version changed) and node (IP changed).
 
 resource "null_resource" "upgrade_controlplane" {
-  for_each = local.upgrade_image != "" ? { for n in var.controlplanes : n.node => n } : {}
+  for_each = { for n in var.controlplanes : n.node => n if local.node_upgrade_images[n.node] != "" }
 
   triggers = {
     upgrade_image = local.node_upgrade_images[each.key]
@@ -106,7 +133,7 @@ resource "null_resource" "upgrade_controlplane" {
 }
 
 resource "null_resource" "upgrade_worker" {
-  for_each   = local.upgrade_image != "" ? { for n in var.workers : n.node => n } : {}
+  for_each   = { for n in var.workers : n.node => n if local.node_upgrade_images[n.node] != "" }
   depends_on = [null_resource.upgrade_controlplane]
 
   triggers = {
