@@ -57,7 +57,7 @@ spec:
             registry: ghcr.io
             repository: jkroepke/kube-webhook-certgen
             # artifact: type=image name=ghcr.io/jkroepke/kube-webhook-certgen
-            tag: 1.11.1@sha256:8009b04f9873f7279b5adee37fdd03b6a9aa7b6751d4f69fde2683010e41cd1f
+            tag: 1.11.2@sha256:37829ee2ea964422ab07eaac6b33d81245918173e69f0db9396724f48895672d
     prometheus:
       prometheusSpec:
         priorityClassName: windsorcli-platform-critical
