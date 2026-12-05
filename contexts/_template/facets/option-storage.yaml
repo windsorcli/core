@@ -147,7 +147,7 @@ flux:
       components:
         - openebs
         - openebs/mayastor
-        - "${len(cluster_metal_workers.names) > 0 && (workstation.arch ?? 'amd64') != 'arm64' ? 'openebs/mayastor/amd64-only' : ''}"
+        - "${(workstation.arch ?? 'amd64') == 'arm64' ? 'openebs/mayastor/any-arch' : ''}"
       substitutions:
         # pa on incus, a nested guest without IOMMU passthrough. va elsewhere, SPDK's default.
         mayastor_iova_mode: "${platform == 'incus' ? 'pa' : 'va'}"
