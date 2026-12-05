@@ -128,6 +128,27 @@ $defs:
         description: Mount as read-only
     required:
       - name
+  nodeDevices: &nodeDevices
+    type: object
+    properties:
+      enabled:
+        type: boolean
+        description: Whether device support applies to this node or role. Wins over devices.enabled.
+      gpu:
+        type: object
+        properties:
+          drivers:
+            type: array
+            uniqueItems: true
+            items:
+              type: string
+              enum:
+                - intel
+                - nvidia
+            description: GPU drivers installed on this node or role. Replaces devices.gpu.drivers.
+        additionalProperties: false
+    additionalProperties: false
+    description: Device settings for this node or role. A node wins over its role, and a role wins over the top-level devices key.
   nodesSchema: &nodesSchema
     type: object
     propertyNames:
@@ -271,10 +292,12 @@ $defs:
           description: >-
             Host devices passed through to this VM, on platforms incus and proxmox. The host in placement MUST
             have the device. Untested.
+        devices: *nodeDevices
       required:
         - node
     description: Named node configurations. Keys must be DNS-1123 labels (lowercase alphanumerics and hyphens, starting and ending with alphanumeric, max 63 chars) since they flow downstream as kubelet hostnames.
   nodePool: &nodePool
+    devices: *nodeDevices
     count:
       type: integer
       minimum: 0
@@ -2150,8 +2173,8 @@ properties:
         type: boolean
         default: false
         description: >-
-          Install Node Feature Discovery and the device plugins that expose USB serial devices and Intel GPUs, and set
-          the containerd device-ownership option on every node. Talos on metal, incus, proxmox, hyperv, vsphere,
+          Install Node Feature Discovery and the device plugins that expose USB serial devices and Intel and NVIDIA GPUs,
+          and set the containerd device-ownership option on every node. A node's or role's devices.enabled wins over it. Talos on metal, incus, proxmox, hyperv, vsphere,
           and hetzner only.
       gpu:
         type: object
@@ -2163,10 +2186,11 @@ properties:
               type: string
               enum:
                 - intel
+                - nvidia
             default: []
             description: >-
-              GPU drivers to install as Talos extensions on every node, each with its device plugin. Needs
-              devices.enabled.
+              GPU drivers to install as Talos extensions on each node, each with its device plugin. A node's or
+              role's devices.gpu.drivers replaces it. Needs devices.enabled.
         additionalProperties: false
       serial:
         type: object

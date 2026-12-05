@@ -137,6 +137,7 @@ terraform:
   # Connects to vSphere through the VSPHERE_* environment variables.
   - name: compute
     path: compute/vsphere
+    parallelism: 1
     inputs:
       datacenter: "${vsphere_effective.datacenter}"
       cluster: "${vsphere_effective.cluster}"

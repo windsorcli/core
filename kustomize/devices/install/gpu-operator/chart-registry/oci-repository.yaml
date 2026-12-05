@@ -1,0 +1,17 @@
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: gpu-operator
+  namespace: system-devices
+spec:
+  interval: 10m
+  timeout: 5m
+  url: ${chart_registry}/gpu-operator
+  ref:
+    # artifact: type=chart name=gpu-operator repo=https://helm.ngc.nvidia.com/nvidia
+    tag: v26.7.3
+  insecure: ${chart_registry_insecure:=false}
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy

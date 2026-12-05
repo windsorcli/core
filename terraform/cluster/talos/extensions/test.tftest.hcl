@@ -203,3 +203,79 @@ run "node_platform_rejects_unknown_value" {
 
   expect_failures = [var.workers]
 }
+
+# Verifies that a node's own extensions get their own schematic and the other nodes keep the shared one
+run "node_extensions_get_own_schematic" {
+  command = plan
+
+  override_resource {
+    target          = talos_image_factory_schematic.this[0]
+    override_during = plan
+    values = {
+      id = "shared"
+    }
+  }
+
+  override_resource {
+    target          = talos_image_factory_schematic.node["|siderolabs/iscsi-tools,siderolabs/nvidia-container-toolkit-production"]
+    override_during = plan
+    values = {
+      id = "gpu"
+    }
+  }
+
+  override_resource {
+    target          = talos_image_factory_schematic.node["rpi_generic|siderolabs/iscsi-tools,siderolabs/util-linux-tools"]
+    override_during = plan
+    values = {
+      id = "pi"
+    }
+  }
+
+  variables {
+    extensions = ["siderolabs/iscsi-tools"]
+    workers = [
+      { node = "10.0.0.20", endpoint = "10.0.0.20:50000" },
+      { node = "10.0.0.21", endpoint = "10.0.0.21:50000", extensions = ["siderolabs/nvidia-container-toolkit-production"] },
+      { node = "10.0.0.22", endpoint = "10.0.0.22:50000", extensions = ["siderolabs/util-linux-tools"], overlay = { name = "rpi_generic", image = "siderolabs/sbc-raspberrypi" } },
+    ]
+  }
+
+  assert {
+    condition     = null_resource.upgrade_worker["10.0.0.20"].triggers.upgrade_image == "factory.talos.dev/installer/shared:v${var.talos_version}"
+    error_message = "A node without extensions should keep the shared schematic"
+  }
+  assert {
+    condition     = null_resource.upgrade_worker["10.0.0.21"].triggers.upgrade_image == "factory.talos.dev/installer/gpu:v${var.talos_version}"
+    error_message = "A node with extensions should upgrade to its own schematic"
+  }
+  assert {
+    condition     = null_resource.upgrade_worker["10.0.0.22"].triggers.upgrade_image == "factory.talos.dev/metal-installer/pi:v${var.talos_version}"
+    error_message = "A node with an overlay and extensions should upgrade to the metal installer of its own schematic"
+  }
+}
+
+# Verifies that nodes with extensions upgrade when no shared extensions are set
+run "node_extensions_alone_upgrade_only_that_node" {
+  command = plan
+
+  override_resource {
+    target          = talos_image_factory_schematic.node["|siderolabs/nvidia-container-toolkit-production"]
+    override_during = plan
+    values = {
+      id = "gpu"
+    }
+  }
+
+  variables {
+    workers = [
+      { node = "10.0.0.20", endpoint = "10.0.0.20:50000" },
+      { node = "10.0.0.21", endpoint = "10.0.0.21:50000", extensions = ["siderolabs/nvidia-container-toolkit-production"] },
+    ]
+  }
+
+  assert {
+    condition     = length(null_resource.upgrade_worker) == 1 && null_resource.upgrade_worker["10.0.0.21"].triggers.upgrade_image == "factory.talos.dev/installer/gpu:v${var.talos_version}"
+    error_message = "Only the node with extensions should upgrade"
+  }
+}

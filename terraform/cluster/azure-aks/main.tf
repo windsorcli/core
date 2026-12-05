@@ -502,9 +502,7 @@ locals {
       priority        = p.lifecycle == "spot" ? "Spot" : "Regular"
       eviction_policy = p.lifecycle == "spot" ? "Delete" : null
       mode            = p.class == "system" ? "System" : "User"
-      # node_count is the initial size; with autoscaling on the autoscaler owns
-      # it thereafter (ignore_changes on the resource).
-      node_count = p.count
+      node_count      = p.count
       # Defaults: min 1, max 3 — but never cap below the declared count, so a
       # count>3 pool stays valid (node_count must sit within [min, max]).
       autoscaling_enabled = local.pools_autoscaling[name].enabled
@@ -551,6 +549,17 @@ resource "azurerm_kubernetes_cluster_node_pool" "pools" {
   host_encryption_enabled = true
   # 50 satisfies CKV_AZURE_168 (>=50) directly without needing a suppression.
   max_pods = 50
+
+  temporary_name_for_rotation = "tmp${substr(md5(each.key), 0, 9)}"
+
+  dynamic "upgrade_settings" {
+    for_each = each.value.priority == "Spot" ? [] : [1]
+    content {
+      drain_timeout_in_minutes      = 30
+      max_surge                     = "10%"
+      node_soak_duration_in_minutes = 10
+    }
+  }
 
   tags = merge(local.tags, {
     Name = each.key

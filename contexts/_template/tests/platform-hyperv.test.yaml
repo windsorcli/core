@@ -48,6 +48,7 @@ cases:
       terraform:
         - name: compute
           path: compute/hyperv
+          parallelism: 1
           inputs:
             switch_type: Internal
             net_adapter_names: []

@@ -685,6 +685,13 @@ run "pools_drive_node_groups_when_set" {
     condition     = length(aws_eks_node_group.main["batch"].taint) == 0
     error_message = "Non-system pools should not get the CriticalAddonsOnly taint"
   }
+
+  assert {
+    condition = alltrue([
+      for ng in aws_eks_node_group.main : ng.update_config[0].max_unavailable == 1
+    ])
+    error_message = "Every node group should roll one node at a time (update_config.max_unavailable = 1)"
+  }
 }
 
 # A system pool that already declares its own CriticalAddonsOnly taint is not
