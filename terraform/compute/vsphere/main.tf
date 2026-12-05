@@ -182,7 +182,7 @@ resource "talos_machine_secrets" "this" {
     ignore_changes = [talos_version]
 
     postcondition {
-      condition     = local.talos_version_number >= sum([for i, p in slice(concat(split(".", trimprefix(self.talos_version, "v")), ["0", "0"]), 0, 3) : tonumber(p) * pow(1000, 2 - i)])
+      condition     = local.talos_version_number >= try(sum([for i, p in split(".", trimprefix(self.talos_version, "v")) : tonumber(p) * pow(1000, 2 - i)]), 0)
       error_message = "talos_version ${var.talos_version} is lower than ${trimprefix(self.talos_version, "v")}, the version the cluster secrets were created with. Downgrading Talos is not supported."
     }
   }
