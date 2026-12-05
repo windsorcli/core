@@ -177,7 +177,10 @@ The `private` ClusterIssuer signs every workload certificate with the CA
 from the `pki/ca` Terraform step, which generates one unless `pki.ca.cert`
 and `.key` supply it. trust-manager publishes the CA certificate as the
 `private-ca` ConfigMap, and a Kyverno policy mounts it into Pods labeled
-`use-custom-ca: "true"`. It also publishes the cluster CA alone as the
+`use-custom-ca: "true"`. When the bundle changes, a second Kyverno policy
+stamps a checksum on the pod template of each such Deployment, StatefulSet,
+and DaemonSet in the ConfigMap's namespace, and the workload rolls onto the new bundle.
+trust-manager also publishes the cluster CA alone as the
 `cluster-ca` ConfigMap under the `ca.crt` key, which `BackendTLSPolicy`
 resources reference to verify backends.
 
