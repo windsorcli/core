@@ -1,6 +1,6 @@
 ---
-# The io-engine DaemonSet uses OnDelete. This CronJob replaces outdated
-# io-engine pods one node at a time, gated on volume health.
+# The io-engine DaemonSet uses OnDelete. This CronJob runs upstream's upgrade-job, which replaces
+# outdated io-engine pods one node at a time.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -13,20 +13,19 @@ metadata:
   name: mayastor-io-engine-roll
   namespace: system-csi
 rules:
-  - apiGroups: [apps]
-    resources: [daemonsets]
-    resourceNames: [openebs-io-engine]
-    verbs: [get]
-  - apiGroups: [apps]
-    resources: [controllerrevisions]
-    verbs: [list]
+  # helm list and helm get values read the release Secrets.
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get, list]
   - apiGroups: [""]
     resources: [pods]
     verbs: [get, list, delete]
-  - apiGroups: [""]
-    resources: [services/proxy]
-    resourceNames: [openebs-api-rest, "openebs-api-rest:8081"]
-    verbs: [get]
+  - apiGroups: [apps]
+    resources: [controllerrevisions]
+    verbs: [list]
+  - apiGroups: [events.k8s.io]
+    resources: [events]
+    verbs: [create]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -36,6 +35,33 @@ metadata:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
+  name: mayastor-io-engine-roll
+subjects:
+  - kind: ServiceAccount
+    name: mayastor-io-engine-roll
+    namespace: system-csi
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: mayastor-io-engine-roll
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    resourceNames: [system-csi]
+    verbs: [get]
+  # Finds nodes labelled to skip the NVMe ANA check.
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: mayastor-io-engine-roll
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
   name: mayastor-io-engine-roll
 subjects:
   - kind: ServiceAccount
@@ -61,6 +87,9 @@ spec:
         spec:
           serviceAccountName: mayastor-io-engine-roll
           restartPolicy: Never
+          # The upgrade-job image is published for amd64 only.
+          nodeSelector:
+            kubernetes.io/arch: amd64
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000
@@ -68,86 +97,34 @@ spec:
               type: RuntimeDefault
           containers:
             - name: roll
-              # artifact: type=image name=docker.io/openebs/kubectl
-              image: docker.io/openebs/kubectl:1.32.4@sha256:9524faf8e3cefb47fa28244a5d15f95ec21a73d963273798e593e61f80712333
+              # The tag MUST equal the mayastor subchart version of the openebs chart.
+              # artifact: type=image name=docker.io/openebs/mayastor-upgrade-job
+              image: docker.io/openebs/mayastor-upgrade-job:v2.12.2@sha256:e6352dbfad8d6e84b753f463369e9ec712c99543c439c1700e3ce1f4a756b1a7
+              args:
+                - --rest-endpoint=http://openebs-api-rest:8081
+                - --namespace=system-csi
+                - --release-name=openebs
+              env:
+                - name: POD_NAME
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.name
+                - name: HOME
+                  value: /tmp
               securityContext:
                 allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
                 capabilities:
                   drop: [ALL]
-              command:
-                - sh
-                - -c
-                - |
-                  # Shell variables stay unbraced so Flux's postBuild substitution skips them.
-                  set -eu
-                  ns=system-csi
-                  ds=openebs-io-engine
-                  api=/api/v1/namespaces/system-csi/services/openebs-api-rest:8081/proxy/v0
-
-                  # True when every volume is Online with num_replicas Online replicas.
-                  volumes_healthy() {
-                    kubectl get --raw "$api/volumes?max_entries=0" | jq -e '
-                      all(.entries[];
-                        .state.status == "Online" and
-                        ([.state.replica_topology[]
-                          | select(.state == "Online" and (."child-status" // "Online") == "Online")]
-                          | length) >= .spec.num_replicas)' >/dev/null
-                  }
-
-                  node_online() {
-                    kubectl get --raw "$api/nodes" |
-                      jq -e --arg n "$1" 'any(.[]; .id == $n and .state.status == "Online")' >/dev/null
-                  }
-
-                  pod_ready() {
-                    kubectl -n "$ns" get pods -l "$selector" --field-selector "spec.nodeName=$1" -o json |
-                      jq -e --arg h "$hash" 'any(.items[];
-                        .metadata.labels["controller-revision-hash"] == $h and
-                        any(.status.conditions[]?; .type == "Ready" and .status == "True"))' >/dev/null
-                  }
-
-                  while :; do
-                    json=$(kubectl -n "$ns" get daemonset "$ds" -o json)
-                    if ! printf '%s' "$json" | jq -e '
-                      .status.observedGeneration == .metadata.generation and
-                      .status.numberReady == .status.desiredNumberScheduled' >/dev/null; then
-                      echo "$ds has unready pods, skipping this run"
-                      exit 0
-                    fi
-                    uid=$(printf '%s' "$json" | jq -r .metadata.uid)
-                    selector=$(printf '%s' "$json" |
-                      jq -r '.spec.selector.matchLabels | to_entries | map("\(.key)=\(.value)") | join(",")')
-                    hash=$(kubectl -n "$ns" get controllerrevisions -o json | jq -r --arg uid "$uid" '
-                      [.items[] | select(any(.metadata.ownerReferences[]?; .uid == $uid))]
-                      | max_by(.revision) | .metadata.labels["controller-revision-hash"] // empty')
-                    if [ -z "$hash" ]; then
-                      echo "no ControllerRevision found for $ds" >&2
-                      exit 1
-                    fi
-                    outdated=$(kubectl -n "$ns" get pods -l "$selector" -o json | jq -c --arg h "$hash" '
-                      first(.items[] | select(.metadata.labels["controller-revision-hash"] != $h)) // empty')
-                    if [ -z "$outdated" ]; then
-                      echo "every $ds pod runs revision $hash"
-                      exit 0
-                    fi
-                    if ! volumes_healthy; then
-                      echo "a Mayastor volume is not healthy, skipping this run"
-                      exit 0
-                    fi
-                    pod=$(printf '%s' "$outdated" | jq -r .metadata.name)
-                    node=$(printf '%s' "$outdated" | jq -r .spec.nodeName)
-                    echo "deleting $pod on $node for revision $hash"
-                    kubectl -n "$ns" delete pod "$pod"
-                    until pod_ready "$node"; do sleep 10; done
-                    until node_online "$node"; do sleep 10; done
-                    # Lets the control plane report the restart before the volume check.
-                    sleep 60
-                    until volumes_healthy; do sleep 30; done
-                    echo "$node runs revision $hash"
-                  done
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
               resources:
                 requests:
                   cpu: 10m
                   memory: 64Mi
                 limits:
-                  memory: 128Mi
+                  memory: 256Mi
+          volumes:
+            - name: tmp
+              emptyDir: {}
