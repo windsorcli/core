@@ -15,8 +15,14 @@ variable "namespace" {
 # Cluster Access
 #---------------------------------------------------------------------------------------------------
 
+variable "project_root" {
+  description = "Absolute path to the project root. Universal variable provided by the environment."
+  type        = string
+  default     = ""
+}
+
 variable "config_path" {
-  description = "Path to the kubeconfig for the state cluster. Empty uses KUBE_CONFIG_PATH."
+  description = "Path to the kubeconfig for the state cluster, relative to project_root unless absolute. Empty uses KUBE_CONFIG_PATH."
   type        = string
   default     = ""
 }
