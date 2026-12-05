@@ -279,3 +279,29 @@ run "node_extensions_alone_upgrade_only_that_node" {
     error_message = "Only the node with extensions should upgrade"
   }
 }
+
+# Verifies that worker_extensions joins each worker's extensions by index
+run "worker_extensions_join_by_index" {
+  command = plan
+
+  override_resource {
+    target          = talos_image_factory_schematic.node["|siderolabs/nvidia-container-toolkit-production"]
+    override_during = plan
+    values = {
+      id = "gpu"
+    }
+  }
+
+  variables {
+    workers = [
+      { node = "10.0.0.20", endpoint = "10.0.0.20:50000" },
+      { node = "10.0.0.21", platform = "metal" },
+    ]
+    worker_extensions = [[], ["siderolabs/nvidia-container-toolkit-production"]]
+  }
+
+  assert {
+    condition     = length(null_resource.upgrade_worker) == 1 && null_resource.upgrade_worker["10.0.0.21"].triggers.upgrade_image == "factory.talos.dev/installer/gpu:v${var.talos_version}"
+    error_message = "Only the worker at the matching index should upgrade"
+  }
+}

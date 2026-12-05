@@ -77,6 +77,18 @@ variable "workers" {
   }
 }
 
+variable "controlplane_extensions" {
+  description = "Extension names for each control plane, by index in var.controlplanes. Each list joins that node's extensions."
+  type        = list(list(string))
+  default     = []
+}
+
+variable "worker_extensions" {
+  description = "Extension names for each worker, by index in var.workers. Each list joins that node's extensions."
+  type        = list(list(string))
+  default     = []
+}
+
 variable "powercycle_reboot" {
   description = "Use a full ACPI power-cycle reboot instead of the default kexec. Needed on platforms where kexec doesn't reliably register as an offline transition (e.g. nested virtualization)."
   type        = bool
