@@ -296,7 +296,7 @@ cases:
             worker-3: {endpoint: "10.5.0.23:50000", node: 10.5.0.23, hostname: worker-3}
             pi-1: {platform: metal, board: rpi_generic, endpoint: "10.5.0.31:50000", node: 10.5.0.31, hostname: pi-1}
             pi-2: {platform: metal, board: rpi_generic, endpoint: "10.5.0.32:50000", node: 10.5.0.32, hostname: pi-2}
-            minisforum-1: {platform: metal, endpoint: "10.5.0.41:50000", node: 10.5.0.41, hostname: minisforum-1, labels: {tier: edge}}
+            minisforum-1: {platform: metal, endpoint: "10.5.0.41:50000", node: 10.5.0.41, hostname: ms-01, labels: {tier: edge}}
     terraformOutputs:
       compute:
         controlplanes:
@@ -324,17 +324,32 @@ cases:
               - node: 10.5.0.23
               - node: 10.5.0.31
                 platform: metal
+                config_patches: |-
+                  apiVersion: v1alpha1
+                  auto: "off"
+                  hostname: pi-1
+                  kind: HostnameConfig
                 overlay:
                   name: rpi_generic
                   image: siderolabs/sbc-raspberrypi
               - node: 10.5.0.32
                 platform: metal
+                config_patches: |-
+                  apiVersion: v1alpha1
+                  auto: "off"
+                  hostname: pi-2
+                  kind: HostnameConfig
                 overlay:
                   name: rpi_generic
                   image: siderolabs/sbc-raspberrypi
               - node: 10.5.0.41
                 platform: metal
                 config_patches: |-
+                  apiVersion: v1alpha1
+                  auto: "off"
+                  hostname: ms-01
+                  kind: HostnameConfig
+                  ---
                   machine:
                     nodeLabels:
                       tier: edge
@@ -383,6 +398,11 @@ cases:
               - node: 10.5.0.31
                 platform: metal
                 config_patches: |-
+                  apiVersion: v1alpha1
+                  auto: "off"
+                  hostname: pi-1
+                  kind: HostnameConfig
+                  ---
                   machine:
                     kernel:
                       modules:
@@ -394,6 +414,11 @@ cases:
               - node: 10.5.0.32
                 platform: metal
                 config_patches: |-
+                  apiVersion: v1alpha1
+                  auto: "off"
+                  hostname: pi-2
+                  kind: HostnameConfig
+                  ---
                   machine:
                     kernel:
                       modules:
@@ -440,6 +465,49 @@ cases:
                   - console=ttyS0
               - node: 10.5.0.42
                 wipe_disk: true
+
+  # A metal worker takes only its own disks, never the pool's.
+  - name: metal worker does not inherit the pool's disks
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          disks:
+            - {name: mayastor, size: 200}
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+            minisforum-1: {platform: metal, endpoint: "10.5.0.41:50000", node: 10.5.0.41}
+            minisforum-2:
+              platform: metal
+              endpoint: 10.5.0.42:50000
+              node: 10.5.0.42
+              disks:
+                - {name: data, device: /dev/nvme1n1}
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.5.0.10:6443", node: 10.5.0.10, hostname: controlplane-1}
+        workers:
+          - {endpoint: "10.5.0.21:50000", node: 10.5.0.21, hostname: worker-1}
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            workers:
+              - node: 10.5.0.21
+              - node: 10.5.0.41
+                disks: []
+              - node: 10.5.0.42
+                disks:
+                  - {name: data, device: /dev/nvme1n1}
 
   - name: metal worker with storage_devices and no disk_selector fails composition
     values:
