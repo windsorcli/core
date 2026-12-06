@@ -865,6 +865,118 @@ cases:
               components:
                 - external-dns/providers/route53
 
+  - name: pdns driver with the recursor off keeps the server on the gateway address
+    values:
+      platform: metal
+      dev: true
+      dns:
+        private_domain: test
+        private:
+          driver: pdns
+      gateway:
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: dns
+          install:
+            components:
+              - pdns
+              - pdns/loadbalancer
+              - pdns/cilium
+    exclude:
+      flux:
+        - name: dns
+          install:
+            components:
+              - pdns/recursor
+              - pdns/recursor/loadbalancer
+              - pdns/recursor/cilium
+
+  - name: pdns recursor takes the gateway address and defaults to resolving from the root
+    values:
+      platform: metal
+      dev: true
+      dns:
+        private_domain: test
+        private:
+          driver: pdns
+          recursor:
+            enabled: true
+      gateway:
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: dns
+          install:
+            components:
+              - pdns
+              - pdns/recursor
+              - pdns/recursor/loadbalancer
+              - pdns/recursor/cilium
+            substitutions:
+              recursor_upstreams: ""
+              recursor_allow_from: 10.5.0.0/16 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+    exclude:
+      flux:
+        - name: dns
+          install:
+            components:
+              - pdns/loadbalancer
+              - pdns/cilium
+
+  - name: pdns recursor forwards names outside the private zones to the upstreams
+    values:
+      platform: metal
+      dev: true
+      dns:
+        private_domain: test
+        private:
+          driver: pdns
+          recursor:
+            enabled: true
+            upstreams:
+              - 1.1.1.1
+              - 9.9.9.9
+            allow_from:
+              - 192.168.3.0/24
+      gateway:
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: dns
+          install:
+            components:
+              - pdns/recursor
+            substitutions:
+              recursor_upstreams: 1.1.1.1 9.9.9.9
+              recursor_allow_from: 192.168.3.0/24
+
+  - name: pdns recursor with another driver fails composition
+    values:
+      platform: metal
+      dev: true
+      dns:
+        private_domain: test
+        private:
+          driver: coredns
+          recursor:
+            enabled: true
+      gateway:
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
   - name: pdns driver without an API key generates one
     values:
       platform: metal

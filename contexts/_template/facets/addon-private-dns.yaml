@@ -40,6 +40,12 @@ requires:
     message: Clusters that reach the exposed API authenticate with this key, so it MUST be set explicitly.
   - when: len(dns.private.pdns.zones ?? []) > 0 && dns.private.driver != 'pdns'
     message: dns.private.pdns.zones lists zones the pdns driver creates; set dns.private.driver to pdns.
+  - when: (dns.private.recursor.enabled ?? false) == true && dns.private.driver != 'pdns'
+    message: dns.private.recursor.enabled runs a recursor in front of the pdns driver; set dns.private.driver to pdns.
+  - when: >-
+      (dns.private.recursor.upstreams != null || dns.private.recursor.allow_from != null) &&
+      (dns.private.recursor.enabled ?? false) != true
+    message: dns.private.recursor.upstreams and dns.private.recursor.allow_from apply to the recursor; set dns.private.recursor.enabled to true.
 
 # Config
 # =============================================================================
@@ -77,9 +83,10 @@ flux:
         - "${dns_private_effective.public_zone == true && dns.private.driver == 'coredns' ? 'coredns/public-zone' : ''}"
         - "${telemetry.metrics.enabled && dns.private.driver != 'pdns-remote' ? dns.private.driver + '/prometheus' : ''}"
         - "${topology == 'ha' && dns.private.driver != 'pdns-remote' ? dns.private.driver + '/ha' : ''}"
-        - "${gateway.driver == 'cilium' && dns.private.driver != 'pdns-remote' ? dns.private.driver + '/loadbalancer' : ''}"
-        - "${gateway.driver == 'cilium' && dns.private.driver != 'pdns-remote' ? dns.private.driver + '/cilium' : ''}"
-        - "${gateway.driver == 'envoy' && gateway.enabled == true && dns.private.driver != 'pdns-remote' ? dns.private.driver + '/gateway' : ''}"
+        - "${topology == 'ha' && (dns.private.recursor.enabled ?? false) == true ? 'pdns/recursor/ha' : ''}"
+        - "${gateway.driver == 'cilium' && dns.private.driver != 'pdns-remote' ? dns.private.driver + ((dns.private.recursor.enabled ?? false) == true ? '/recursor' : '') + '/loadbalancer' : ''}"
+        - "${gateway.driver == 'cilium' && dns.private.driver != 'pdns-remote' ? dns.private.driver + ((dns.private.recursor.enabled ?? false) == true ? '/recursor' : '') + '/cilium' : ''}"
+        - "${gateway.driver == 'envoy' && gateway.enabled == true && dns.private.driver != 'pdns-remote' ? dns.private.driver + ((dns.private.recursor.enabled ?? false) == true ? '/recursor' : '') + '/gateway' : ''}"
       substitutions:
         private_domain: ${dns.private_domain}
         public_domain: "${dns_private_effective.public_zone == true ? dns.public_domain : ''}"
@@ -132,6 +139,17 @@ flux:
         - apiVersion: postgresql.cnpg.io/v1
           kind: Cluster
           current: status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')
+
+  # Recursor on the internal gateway address, forwarding the private zones to the pdns Service.
+  - name: dns
+    when: dns.private.driver == 'pdns' && (dns.private.recursor.enabled ?? false) == true
+    install:
+      components:
+        - pdns/recursor
+      substitutions:
+        recursor_upstreams: "${join(dns.private.recursor.upstreams ?? [], ' ')}"
+        recursor_allow_from: >-
+          ${join(dns.private.recursor.allow_from ?? concat([network.cidr_block ?? '10.0.0.0/8'], ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']), ' ')}
 
   # Extra PowerDNS zones, and the API over TLS on the internal gateway address when dns.private.pdns.api.expose is true.
   - name: dns
