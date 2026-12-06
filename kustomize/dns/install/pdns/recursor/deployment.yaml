@@ -1,0 +1,115 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pdns-recursor
+  namespace: system-dns
+  labels:
+    app.kubernetes.io/name: pdns-recursor
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pdns-recursor
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pdns-recursor
+    spec:
+      priorityClassName: windsorcli-platform-critical
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 953
+        runAsGroup: 953
+        seccompProfile:
+          type: RuntimeDefault
+      tolerations:
+        - key: CriticalAddonsOnly
+          operator: Exists
+          effect: NoSchedule
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: windsorcli.dev/pool-class
+                    operator: In
+                    values:
+                      - system
+      initContainers:
+        - name: render-config
+          # artifact: type=image name=docker.io/powerdns/pdns-recursor-54
+          image: docker.io/powerdns/pdns-recursor-54:5.4.9@sha256:6c79f7d1677454b68add3d12ba8d5dfe5005c474010632f2d392eb9bfaf9f34e
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              until ip=$(getent hosts pdns.system-dns.svc | cut -d' ' -f1 | head -n1) && [ -n "$ip" ]; do sleep 2; done
+              {
+                echo "incoming:"
+                echo "  port: 5300"
+                echo "  allow_from:"
+                for c in $ALLOW_FROM; do echo "  - $c"; done
+                echo "recursor:"
+                echo "  lua_config_file: /etc/powerdns/recursor.d/nta.lua"
+                echo "  forward_zones:"
+                for z in $FORWARD_ZONES; do echo "  - zone: $z"; echo "    forwarders:"; echo "    - $ip"; done
+                if [ -n "$UPSTREAMS" ]; then
+                  echo "  forward_zones_recurse:"
+                  echo "  - zone: ."
+                  echo "    forwarders:"
+                  for u in $UPSTREAMS; do echo "    - $u"; done
+                fi
+              } > /etc/powerdns/recursor.d/forward.yml
+              for z in $FORWARD_ZONES; do echo "addNTA(\"$z\", \"private zone\")"; done > /etc/powerdns/recursor.d/nta.lua
+          env:
+            - name: FORWARD_ZONES
+              value: "${private_domain} ${pdns_zones}"
+            - name: UPSTREAMS
+              value: "${recursor_upstreams}"
+            - name: ALLOW_FROM
+              value: "${recursor_allow_from}"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: conf-d
+              mountPath: /etc/powerdns/recursor.d
+      containers:
+        - name: pdns-recursor
+          # artifact: type=image name=docker.io/powerdns/pdns-recursor-54
+          image: docker.io/powerdns/pdns-recursor-54:5.4.9@sha256:6c79f7d1677454b68add3d12ba8d5dfe5005c474010632f2d392eb9bfaf9f34e
+          ports:
+            - name: dns-udp
+              containerPort: 5300
+              protocol: UDP
+            - name: dns-tcp
+              containerPort: 5300
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: dns-tcp
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: dns-tcp
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: conf-d
+              mountPath: /etc/powerdns/recursor.d
+      volumes:
+        - name: conf-d
+          emptyDir: {}

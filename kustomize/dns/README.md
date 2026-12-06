@@ -263,6 +263,30 @@ the facet writes from `dns.private.pdns.api_key`, or from a generated key when t
 way as `coredns`: a LoadBalancer Service under Cilium, or a route on the
 Envoy gateway.
 
+### Recursor
+
+PowerDNS is authoritative only, so a router that forwards a whole apex such as
+`example.com` to it loses every name outside the private zones. Setting
+`dns.private.recursor.enabled` to `true` runs a PowerDNS Recursor on port 53 of
+the internal gateway address, and the authoritative server moves to the
+`pdns` ClusterIP Service. The recursor forwards `dns.private_domain` and each
+zone in `dns.private.pdns.zones` to that Service. It resolves every other name
+live, so MX, TXT, and `_acme-challenge` records come from the public DNS.
+
+`dns.private.recursor.upstreams` lists resolvers to forward those other names
+to; unset, the recursor resolves from the root servers. The recursor answers
+only the CIDRs in `dns.private.recursor.allow_from`, which defaults to
+`network.cidr_block` and the RFC 1918 ranges. Only the `pdns` driver supports
+the recursor.
+
+```yaml
+dns:
+  private:
+    driver: pdns
+    recursor:
+      enabled: true
+```
+
 ### Serving other clusters
 
 Another cluster can write records into this server with the `pdns-remote`

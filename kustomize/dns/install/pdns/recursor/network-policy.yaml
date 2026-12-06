@@ -1,0 +1,17 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pdns-recursor
+  namespace: system-dns
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: pdns-recursor
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: 5300
+          protocol: UDP
+        - port: 5300
+          protocol: TCP

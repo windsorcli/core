@@ -1615,6 +1615,25 @@ properties:
                     description: Source CIDRs that reach the exposed API. Defaults to network.cidr_block.
                 additionalProperties: false
             additionalProperties: false
+          recursor:
+            type: object
+            description: Recursive resolver in front of the pdns driver, on port 53 of the internal gateway address.
+            properties:
+              enabled:
+                type: boolean
+                default: false
+                description: Answers every name, forwards dns.private_domain and dns.private.pdns.zones to the pdns server, and moves the pdns server to a ClusterIP Service.
+              upstreams:
+                type: array
+                items:
+                  type: string
+                description: Resolvers that answer names outside the private zones. Unset resolves from the root servers.
+              allow_from:
+                type: array
+                items:
+                  type: string
+                description: Client CIDRs the recursor answers. Defaults to network.cidr_block and the RFC 1918 ranges.
+            additionalProperties: false
         additionalProperties: false
     additionalProperties: false
 
