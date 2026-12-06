@@ -26,6 +26,9 @@ terraform {
 # whatever Flux has already layered on top, instead of overwriting the release back to
 # this minimal set — so Flux-owned features (hubble, gateway, l2, prometheus) survive
 # a bootstrap re-run instead of disappearing until Flux's next reconcile.
+#
+# version is ignored after creation. Flux owns chart upgrades and records the adopted release
+# as <version>+<manifest digest prefix>, which never equals var.cilium_version.
 
 resource "helm_release" "cilium" {
   repository   = var.chart_repository
@@ -42,6 +45,10 @@ resource "helm_release" "cilium" {
   # cilium-ca, recreated by the chart's certgen Job when running with
   # hubble.tls.auto.method=cronJob) instead of failing on upgrade.
   take_ownership = true
+
+  lifecycle {
+    ignore_changes = [version]
+  }
 
   values = [yamlencode(merge(
     {

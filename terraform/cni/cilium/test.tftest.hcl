@@ -326,3 +326,28 @@ run "invalid_inputs_fail_validation" {
     var.image_registry,
   ]
 }
+
+# Verifies a changed cilium_version keeps the version recorded in state, so a release Flux
+# has upgraded does not plan a Helm upgrade.
+run "version_applied" {
+  command = apply
+
+  variables {
+    k8s_service_host = "10.5.0.10"
+    cilium_version   = "1.20.5"
+  }
+}
+
+run "version_change_is_ignored" {
+  command = plan
+
+  variables {
+    k8s_service_host = "10.5.0.10"
+    cilium_version   = "1.20.6"
+  }
+
+  assert {
+    condition     = helm_release.cilium.version == "1.20.5"
+    error_message = "helm_release.cilium.version should keep the value in state"
+  }
+}
