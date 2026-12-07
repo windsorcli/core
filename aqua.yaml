@@ -18,7 +18,7 @@ packages:
   - name: siderolabs/omni/omnictl@v1.14.2
   - name: siderolabs/omni/omni@v1.14.2
   - name: kubernetes/kubectl@v1.37.3
-  - name: go-task/task@v3.54.0
+  - name: go-task/task@v3.55.0
   - name: golang/go@go1.27.4
   - name: docker/cli@v27.4.1
   - name: docker/compose@v5.8.1
