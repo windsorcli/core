@@ -63,6 +63,8 @@ locals {
     "helm-controller" = concat([
       "--concurrent=${max(2, var.concurrency - 1)}",
       "--requeue-dependency=${local.requeue_interval}",
+      # Keeps OCI chart versions free of the "+<digest>" suffix.
+      "--feature-gates=DisableChartDigestTracking=true",
     ], local.leader_election_args)
     "notification-controller"     = local.leader_election_args
     "image-reflector-controller"  = local.leader_election_args
