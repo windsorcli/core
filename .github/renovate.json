@@ -242,6 +242,17 @@
     {
       "customType": "regex",
       "managerFilePatterns": [
+        "/^.*\\.ya?ml$/"
+      ],
+      "description": "Parse digest-only image pins",
+      "matchStrings": [
+        "#[ \\t]*digest-pin:[ \\t]+image=(?<depName>\\S+)[ \\t]+version=(?<currentValue>\\S+)\\n[^\\n]*@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
         "/^.*\\.ya?ml$/",
         "/^.*\\.tf$/"
       ],

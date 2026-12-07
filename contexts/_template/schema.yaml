@@ -2185,6 +2185,33 @@ properties:
         additionalProperties: false
     additionalProperties: false
 
+  virtualization:
+    type: object
+    properties:
+      enabled:
+        type: boolean
+        default: false
+        description: Run virtual machines on the cluster.
+      driver:
+        type: string
+        enum:
+          - kubevirt
+        default: kubevirt
+        description: Virtualization implementation.
+      kubevirt:
+        type: object
+        properties:
+          cdi:
+            type: boolean
+            default: true
+            description: Install the Containerized Data Importer, which imports disk images into volumes.
+          emulation:
+            type: boolean
+            default: false
+            description: Run guests with software emulation on amd64 nodes without KVM. Required on platform docker.
+        additionalProperties: false
+    additionalProperties: false
+
   devices:
     type: object
     properties:
