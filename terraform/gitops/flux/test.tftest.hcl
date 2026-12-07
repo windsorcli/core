@@ -238,6 +238,20 @@ run "concurrency_patches_controllers" {
   }
 }
 
+# Verifies helm-controller records OCI chart versions without a digest suffix, which the
+# helm provider cannot fetch.
+run "helm_controller_disables_chart_digest_tracking" {
+  command = plan
+
+  assert {
+    condition = length([
+      for p in yamldecode(helm_release.flux_instance.values[0]).instance.kustomize.patches :
+      p if p.target.name == "helm-controller" && strcontains(p.patch, "--feature-gates=DisableChartDigestTracking=true")
+    ]) == 1
+    error_message = "helm-controller should receive --feature-gates=DisableChartDigestTracking=true"
+  }
+}
+
 # Verifies every default controller gets a priorityClassName patch referencing
 # the platform_critical PriorityClass.
 run "priority_class_patches_all_default_controllers" {
