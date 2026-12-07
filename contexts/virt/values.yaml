@@ -1,0 +1,18 @@
+id: virt
+platform: docker
+dev: true
+cluster:
+  controlplanes:
+    cpu: 4
+    memory: 12
+gitops:
+  concurrency: 2
+observability:
+  enabled: false
+database:
+  postgres:
+    enabled: false
+virtualization:
+  enabled: true
+  kubevirt:
+    emulation: true

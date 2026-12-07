@@ -1,0 +1,140 @@
+# addon-virtualization.yaml facet tests
+# Covers the virtualization Flux system, its conditional components, and the docker requires rule.
+
+x-defaults:
+  network: &default-network
+    cidr_block: 10.5.0.0/16
+    loadbalancer_mode: arp
+    loadbalancer_ips:
+      start: "10.5.1.20"
+      end: "10.5.1.100"
+
+  cluster: &default-cluster
+    driver: talos
+    controlplanes:
+      nodes:
+        controlplane-1:
+          endpoint: 10.5.0.10:50000
+          node: 10.5.0.10
+          hostname: controlplane-1
+    workers:
+      volumes:
+        - /var/mnt/local
+
+cases:
+  - name: virtualization enabled installs kubevirt and cdi with their metrics components
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+    expect:
+      flux:
+        - name: virtualization
+          dependsOn:
+            - csi-install
+            - telemetry-install
+          install:
+            components:
+              - kubevirt
+              - cdi
+              - cdi/prometheus
+            timeout: 10m
+            interval: 5m
+          resources:
+            - components:
+                - kubevirt
+                - kubevirt/prometheus
+                - cdi
+              timeout: 15m
+              interval: 5m
+
+  - name: cdi false installs kubevirt only
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        kubevirt:
+          cdi: false
+    expect:
+      flux:
+        - name: virtualization
+          install:
+            components:
+              - kubevirt
+          resources:
+            - components:
+                - kubevirt
+                - kubevirt/prometheus
+
+  - name: metrics disabled drops the prometheus components and the telemetry dependency
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      telemetry:
+        metrics:
+          enabled: false
+      virtualization:
+        enabled: true
+    expect:
+      flux:
+        - name: virtualization
+          dependsOn:
+            - csi-install
+          install:
+            components:
+              - kubevirt
+              - cdi
+          resources:
+            - components:
+                - kubevirt
+                - cdi
+
+  - name: docker with emulation adds the emulation component
+    values:
+      platform: docker
+      workstation:
+        runtime: docker-desktop
+      virtualization:
+        enabled: true
+        kubevirt:
+          emulation: true
+    expect:
+      flux:
+        - name: virtualization
+          resources:
+            - components:
+                - kubevirt
+                - kubevirt/emulation
+                - kubevirt/prometheus
+                - cdi
+
+  - name: docker without emulation fails composition
+    values:
+      platform: docker
+      workstation:
+        runtime: docker-desktop
+      virtualization:
+        enabled: true
+    expectError: true
+
+  - name: virtualization disabled by default
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+    exclude:
+      flux:
+        - name: virtualization

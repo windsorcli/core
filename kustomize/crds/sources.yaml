@@ -109,3 +109,15 @@ manifests:
     version: 0.37.1
     url: https://raw.githubusercontent.com/intel/intel-device-plugins-for-kubernetes/v${version}/deployments/gpu_plugin/base/intel-gpu-plugin.yaml
     dest: kustomize/devices/install/intel-gpu-plugin/daemonset.yaml
+
+  - name: kubevirt-operator
+    # renovate: datasource=github-releases depName=kubevirt/kubevirt package=kubevirt/kubevirt
+    version: 1.10.0
+    url: https://github.com/kubevirt/kubevirt/releases/download/v${version}/kubevirt-operator.yaml
+    dest: kustomize/virtualization/install/kubevirt/operator.yaml
+
+  - name: cdi-operator
+    # renovate: datasource=github-releases depName=kubevirt/containerized-data-importer package=kubevirt/containerized-data-importer
+    version: 1.67.0
+    url: https://github.com/kubevirt/containerized-data-importer/releases/download/v${version}/cdi-operator.yaml
+    dest: kustomize/virtualization/install/cdi/operator.yaml

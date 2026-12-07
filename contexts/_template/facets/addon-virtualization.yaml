@@ -1,0 +1,46 @@
+kind: Facet
+apiVersion: blueprints.windsorcli.dev/v1alpha1
+metadata:
+  name: virtualization
+  description: Virtual machines on the cluster with KubeVirt and the Containerized Data Importer
+
+when: virtualization.enabled == true
+
+# Requires
+# =============================================================================
+requires:
+  - when: platform == 'docker' && virtualization.kubevirt.emulation != true
+    message: "virtualization.enabled on platform docker needs virtualization.kubevirt.emulation: true"
+
+# Flux
+# =============================================================================
+flux:
+  # KubeVirt and CDI operators, then the custom resources that deploy them.
+  - name: virtualization
+    when: (virtualization.driver ?? 'kubevirt') == 'kubevirt'
+    dependsOn:
+      - csi-install
+      - "${telemetry.metrics.enabled ? 'telemetry' : ''}"
+    install:
+      components:
+        - kubevirt
+        - "${(virtualization.kubevirt.cdi ?? true) ? 'cdi' : ''}"
+        - "${(virtualization.kubevirt.cdi ?? true) && telemetry.metrics.enabled ? 'cdi/prometheus' : ''}"
+      timeout: 10m
+      interval: 5m
+    resources:
+      - components:
+          - kubevirt
+          - "${virtualization.kubevirt.emulation == true ? 'kubevirt/emulation' : ''}"
+          - "${telemetry.metrics.enabled ? 'kubevirt/prometheus' : ''}"
+          - "${(virtualization.kubevirt.cdi ?? true) ? 'cdi' : ''}"
+        # Ready once KubeVirt and CDI report Available.
+        healthCheckExprs:
+          - apiVersion: kubevirt.io/v1
+            kind: KubeVirt
+            current: status.conditions.exists(e, e.type == 'Available' && e.status == 'True')
+          - apiVersion: cdi.kubevirt.io/v1beta1
+            kind: CDI
+            current: status.conditions.exists(e, e.type == 'Available' && e.status == 'True')
+        timeout: 15m
+        interval: 5m
