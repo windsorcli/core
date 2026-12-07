@@ -114,7 +114,7 @@ flux:
           # The stock image builds at boot. A user-supplied image is assumed pre-built and starts optimized.
           # A custom image MUST be digest-pinned, since system-identity is policy-managed.
           # renovate: datasource=docker depName=keycloak/keycloak package=quay.io/keycloak/keycloak
-          keycloak_image: "${(identity.keycloak.image ?? '') == '' ? 'quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3' : identity.keycloak.image}"
+          keycloak_image: "${(identity.keycloak.image ?? '') == '' ? 'quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43' : identity.keycloak.image}"
           keycloak_start_optimized: "${(identity.keycloak.image ?? '') == '' ? 'false' : 'true'}"
 
   # Login on the public route target, admin console on the internal gateway.
