@@ -7,6 +7,7 @@ set -euo pipefail
 ns=default
 name=smoke
 
+# shellcheck disable=SC2329  # called by the EXIT trap
 dump() {
   status=$?
   [ "$status" -eq 0 ] && return
