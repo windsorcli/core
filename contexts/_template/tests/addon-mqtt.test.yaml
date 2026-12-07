@@ -1,0 +1,84 @@
+# addon-mqtt.yaml facet tests
+# Tests the Mosquitto MQTT broker
+
+# Common configurations
+x-defaults:
+  network: &default-network
+    cidr_block: 10.5.0.0/16
+    loadbalancer_mode: arp
+    loadbalancer_ips:
+      start: "10.5.1.20"
+      end: "10.5.1.100"
+
+  cluster: &default-cluster
+    driver: talos
+    controlplanes:
+      nodes:
+        controlplane-1:
+          endpoint: 10.5.0.10:50000
+          node: 10.5.0.10
+          hostname: controlplane-1
+    workers:
+      volumes:
+        - /var/mnt/local
+
+
+cases:
+  - name: creates the Mosquitto broker with the default driver
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      mqtt:
+        enabled: true
+    expect:
+      flux:
+        - name: mqtt
+          dependsOn:
+            - csi-install
+          install:
+            components:
+              - mosquitto
+            substitutions:
+              mqtt_storage_class: ""
+            timeout: 10m
+            interval: 5m
+
+  - name: excludes the broker when mqtt is disabled
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      mqtt:
+        enabled: false
+    exclude:
+      flux:
+        - name: mqtt
+
+  - name: excludes the broker when mqtt is unset
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+    exclude:
+      flux:
+        - name: mqtt
+
+  - name: sets the broker StorageClass when mqtt.storage_class is set
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      mqtt:
+        enabled: true
+        driver: mosquitto
+        storage_class: fast
+    expect:
+      flux:
+        - name: mqtt
+          install:
+            components:
+              - mosquitto
+              - mosquitto/storage-class
+            substitutions:
+              mqtt_storage_class: fast

@@ -2244,6 +2244,24 @@ properties:
         description: Object storage driver
     additionalProperties: false
 
+  mqtt:
+    type: object
+    properties:
+      enabled:
+        type: boolean
+        default: false
+        description: Run an MQTT broker at broker.mqtt.svc:1883.
+      driver:
+        type: string
+        enum:
+          - mosquitto
+        default: mosquitto
+        description: MQTT broker driver.
+      storage_class:
+        type: string
+        description: StorageClass of the broker volume. Empty uses the cluster default.
+    additionalProperties: false
+
 required: []
 additionalProperties: false
 

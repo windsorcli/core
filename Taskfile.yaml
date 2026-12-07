@@ -78,13 +78,14 @@ tasks:
       - cmd: source .venv/bin/activate && checkov -d {{.CLI_ARGS | default "terraform/"}} 2>/dev/null
 
   test:
-    desc: Run all tests (Terraform, Blueprint, Prometheus rules, Composition functions, and Grafana plugins)
+    desc: Run all tests (Terraform, Blueprint, Prometheus rules, Composition functions, MQTT driver, and Grafana plugins)
     silent: true
     cmds:
       - task: test:terraform
       - task: test:blueprint
       - task: test:prometheus-rules
       - task: test:composition-functions
+      - task: test:mqtt-driver
       - task: test:grafana-plugins
 
   test:prometheus-rules:
@@ -104,6 +105,12 @@ tasks:
     silent: true
     cmds:
       - scripts/test-composition-functions.sh
+
+  test:mqtt-driver:
+    desc: Unit-test the MQTT broker driver sidecar script
+    silent: true
+    cmds:
+      - scripts/test-mqtt-driver.sh
 
   test:terraform:
     desc: Run Terraform tests (all or specific module)

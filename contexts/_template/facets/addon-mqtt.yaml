@@ -1,0 +1,25 @@
+kind: Facet
+apiVersion: blueprints.windsorcli.dev/v1alpha1
+metadata:
+  name: mqtt
+  description: MQTT broker that applies client identities and ACLs from labeled ConfigMaps and Secrets
+
+when: mqtt.enabled == true
+
+# Flux
+# =============================================================================
+flux:
+
+  # Mosquitto with its driver sidecar. Its PVC requires the CSI driver.
+  - name: mqtt
+    when: (mqtt.driver ?? 'mosquitto') == 'mosquitto'
+    dependsOn:
+      - csi-install
+    install:
+      components:
+        - mosquitto
+        - "${(mqtt.storage_class ?? '') != '' ? 'mosquitto/storage-class' : ''}"
+      substitutions:
+        mqtt_storage_class: "${mqtt.storage_class ?? ''}"
+      timeout: 10m
+      interval: 5m
