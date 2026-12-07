@@ -1,13 +1,4 @@
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 patches:
-  - patch: |
-      apiVersion: kubevirt.io/v1
-      kind: KubeVirt
-      metadata:
-        name: kubevirt
-        namespace: system-virtualization
-      spec:
-        configuration:
-          developerConfiguration:
-            useEmulation: true
+  - path: patches/kubevirt.yaml
