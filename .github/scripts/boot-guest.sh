@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Boots a CirrOS VirtualMachine and waits for its login prompt on the serial console.
+# Boots a CirrOS VirtualMachine and waits for its login banner on the serial console.
 
 set -euo pipefail
 
@@ -49,13 +49,13 @@ pod=$(kubectl get pod -n "$ns" -l "vm.kubevirt.io/name=$name" -o jsonpath='{.ite
 kubectl exec -n "$ns" "$pod" -c compute -- virsh dumpxml "${ns}_${name}" | grep -o "<domain type='[a-z]*'"
 
 for _ in $(seq 60); do
-  if kubectl logs "$pod" -n "$ns" -c guest-console-log | grep 'login:' >/dev/null; then
-    echo "Guest reached its login prompt"
+  if kubectl logs "$pod" -n "$ns" -c guest-console-log | grep "login as 'cirros' user" >/dev/null; then
+    echo "Guest reached its login banner"
     exit 0
   fi
   sleep 10
 done
 
-echo "Guest did not reach a login prompt within 10m"
+echo "Guest did not print its login banner within 10m"
 kubectl logs "$pod" -n "$ns" -c guest-console-log | tail -n 40
 exit 1
