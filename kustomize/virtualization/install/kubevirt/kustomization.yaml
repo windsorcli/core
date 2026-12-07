@@ -18,51 +18,7 @@ patches:
         path: /spec/template/spec/containers/0/image
         # digest-pin: image=quay.io/kubevirt/virt-operator version=v1.10.0
         value: quay.io/kubevirt/virt-operator@sha256:37c1287ad094eed25c4c6cc78744c06dd9bf340f7301eb0d26bdf3c4c230b738
-  - patch: |
-      apiVersion: apps/v1
-      kind: Deployment
-      metadata:
-        name: virt-operator
-        namespace: kubevirt
-      spec:
-        template:
-          spec:
-            containers:
-              - name: virt-operator
-                env:
-                  - name: VIRT_OPERATOR_IMAGE
-                    # digest-pin: image=quay.io/kubevirt/virt-operator version=v1.10.0
-                    value: quay.io/kubevirt/virt-operator@sha256:37c1287ad094eed25c4c6cc78744c06dd9bf340f7301eb0d26bdf3c4c230b738
-                  - name: VIRT_API_IMAGE
-                    # artifact: type=image name=quay.io/kubevirt/virt-api
-                    value: quay.io/kubevirt/virt-api:v1.10.0@sha256:876171a8625f7f20c337aba14d4ee4275923d612674c776fa25db5bf75901d5b
-                  - name: VIRT_CONTROLLER_IMAGE
-                    # artifact: type=image name=quay.io/kubevirt/virt-controller
-                    value: quay.io/kubevirt/virt-controller:v1.10.0@sha256:a3e588b9b88662153c29bc0c32f429b871880ff2a1aef6c01d83e69fc3d584ab
-                  - name: VIRT_HANDLER_IMAGE
-                    # artifact: type=image name=quay.io/kubevirt/virt-handler
-                    value: quay.io/kubevirt/virt-handler:v1.10.0@sha256:1cc169b352ea09ad25824f633b955b2692a5a284c15e9689bf393992b1c6d199
-                  - name: VIRT_LAUNCHER_IMAGE
-                    # artifact: type=image name=quay.io/kubevirt/virt-launcher
-                    value: quay.io/kubevirt/virt-launcher:v1.10.0@sha256:e8ac130526a7ca76c93127cbe005e0c9d155361dfe3a16eaf8d3bb6fc8d659d1
-                  - name: VIRT_EXPORTPROXY_IMAGE
-                    # artifact: type=image name=quay.io/kubevirt/virt-exportproxy
-                    value: quay.io/kubevirt/virt-exportproxy:v1.10.0@sha256:ae0b9039f376cbb90445f20877a1a449b9dc5ffa7deeed3184a22e671e9c7fb2
-                  - name: VIRT_EXPORTSERVER_IMAGE
-                    # artifact: type=image name=quay.io/kubevirt/virt-exportserver
-                    value: quay.io/kubevirt/virt-exportserver:v1.10.0@sha256:394de63c4abc2c1ad894e6c9dce4685918aa0e7f1575242b2727750a9a395a6a
-                  - name: VIRT_SYNCHRONIZATIONCONTROLLER_IMAGE
-                    # artifact: type=image name=quay.io/kubevirt/virt-synchronization-controller
-                    value: quay.io/kubevirt/virt-synchronization-controller:v1.10.0@sha256:db90aa35f2e056c1a39b7da7e42562dfa56e0661d3d131cf45460f9d32c33ed9
-                  - name: GS_IMAGE
-                    # artifact: type=image name=quay.io/kubevirt/libguestfs-tools
-                    value: quay.io/kubevirt/libguestfs-tools:v1.10.0@sha256:5bf4732489e420a0a82e689e5ee7a81f55b432b1073279bef9618211ff5a4842
-                  - name: PR_HELPER_IMAGE
-                    # artifact: type=image name=quay.io/kubevirt/pr-helper
-                    value: quay.io/kubevirt/pr-helper:v1.10.0@sha256:9861e7a072f33c68a53d020a071f4dc62e0e4373f7b380c710942e97e60cb833
-                  - name: SIDECAR_SHIM_IMAGE
-                    # artifact: type=image name=quay.io/kubevirt/sidecar-shim
-                    value: quay.io/kubevirt/sidecar-shim:v1.10.0@sha256:93d211a7de2a1e47a45da63ec8ea93ef8e84ae2fb6bf2de07f310e7093fa6891
+  - path: patches/images.yaml
 transformers:
   - |-
     apiVersion: builtin
