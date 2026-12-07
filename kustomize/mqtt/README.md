@@ -115,7 +115,7 @@ The client pod carries the same label, which the broker's NetworkPolicy admits.
 ## Operations
 
 - If a client cannot connect, look for `skip <name>: <rule>` in the `driver` container log. The driver skips an identity whose name does not match `^[a-z0-9][a-z0-9-]{0,40}$`, whose objects are misnamed or missing, whose Secret has no `password` key, or whose `consumer` value is not `true` or `false`.
-- A filter that starts with `$`, equals `#` or `+/#`, or places a wildcard inside a level also skips the identity. The other identities stay in force.
+- A filter that starts with `$`, consists only of `+` levels followed by a final `#`, or places a wildcard inside a level also skips the identity. The other identities stay in force.
 - If the pod stays in `Init`, the driver has not reached the Kubernetes API. Its log names the failing request.
 - A changed password or topic filter applies on reload. Connected clients keep their sessions.
 
@@ -123,6 +123,7 @@ The client pod carries the same label, which the broker's NetworkPolicy admits.
 
 - The `mqtt` namespace enforces the `restricted` Pod Security level. Both containers run as uid 1883 with a read-only root filesystem and no capabilities.
 - The driver's Role grants `get`, `list`, and `watch` on ConfigMaps and Secrets in `mqtt` only. Only the driver mounts a service account token.
+- The Role covers every Secret in `mqtt`, labeled or not. The `mqtt` namespace MUST hold only the broker and client objects.
 - The password file holds PBKDF2-SHA512 hashes, mode `0600`, on a memory-backed volume.
 - The NetworkPolicy admits port 1883 only from pods labeled `mqtt.windsorcli.dev/client`, in any namespace.
 

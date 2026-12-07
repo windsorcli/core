@@ -31,7 +31,7 @@ def filter_error(topic):
     """Returns the contract rule a topic filter breaks, or None."""
     if topic.startswith("$"):
         return "filter %r starts with $" % topic
-    if topic in ("#", "+/#"):
+    if set(topic.split("/")[:-1]) <= {"+"} and topic.split("/")[-1] == "#":
         return "filter %r matches every topic" % topic
     if len(topic.encode("utf-8")) > 65535:
         return "filter %r is longer than 65535 bytes" % topic[:32]

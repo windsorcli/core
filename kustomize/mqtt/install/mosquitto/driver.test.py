@@ -86,11 +86,11 @@ class LoadIdentitiesTest(unittest.TestCase):
 
 class FilterErrorTest(unittest.TestCase):
     def test_accepts_well_formed_filters(self):
-        for topic in ("a/b", "a/+/c", "a/#", "+/a", "a/b/+"):
+        for topic in ("a/b", "a/+/c", "a/#", "+/a", "a/b/+", "+/a/#"):
             self.assertIsNone(driver.filter_error(topic), topic)
 
     def test_rejects_broken_filters(self):
-        for topic in ("$SYS/#", "#", "+/#", "a/#/b", "a/b#", "a+/b", "a/\x00"):
+        for topic in ("$SYS/#", "#", "+/#", "+/+/#", "+/+/+/#", "a/#/b", "a/b#", "a+/b", "a/\x00"):
             self.assertIsNotNone(driver.filter_error(topic), topic)
 
 
