@@ -122,7 +122,7 @@ tasks:
             fi
             # Every init finishes before the first test starts.
             find "$MODULE" -type f -name '*.tftest.hcl' -exec dirname {} \; | sort -u | tr '\n' '\0' | \
-              xargs -0 -n1 -P"$INIT_JOBS" sh -c '
+              xargs -0 -r -n1 -P"$INIT_JOBS" sh -c '
                 terraform -chdir="$1" init -input=false -reconfigure || echo "FAILED: init $1" >> "$TEMP_DIR/failures"
               ' _
             # Run each module's tests as its own process via xargs, not a
@@ -132,7 +132,7 @@ tasks:
             # -n1 passes one file per invocation as $1, avoiding -I{}'s
             # small substituted-command-length limit on BSD xargs.
             find "$MODULE" -type f -name '*.tftest.hcl' -print0 | \
-              xargs -0 -n1 -P0 sh -c '
+              xargs -0 -r -n1 -P0 sh -c '
                 testfile="$1"
                 testdir=$(dirname "$testfile")
                 # An active windsor context exports TF_VAR_* (e.g. TF_VAR_region)
