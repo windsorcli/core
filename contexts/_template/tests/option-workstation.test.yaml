@@ -620,6 +620,45 @@ cases:
         - name: lb-install
         - name: lb-resources
 
+  - name: docker-desktop nodes use the workstation DNS container by default
+    values:
+      platform: docker
+      workstation:
+        runtime: docker-desktop
+      dns: *default-dns
+      network: *default-network
+      cluster: *default-cluster
+    terraformOutputs:
+      workstation:
+        dns_internal_ip: "10.5.0.2"
+    expect:
+      terraform:
+        - name: compute
+          path: compute/docker
+          inputs:
+            dns_servers:
+              - "10.5.0.2"
+
+  - name: docker-desktop nodes keep the Docker resolver when the DNS service is off
+    values:
+      platform: docker
+      workstation:
+        runtime: docker-desktop
+        services:
+          dns: false
+      dns: *default-dns
+      network: *default-network
+      cluster: *default-cluster
+    terraformOutputs:
+      workstation:
+        dns_internal_ip: "10.5.0.2"
+    expect:
+      terraform:
+        - name: compute
+          path: compute/docker
+          inputs:
+            dns_servers: null
+
   # Edge: custom webhook token propagates to all three workstation variants and gitops/flux so the sha256 hash matches.
   - name: custom webhook token propagates to docker-desktop workstation and gitops
     values:
