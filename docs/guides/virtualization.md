@@ -35,7 +35,7 @@ virtualization:
         - pvc: win11-iso
 ```
 
-Core creates a VirtualMachine named `win11` and an empty root disk named `win11-root` in the `vms` namespace. Set `namespace` on the entry to use another one. `preference` names a KubeVirt cluster preference, which supplies guest settings such as the firmware and device models. The root disk boots first, followed by each entry of `cdroms` in order, so an empty disk falls through to the installer.
+Core creates a VirtualMachine named `win11` and an empty root disk named `win11-root` in the `vms` namespace. Set `namespace` on the entry to use another one, except a system namespace. `preference` names a KubeVirt cluster preference, which supplies guest settings such as the firmware and device models. The root disk boots first, followed by each entry of `cdroms` in order, so an empty disk falls through to the installer.
 
 A `cdroms` entry is either `image`, a container disk pulled from a registry, or `pvc`, a claim that already exists in the VM's namespace. The example's `image` holds the virtio drivers that Windows Setup needs to see the disk and the network. The root disk uses the default StorageClass unless `disk.storage_class` names another.
 
@@ -193,6 +193,7 @@ Windsor rejects these combinations when it validates the configuration:
 - A virtual machine `host_devices` entry that is not a `resource` in `virtualization.kubevirt.host_devices`.
 - A `virtualization.kubevirt.host_devices` `selector` that no node lists in `devices.vfio`.
 - On platform `metal`, a virtual machine `node` that is not a declared node's hostname.
+- A virtual machine `namespace` that starts with `kube-` or `system-`.
 - `cpu.dedicated: true` or `memory.hugepages` on a node without the matching `cpu_manager` or `hugepages` setting.
 - `virtualization.enabled` on platform `docker` without `virtualization.kubevirt.emulation: true`.
 

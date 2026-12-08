@@ -256,6 +256,36 @@ cases:
                 - kubevirt/cpu-manager
                 - kubevirt/vms
 
+  - name: vm in a kube namespace fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *passthrough-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            namespace: kube-system
+    expectError: true
+
+  - name: vm in a system namespace fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *passthrough-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            namespace: system-gitops
+    expectError: true
+
   - name: vms without cdi fail composition
     values:
       platform: metal

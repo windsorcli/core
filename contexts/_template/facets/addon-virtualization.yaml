@@ -14,6 +14,10 @@ requires:
   - when: virtualization.kubevirt.cdi == false && len(virtualization.vms ?? {}) > 0
     message: "virtualization.vms needs virtualization.kubevirt.cdi: true."
   - when: >-
+      any(values(virtualization.vms ?? {}), (#.namespace ?? 'vms') startsWith 'kube-' ||
+        (#.namespace ?? 'vms') startsWith 'system-')
+    message: A virtualization.vms namespace must not start with kube- or system-.
+  - when: >-
       any(values(virtualization.vms ?? {}), any(#.host_devices ?? [], let name = #;
         !any(virtualization.kubevirt.host_devices ?? [], #.resource == name)))
     message: Each virtualization.vms host_devices entry must be a resource in virtualization.kubevirt.host_devices.
