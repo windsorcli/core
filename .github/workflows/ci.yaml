@@ -10,6 +10,7 @@ on:
     tags:
       - 'v*.*.*'
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
     branches:
       - main
   schedule:
@@ -42,7 +43,7 @@ jobs:
   code-checks:
     name: Code Quality
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    if: (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -184,7 +185,7 @@ jobs:
   tests:
     name: Tests (Terraform ${{ matrix.terraform }})
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule'
+    if: (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     strategy:
       fail-fast: false
       matrix:
@@ -243,6 +244,7 @@ jobs:
   # ===========================================================================
   grafana-plugins:
     name: Grafana Plugin Image
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     uses: ./.github/workflows/image.yaml
     with:
       name: grafana-plugins
@@ -251,6 +253,7 @@ jobs:
 
   utils-image:
     name: Utils Image
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     uses: ./.github/workflows/image.yaml
     with:
       name: utils
@@ -270,6 +273,7 @@ jobs:
 
   keycloak-config-cli-image:
     name: keycloak-config-cli Image
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     uses: ./.github/workflows/image.yaml
     with:
       name: keycloak-config-cli
@@ -588,12 +592,12 @@ jobs:
           retention-days: 30
 
       # -----------------------------------------------------------------------
-      # Claude investigation (read-only, first-push-only)
+      # Claude investigation (read-only)
       # -----------------------------------------------------------------------
-      # Runs at most once per PR, gated on the PR-open event.
+      # Runs on the PR opened and ready_for_review events.
       - name: Collect cluster glance
         id: seed
-        if: ${{ !cancelled() && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened' }}
+        if: ${{ !cancelled() && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && (github.event.action == 'opened' || github.event.action == 'ready_for_review') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -622,7 +626,7 @@ jobs:
           echo "Wrote $(wc -l < "$SEED") lines to $SEED"
 
       - name: Investigate failure with Claude
-        if: ${{ !cancelled() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened' }}
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && (github.event.action == 'opened' || github.event.action == 'ready_for_review') }}
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -694,18 +698,28 @@ jobs:
 
             ## Diagnosis format (write to /tmp/diagnosis.md)
 
-              **Likely cause:** {one sentence}
+              <!-- claude-integration-${{ matrix.mode }}-diagnosis -->
+              > [!CAUTION]
+              >
+              > ## 🩺 Integration diagnosis — mode: `${{ matrix.mode }}`, phase: `${{ steps.phase.outputs.phase }}`
+              >
+              > **Commit:** `<first 7 characters of ${{ github.event.pull_request.head.sha }}>` · **Run:** [#${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+              >
+              > **Likely cause:** {one sentence}
+              >
+              > **Evidence:** {2-4 sentences citing the specific resource,
+              > condition, and log snippet that points at the cause. Quote log
+              > lines inline with backticks.}
+              >
+              > **Suggested next step:** {one actionable sentence}
+              >
+              > _Support bundle attached to the run artifacts._
+              <!-- /claude-integration-${{ matrix.mode }}-diagnosis -->
 
-              **Evidence:** {2-4 sentences citing the specific resource,
-              condition, and log snippet that points at the cause. Quote log
-              lines inline with backticks.}
-
-              **Suggested next step:** {one actionable sentence}
-
-            Write only these three paragraphs. A later CI step adds the heading,
-            commit, run link and comment markers, then publishes the result.
-            Your only output is `/tmp/diagnosis.md`; do NOT post comments, touch
-            the step summary, or write anywhere else.
+            The marker lines are required — a later CI step uses them to anchor
+            the published comment. Your only output is `/tmp/diagnosis.md`; do
+            NOT post comments, touch the step summary, or write anywhere else.
+            A separate CI step publishes the result.
           # Rules containing spaces MUST be quoted.
           claude_args: |
             --model claude-sonnet-5-5
@@ -721,39 +735,28 @@ jobs:
 
       # Runs even if the Claude step errored or hit its turn cap.
       - name: Publish diagnosis
-        if: ${{ !cancelled() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened' }}
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && (github.event.action == 'opened' || github.event.action == 'ready_for_review') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           MODE: ${{ matrix.mode }}
-          PHASE: ${{ steps.phase.outputs.phase }}
-          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
-          RUN_ID: ${{ github.run_id }}
           MARKER: "<!-- claude-integration-${{ matrix.mode }}-diagnosis -->"
           END_MARKER: "<!-- /claude-integration-${{ matrix.mode }}-diagnosis -->"
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          BODY=/tmp/diagnosis.md
-          DIAG=/tmp/diagnosis-comment.md
-          if [ ! -s "$BODY" ]; then
-            echo "Automated inspection did not complete. Triage manually from the run and support bundle." > "$BODY"
-          fi
-          {
+          DIAG=/tmp/diagnosis.md
+          if [ ! -s "$DIAG" ]; then
             printf '%s\n' \
               "$MARKER" \
               "> [!CAUTION]" \
               ">" \
-              "> ## 🩺 Integration diagnosis — mode: \`$MODE\`, phase: \`$PHASE\`" \
+              "> ## 🩺 Integration diagnosis — mode: \`$MODE\`" \
               ">" \
-              "> **Commit:** \`${COMMIT_SHA:0:7}\` · **Run:** [#$RUN_ID]($RUN_URL)" \
-              ">"
-            awk '{ print "> " $0 }' "$BODY"
-            printf '%s\n' \
-              ">" \
-              "> _Support bundle attached to the run artifacts._" \
-              "$END_MARKER"
-          } > "$DIAG"
+              "> Automated inspection did not complete. See the [run]($RUN_URL)" \
+              "> and the uploaded support bundle for manual triage." \
+              "$END_MARKER" > "$DIAG"
+          fi
           {
             echo "## Integration diagnosis — mode: $MODE"
             cat "$DIAG"
