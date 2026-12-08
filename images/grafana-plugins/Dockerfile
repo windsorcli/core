@@ -1,7 +1,7 @@
 # Grafana plugins that core mounts as an image volume, one directory for each plugin.
 # Run task grafana:plugins after each change to this file. The task sets each checksum and the image tag and digest.
 
-FROM --platform=$BUILDPLATFORM docker.io/library/alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS fetch
+FROM --platform=$BUILDPLATFORM docker.io/library/alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS fetch
 
 # Each plugin MUST support the Grafana version in kustomize/observability/install/grafana/helm-release.yaml.
 # renovate: datasource=github-releases depName=quickwit-oss/quickwit-datasource
