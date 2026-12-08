@@ -11,6 +11,34 @@ when: virtualization.enabled == true
 requires:
   - when: platform == 'docker' && virtualization.kubevirt.emulation != true
     message: "virtualization.enabled on platform docker needs virtualization.kubevirt.emulation: true"
+  - when: virtualization.kubevirt.cdi == false && len(virtualization.vms ?? {}) > 0
+    message: "virtualization.vms needs virtualization.kubevirt.cdi: true."
+  - when: >-
+      any(values(virtualization.vms ?? {}), any(#.host_devices ?? [], let name = #;
+        !any(virtualization.kubevirt.host_devices ?? [], #.resource == name)))
+    message: Each virtualization.vms host_devices entry must be a resource in virtualization.kubevirt.host_devices.
+  - when: >-
+      platform == 'metal' && any(values(virtualization.vms ?? {}), let vm = #;
+        !any(concat(toPairs(cluster.controlplanes.nodes ?? {}), toPairs(cluster.workers.nodes ?? {})),
+          (get(#, 1).hostname ?? get(#, 0)) == vm.node))
+    message: Each virtualization.vms node must be the hostname of a node in cluster.controlplanes.nodes or cluster.workers.nodes.
+  - when: >-
+      any(virtualization.kubevirt.host_devices ?? [], let selector = #.selector;
+        !any(concat(
+          map(values(cluster.controlplanes.nodes ?? {}), #.devices.vfio ?? cluster.controlplanes.devices.vfio ?? devices.vfio ?? []),
+          map(values(cluster.workers.nodes ?? {}), #.devices.vfio ?? cluster.workers.devices.vfio ?? devices.vfio ?? [])),
+          selector in #))
+    message: Each virtualization.kubevirt.host_devices selector must be in devices.vfio of a node.
+  - when: >-
+      any(values(virtualization.vms ?? {}), let vm = #; vm.cpu.dedicated == true &&
+        !any(concat(toPairs(cluster.controlplanes.nodes ?? {}), toPairs(cluster.workers.nodes ?? {})),
+          (get(#, 1).hostname ?? get(#, 0)) == vm.node && (get(#, 1).cpu_manager.policy ?? 'none') == 'static'))
+    message: "virtualization.vms cpu.dedicated: true needs cpu_manager.policy: static on the VM's node."
+  - when: >-
+      any(values(virtualization.vms ?? {}), let vm = #; (vm.memory.hugepages ?? '') != '' &&
+        !any(concat(toPairs(cluster.controlplanes.nodes ?? {}), toPairs(cluster.workers.nodes ?? {})),
+          (get(#, 1).hostname ?? get(#, 0)) == vm.node && get(get(#, 1).hugepages ?? {}, '1Gi') != nil))
+    message: virtualization.vms memory.hugepages needs hugepages.1Gi on the VM's node.
 
 # Config
 # =============================================================================

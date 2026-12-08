@@ -116,6 +116,7 @@ flux:
 - Cloud nodes need a size that exposes KVM: a nested-virtualization size on Azure or GCP, or a `.metal` instance type on AWS.
 - Live migration needs a `ReadWriteMany` volume for each disk. VM disks use the default StorageClass unless the claim names another, so a VM on `ReadWriteOnce` disks restarts to move between nodes.
 - If a DataVolume stays in `WaitForFirstConsumer`, start a VM that uses it. CDI imports into a `WaitForFirstConsumer` StorageClass only after a pod consumes the claim.
+- If a VM's disk size or storage class changes, CDI rejects the DataVolume update and the `vms` ResourceSet fails. Restore the old value.
 - virt-operator schedules only on control-plane nodes.
 
 ## Security
