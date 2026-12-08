@@ -280,7 +280,7 @@ jobs:
   # then applies HEAD on top without reinit. registry runs fresh with every
   # chart and image pulled from a workstation registry.
   # Each leg is a checked-in context under contexts/<name>/values.yaml:
-  # monk (fresh, identity, lean),
+  # monk (fresh, identity, mqtt, lean),
   # brodie (upgrade), butcher (registry, flannel and envoy).
   integration:
     name: Integration (${{ matrix.name }})
