@@ -1,0 +1,14 @@
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: keycloak-realm
+  namespace: system-identity
+spec:
+  template:
+    spec:
+      containers:
+        - name: import
+          env:
+            - name: OAUTH2_PROXY_REDIRECT_URI
+              value: ${oauth2_proxy_redirect_uri}

@@ -1926,6 +1926,18 @@ properties:
           minimum: 1
           maximum: 65535
         description: Map of bench-side listen port to in-cluster NodePort, used by host-level forwarders (e.g. hyperv portproxy + firewall) to expose the gateway on a "real" port like 80/443 from the host machine while the cluster keeps NodePort allocations in the 30000-32767 range. Keyed by the host listen port (e.g. 80), value is the cluster NodePort (e.g. 30080). Keys and values are both bounded to the 1-65535 TCP port range.
+      forward_auth:
+        type: object
+        properties:
+          enabled:
+            type: boolean
+            default: false
+            description: Require an identity login on labeled HTTPRoutes on the internal gateway.
+          client_secret:
+            type: string
+            sensitive: true
+            description: Secret of the oauth2-proxy client at your provider, with identity.driver oidc.
+        additionalProperties: false
     additionalProperties: false
 
   tunnel:

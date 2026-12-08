@@ -1,0 +1,18 @@
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: oauth2-proxy
+  namespace: system-gateway
+spec:
+  interval: 10m
+  timeout: 3m
+  url: ${chart_registry:=oci://ghcr.io/oauth2-proxy/charts}/oauth2-proxy
+  ref:
+    # artifact: type=chart name=oauth2-proxy repo=oci://ghcr.io/oauth2-proxy/charts
+    tag: 10.7.4
+    digest: sha256:19cad18923d14b68602df3fff21a3bf86b7d8796d49b6a177b5bc875359e433f
+  insecure: ${chart_registry_insecure:=false}
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
