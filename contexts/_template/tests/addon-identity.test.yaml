@@ -585,6 +585,70 @@ cases:
             - components:
                 - keycloak/realm/clients/kubernetes
 
+  # A declared client reaches the realm Job env as compact JSON.
+  - name: declared realm clients render as json for the realm job
+    values:
+      platform: metal
+      dns:
+        domain: example.local
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      identity:
+        enabled: true
+        clients:
+          home:
+            namespace: system-home
+            redirect_uris:
+              - https://home.example.local/callback
+    expect:
+      flux:
+        - name: identity
+          resources:
+            - components:
+                - keycloak/realm
+              substitutions:
+                keycloak_clients: '{"home":{"namespace":"system-home","redirect_uris":["https://home.example.local/callback"]}}'
+
+  - name: a client id that keycloak owns fails composition
+    values:
+      platform: metal
+      dns:
+        domain: example.local
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      identity:
+        enabled: true
+        clients:
+          realm-management:
+            namespace: system-home
+            redirect_uris:
+              - https://home.example.local/callback
+    expectError: true
+
+  - name: no declared clients renders an empty json map
+    values:
+      platform: metal
+      dns:
+        domain: example.local
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      identity:
+        enabled: true
+    expect:
+      flux:
+        - name: identity
+          resources:
+            - components:
+                - keycloak/realm
+              substitutions:
+                keycloak_clients: '{}'
+
   # External OIDC issuer (driver oidc): host nothing — no operator, no server, no
   # realm, no CRDs. Consumers read identity_provider.issuer instead.
   - name: oidc driver hosts nothing and skips keycloak crds
@@ -603,6 +667,11 @@ cases:
         driver: oidc
         oidc:
           issuer: https://sso.corp/realms/platform
+        clients:
+          home:
+            namespace: system-home
+            redirect_uris:
+              - https://home.example.local/callback
     exclude:
       flux:
         - name: identity

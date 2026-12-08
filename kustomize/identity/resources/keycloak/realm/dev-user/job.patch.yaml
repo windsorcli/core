@@ -7,7 +7,9 @@ metadata:
 spec:
   template:
     spec:
-      containers:
+      initContainers:
+        # Listing merge keeps it ahead of import.
+        - name: merge
         - name: import
           env:
             - name: DEV_ADMIN_PASSWORD

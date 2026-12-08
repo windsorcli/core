@@ -1,10 +1,6 @@
 ---
-# Applies the platform realm with keycloak-config-cli. The init container merges
-# the fragments in the keycloak-realm ConfigMap into one realm, and the import
-# creates, updates and removes what that realm defines. The ConfigMap name hash
-# and the env change when a fragment or a value changes, so Flux recreates the Job.
-# Fragments read values as $(env:NAME), never as Flux variables: a Flux variable
-# in the ConfigMap changes no hash and leaves the Job in place.
+# Applies the platform realm with keycloak-config-cli, then writes each confidential client's Secret.
+# Fragments read values as $(env:NAME): a Flux variable in the ConfigMap changes no name hash.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -20,6 +16,7 @@ spec:
         app.kubernetes.io/name: keycloak-realm
     spec:
       restartPolicy: OnFailure
+      serviceAccountName: keycloak-realm
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
@@ -32,9 +29,39 @@ spec:
           # artifact: type=image name=ghcr.io/windsorcli/utils
           image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
           command: ["/bin/sh", "-c"]
-          # Deep-merges the fragments and appends their lists, in file name order.
+          # Renders KEYCLOAK_CLIENTS as a fragment, then deep-merges the fragments and appends their lists.
           args:
-            - yq eval-all '. as $f ireduce ({}; . *+ $f)' /fragments/*.yaml > /realm/realm.yaml
+            - |
+              set -e
+              printf '%s' "$KEYCLOAK_CLIENTS" | jq '{clients: [to_entries[] | {
+                clientId: .key,
+                enabled: true,
+                protocol: "openid-connect",
+                publicClient: (.value.public == true),
+                standardFlowEnabled: true,
+                directAccessGrantsEnabled: false,
+                attributes: (if .value.public == true then {"pkce.code.challenge.method": "S256"} else {} end),
+                redirectUris: .value.redirect_uris,
+                webOrigins: (.value.web_origins // []),
+                defaultClientScopes: ["profile", "email", "roles", "basic"],
+                protocolMappers: [{
+                  name: "groups",
+                  protocol: "openid-connect",
+                  protocolMapper: "oidc-group-membership-mapper",
+                  config: {
+                    "full.path": "false",
+                    "id.token.claim": "true",
+                    "access.token.claim": "true",
+                    "userinfo.token.claim": "true",
+                    "claim.name": "groups"
+                  }
+                }]
+              }]}' > /realm/declared.json
+              yq eval-all -o yaml '. as $f ireduce ({}; . *+ $f)' /fragments/*.yaml /realm/declared.json > /realm/realm.yaml
+          env:
+            - name: KEYCLOAK_CLIENTS
+              # The leading space keeps the quoted value a string through kustomize.
+              value: ' ${keycloak_clients}'
           resources:
             requests:
               cpu: 10m
@@ -52,7 +79,6 @@ spec:
               mountPath: /fragments
             - name: realm
               mountPath: /realm
-      containers:
         - name: import
           # artifact: type=image name=ghcr.io/windsorcli/keycloak-config-cli
           image: ghcr.io/windsorcli/keycloak-config-cli:6.5.1-r1@sha256:9924127dbdc46e8989192bff1c0b3453ae6d6778bb7ad8f4779a9e41d55a4a69
@@ -101,7 +127,107 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
+      containers:
+        - name: secrets
+          # artifact: type=image name=ghcr.io/windsorcli/utils
+          image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+          command: ["/bin/sh", "-c"]
+          # Retries until each client's namespace and RoleBinding let the Secret apply.
+          args:
+            - |
+              set -eu -o pipefail
+              api="$KEYCLOAK_URL/admin/realms/$KEYCLOAK_REALM"
+
+              write_secret() {
+                token=$(printf '%s' "$KEYCLOAK_PASSWORD" |
+                  curl -fsS "$KEYCLOAK_URL/realms/master/protocol/openid-connect/token" \
+                    -d grant_type=password -d client_id=admin-cli \
+                    --data-urlencode "username=$KEYCLOAK_USER" --data-urlencode password@- |
+                  jq -er .access_token)
+                auth="Authorization: Bearer $token"
+                uuid=$(curl -fsS -H "$auth" "$api/clients?clientId=$1" | jq -er '.[0].id')
+                curl -fsS -H "$auth" "$api/clients/$uuid/client-secret" |
+                  jq --arg name "$1-oidc" --arg namespace "$2" '{
+                    apiVersion: "v1",
+                    kind: "Secret",
+                    metadata: {name: $name, namespace: $namespace},
+                    stringData: {"client-secret": (.value // error("client has no secret"))}
+                  }' |
+                  kubectl apply --server-side --force-conflicts --field-manager=keycloak-realm -f -
+              }
+
+              printf '%s' "$KEYCLOAK_CLIENTS" |
+                jq -r 'to_entries[] | select(.value.public != true) | "\(.key) \(.value.namespace)"' > /tmp/pending
+              while [ -s /tmp/pending ]; do
+                : > /tmp/failed
+                while read -r client namespace; do
+                  # A subshell outside an if list keeps errexit on inside write_secret.
+                  set +e
+                  (set -e; write_secret "$client" "$namespace" </dev/null)
+                  status=$?
+                  set -e
+                  [ "$status" -eq 0 ] || echo "$client $namespace" >> /tmp/failed
+                done < /tmp/pending
+                mv /tmp/failed /tmp/pending
+                [ ! -s /tmp/pending ] || sleep 10
+              done
+          env:
+            - name: KEYCLOAK_CLIENTS
+              # The leading space keeps the quoted value a string through kustomize.
+              value: ' ${keycloak_clients}'
+            - name: KEYCLOAK_URL
+              value: http://keycloak-service.system-identity:8080
+            - name: KEYCLOAK_REALM
+              value: ${keycloak_realm}
+            - name: KEYCLOAK_USER
+              valueFrom:
+                secretKeyRef:
+                  name: ${keycloak_admin_secret}
+                  key: username
+            - name: KEYCLOAK_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ${keycloak_admin_secret}
+                  key: password
+            - name: HOME
+              value: /tmp
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: token
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+            - name: secrets-tmp
+              mountPath: /tmp
       volumes:
+        # Only the secrets container gets an API token.
+        - name: token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef:
+                        fieldPath: metadata.namespace
+        - name: secrets-tmp
+          emptyDir: {}
         - name: fragments
           configMap:
             name: keycloak-realm

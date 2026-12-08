@@ -6,6 +6,18 @@ metadata:
 
 when: identity.enabled == true
 
+# Requires
+# =============================================================================
+requires:
+  # Covers facet-written identity.clients entries.
+  - when: >-
+      (identity.driver ?? 'keycloak') == 'keycloak' &&
+      any(keys(identity.clients ?? {}), # in ['grafana', 'kubernetes', 'account', 'account-console',
+      'admin-cli', 'broker', 'realm-management', 'security-admin-console'])
+    message: >-
+      identity.clients cannot declare grafana, kubernetes, account, account-console, admin-cli, broker,
+      realm-management or security-admin-console. Core and Keycloak own these client IDs.
+
 # Config
 # =============================================================================
 config:
@@ -138,7 +150,8 @@ flux:
           keycloak_realm: "${identity.keycloak.realm ?? 'platform'}"
 
   # Platform realm with the security baseline and RBAC groups, applied by a
-  # keycloak-config-cli Job. Each consumer's clients/ component adds its OIDC client.
+  # keycloak-config-cli Job. Core's own clients are clients/ components.
+  # Other blueprints declare clients in identity.clients.
   - name: identity
     when: (identity.driver ?? 'keycloak') == 'keycloak'
     resources:
@@ -158,6 +171,8 @@ flux:
           # Grafana client values for the realm Job env.
           grafana_url: "${grafana_effective.url ?? ''}"
           grafana_redirect_uri: "${(grafana_effective.url ?? '') + '/login/generic_oauth'}"
+          # identity.clients as compact JSON for the realm Job env.
+          keycloak_clients: "${jsonString(identity.clients ?? {})}"
           # Admin credentials the realm Job uses: the supplied bootstrap admin, else the operator's.
           keycloak_admin_secret: "${(identity_admin.password ?? '') != '' ? 'keycloak-bootstrap-admin' : 'keycloak-initial-admin'}"
 
