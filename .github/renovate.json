@@ -15,6 +15,7 @@
         "github-actions"
       ],
       "pinDigests": true,
+      "minimumReleaseAge": "7 days",
       "enabled": true,
       "automerge": true,
       "automergeType": "pr",
@@ -25,6 +26,11 @@
       "labels": [
         "dependencies"
       ]
+    },
+    {
+      "description": "Wait 7 days before taking an aqua package release",
+      "matchFileNames": ["aqua.yaml"],
+      "minimumReleaseAge": "7 days"
     },
     {
       "description": "Keep Terraform on the 1.12 line for OpenTofu compatibility; allow 1.12.x patches, block 1.13+",
@@ -58,7 +64,7 @@
     {
       "matchDatasources": ["terraform-provider"],
       "rangeStrategy": "pin",
-      "automerge": true,
+      "automerge": false,
       "automergeType": "pr",
       "automergeStrategy": "squash",
       "labels": [
@@ -249,6 +255,27 @@
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["windsorcli/action"],
       "enabled": false
+    },
+    {
+      "description": [
+        "Review Terraform provider updates by hand after 7 days",
+        "The three review rules MUST stay after every rule that sets automerge"
+      ],
+      "matchDatasources": ["terraform-provider"],
+      "minimumReleaseAge": "7 days",
+      "automerge": false
+    },
+    {
+      "description": "Review HashiCorp releases by hand after 7 days",
+      "matchPackageNames": ["hashicorp/**"],
+      "minimumReleaseAge": "7 days",
+      "automerge": false
+    },
+    {
+      "description": "Review lock file maintenance by hand",
+      "matchUpdateTypes": ["lockFileMaintenance"],
+      "minimumReleaseAge": "7 days",
+      "automerge": false
     }
   ],
   "customManagers": [
@@ -466,6 +493,7 @@
   "prConcurrentLimit": 20,
   "prHourlyLimit": 5,
   "platformAutomerge": true,
+  "internalChecksFilter": "strict",
   "rebaseWhen": "conflicted",
   "addLabels": [
     "dependencies"

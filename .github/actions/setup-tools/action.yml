@@ -20,7 +20,7 @@ inputs:
     description: Comma-separated list of tools to install (e.g. "terraform,flux,kubectl").
     required: true
   terraform_version:
-    description: Terraform version to install. "min" installs the pinned minimum, "latest" the newest release, or give an exact version.
+    description: Terraform version to install. "min" installs the pinned minimum, or give an exact version.
     default: min
 
 runs:
@@ -35,11 +35,12 @@ runs:
         TERRAFORM_MIN: 1.12.2
         REQUESTED: ${{ inputs.terraform_version }}
       run: |
-        if [ "$REQUESTED" = "min" ]; then
-          echo "version=$TERRAFORM_MIN" >> "$GITHUB_OUTPUT"
-        else
-          echo "version=$REQUESTED" >> "$GITHUB_OUTPUT"
+        [ "$REQUESTED" = "min" ] && REQUESTED="$TERRAFORM_MIN"
+        if ! [[ "$REQUESTED" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::terraform_version MUST be \"min\" or an exact version, got \"$REQUESTED\""
+          exit 1
         fi
+        echo "version=$REQUESTED" >> "$GITHUB_OUTPUT"
 
     - name: Setup Terraform
       if: contains(format(',{0},', inputs.tools), ',terraform,')
