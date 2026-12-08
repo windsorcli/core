@@ -43,6 +43,29 @@ spec:
                     values:
                       - system
       initContainers:
+        # Copies the broker binary out of /usr/sbin, which a host AppArmor profile for mosquitto confines.
+        - name: install
+          # artifact: type=image name=docker.io/library/eclipse-mosquitto
+          image: docker.io/library/eclipse-mosquitto:2.0.23@sha256:6a332cc7a8dbe011cbc076180cbb76b37c6f0f55809682ea08e7980ef0112ad9
+          command:
+            - cp
+            - /usr/sbin/mosquitto
+            - /mosquitto/bin/mosquitto
+          resources:
+            requests:
+              cpu: 10m
+              memory: 8Mi
+            limits:
+              memory: 16Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: bin
+              mountPath: /mosquitto/bin
         # Reconciles MQTTUser claims into the password and ACL files and sends SIGHUP to mosquitto on change.
         - name: driver
           # artifact: type=image name=docker.io/library/python
@@ -103,7 +126,7 @@ spec:
           # artifact: type=image name=docker.io/library/eclipse-mosquitto
           image: docker.io/library/eclipse-mosquitto:2.0.23@sha256:6a332cc7a8dbe011cbc076180cbb76b37c6f0f55809682ea08e7980ef0112ad9
           command:
-            - /usr/sbin/mosquitto
+            - /mosquitto/bin/mosquitto
             - -c
             - /mosquitto/config/mosquitto.conf
           ports:
@@ -138,6 +161,9 @@ spec:
               drop:
                 - ALL
           volumeMounts:
+            - name: bin
+              mountPath: /mosquitto/bin
+              readOnly: true
             - name: config
               mountPath: /mosquitto/config
               readOnly: true
@@ -150,6 +176,9 @@ spec:
             - name: data
               mountPath: /mosquitto/data
       volumes:
+        - name: bin
+          emptyDir:
+            sizeLimit: 4Mi
         - name: config
           configMap:
             name: mosquitto-config
