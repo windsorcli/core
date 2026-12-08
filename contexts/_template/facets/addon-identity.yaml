@@ -151,8 +151,9 @@ flux:
           - "${observability.enabled == true && observability.grafana.sso != false ? 'keycloak/realm/clients/grafana' : ''}"
           # kube-apiserver OIDC client, on when cluster.oidc is on.
           - "${cluster.oidc.enabled == true && (cluster.oidc.client_id ?? 'kubernetes') == 'kubernetes' ? 'keycloak/realm/clients/kubernetes' : ''}"
-          # Dev-only admin/viewer users.
+          # oauth2-proxy client, on when gateway.forward_auth.enabled is.
           - "${gateway.forward_auth.enabled == true ? 'keycloak/realm/clients/oauth2-proxy' : ''}"
+          # Dev-only admin/viewer users.
           - "${dev == true ? 'keycloak/realm/dev-user' : ''}"
         timeout: 10m
         interval: 5m
