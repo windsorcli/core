@@ -656,9 +656,14 @@ jobs:
             helmreleases, non-running pods, recent Warning events) and the
             failed-test log tail. It is only a starting point — not the answer.
 
-            From there, investigate the live cluster yourself. All
-            kubectl/talosctl commands MUST be prefixed with `windsor exec --`
-            (bare kubectl gets connection-refused in this repo). Follow the
+            From there, investigate the live cluster yourself. Every cluster
+            command MUST start with `windsor exec --`, the tool, then one of
+            these verbs, with all flags after the verb:
+              - `kubectl`: get, describe, logs, events, top, explain,
+                api-resources
+              - `flux`: get, logs, events, tree
+              - `talosctl`: get, logs, dmesg
+            Anything else is denied, as is any `--kube*` flag. Follow the
             failure down its causal chain until you can name the specific
             broken object and *why* it broke — e.g. a red Kustomization → the
             HelmRelease or objects it owns → the pods → their logs
@@ -711,11 +716,18 @@ jobs:
             the published comment. Your only output is `/tmp/diagnosis.md`; do
             NOT post comments, touch the step summary, or write anywhere else.
             A separate CI step publishes the result.
+          # Rules containing spaces MUST be quoted.
           claude_args: |
             --model claude-sonnet-5-5
             --max-turns 50
-            --allowedTools Read,Write,Bash(cat:*),Bash(windsor exec:*),Bash(tail:*),Bash(head:*),Bash(grep:*),Bash(jq:*)
-            --disallowedTools WebSearch,WebFetch
+            --allowedTools "Read,Edit(//tmp/diagnosis.md),Bash(cat:*),Bash(tail:*),Bash(head:*),Bash(grep:*),Bash(jq:*)"
+            --allowedTools "Bash(windsor exec -- kubectl get:*),Bash(windsor exec -- kubectl describe:*),Bash(windsor exec -- kubectl logs:*)"
+            --allowedTools "Bash(windsor exec -- kubectl events:*),Bash(windsor exec -- kubectl top:*),Bash(windsor exec -- kubectl explain:*)"
+            --allowedTools "Bash(windsor exec -- kubectl api-resources:*)"
+            --allowedTools "Bash(windsor exec -- flux get:*),Bash(windsor exec -- flux logs:*)"
+            --allowedTools "Bash(windsor exec -- flux events:*),Bash(windsor exec -- flux tree:*)"
+            --allowedTools "Bash(windsor exec -- talosctl get:*),Bash(windsor exec -- talosctl logs:*),Bash(windsor exec -- talosctl dmesg:*)"
+            --disallowedTools "WebSearch,WebFetch,Bash(windsor exec *--kube*)"
 
       # Runs even if the Claude step errored or hit its turn cap.
       - name: Publish diagnosis
@@ -741,8 +753,6 @@ jobs:
               "> and the uploaded support bundle for manual triage." \
               "$END_MARKER" > "$DIAG"
           fi
-          mkdir -p support-bundles
-          cp "$DIAG" "support-bundles/claude-$MODE-investigation.md" || true
           {
             echo "## Integration diagnosis — mode: $MODE"
             cat "$DIAG"
