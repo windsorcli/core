@@ -17,7 +17,7 @@ Keycloak has no first-party Helm chart, so the operator's Deployment/RBAC is
 vendored verbatim (`install/keycloak-operator/operator.yaml`) and its CRDs are
 vendored through the `crds:` layer (`kustomize/crds/keycloak-26.7.0`). Both come
 from the same `keycloak-k8s-resources` release and are kept in lockstep by
-`kustomize/crds/sources.yaml`. The operator does not manage its own CRDs.
+`vendor.yaml`. The operator does not manage its own CRDs.
 
 ## Architecture
 
@@ -423,5 +423,5 @@ JSON6902 patch enabling Keycloak's own server and user-event metrics (`metrics-e
 ## See also
 
 - [contexts/_template/facets/addon-identity.yaml](../../contexts/_template/facets/addon-identity.yaml) for the canonical wiring.
-- [kustomize/crds/sources.yaml](../crds/sources.yaml) for the vendored operator + CRD versions.
+- [vendor.yaml](../../vendor.yaml) for the vendored operator + CRD versions.
 - Related add-ons: [database](../database/) (backing Postgres), [gateway](../gateway/) (ingress + TLS).

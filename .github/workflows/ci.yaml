@@ -86,23 +86,9 @@ jobs:
       - name: Run terraform fmt
         run: terraform fmt -check -recursive
 
-      # Regenerate vendored files from source.yaml and fail if the tree drifts.
-      - name: Validate vendored assets
-        run: |
-          task dashboards
-          if ! git diff --quiet || [ -n "$(git status --porcelain)" ]; then
-            echo "::error::Vendored files are out of sync with source.yaml"
-            echo ""
-            echo "Changed/untracked files:"
-            git status --short
-            echo ""
-            echo "Run 'task dashboards' locally and commit the changes."
-            exit 1
-          fi
-
-      # Fail if kustomize/crds/ has drifted from crds/sources.yaml.
-      - name: Validate vendored CRDs
-        run: task crds:check
+      # Fail if a vendored file differs from its source in vendor.yaml.
+      - name: Validate vendored files
+        run: task vendor:check
 
       # Fail if a Helm chart source breaks the charts.registry layout.
       - name: Validate chart sources

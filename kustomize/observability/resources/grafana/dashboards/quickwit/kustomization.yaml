@@ -4,8 +4,8 @@ kind: Component
 # Quickwit dashboards
 # Infrastructure: indexers, searchers, metastore, ingesters (vendored)
 #
-# Run: task dashboards
-# See: source.yaml for provenance
+# Run: task vendor
+# See: vendor.yaml for provenance
 
 configMapGenerator:
   - name: grafana-dashboards-quickwit
