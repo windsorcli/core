@@ -694,28 +694,18 @@ jobs:
 
             ## Diagnosis format (write to /tmp/diagnosis.md)
 
-              <!-- claude-integration-${{ matrix.mode }}-diagnosis -->
-              > [!CAUTION]
-              >
-              > ## 🩺 Integration diagnosis — mode: `${{ matrix.mode }}`, phase: `${{ steps.phase.outputs.phase }}`
-              >
-              > **Commit:** `<first 7 characters of ${{ github.event.pull_request.head.sha }}>` · **Run:** [#${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
-              >
-              > **Likely cause:** {one sentence}
-              >
-              > **Evidence:** {2-4 sentences citing the specific resource,
-              > condition, and log snippet that points at the cause. Quote log
-              > lines inline with backticks.}
-              >
-              > **Suggested next step:** {one actionable sentence}
-              >
-              > _Support bundle attached to the run artifacts._
-              <!-- /claude-integration-${{ matrix.mode }}-diagnosis -->
+              **Likely cause:** {one sentence}
 
-            The marker lines are required — a later CI step uses them to anchor
-            the published comment. Your only output is `/tmp/diagnosis.md`; do
-            NOT post comments, touch the step summary, or write anywhere else.
-            A separate CI step publishes the result.
+              **Evidence:** {2-4 sentences citing the specific resource,
+              condition, and log snippet that points at the cause. Quote log
+              lines inline with backticks.}
+
+              **Suggested next step:** {one actionable sentence}
+
+            Write only these three paragraphs. A later CI step adds the heading,
+            commit, run link and comment markers, then publishes the result.
+            Your only output is `/tmp/diagnosis.md`; do NOT post comments, touch
+            the step summary, or write anywhere else.
           # Rules containing spaces MUST be quoted.
           claude_args: |
             --model claude-sonnet-5-5
@@ -737,22 +727,33 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           MODE: ${{ matrix.mode }}
+          PHASE: ${{ steps.phase.outputs.phase }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
           MARKER: "<!-- claude-integration-${{ matrix.mode }}-diagnosis -->"
           END_MARKER: "<!-- /claude-integration-${{ matrix.mode }}-diagnosis -->"
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          DIAG=/tmp/diagnosis.md
-          if [ ! -s "$DIAG" ]; then
+          BODY=/tmp/diagnosis.md
+          DIAG=/tmp/diagnosis-comment.md
+          if [ ! -s "$BODY" ]; then
+            echo "Automated inspection did not complete. Triage manually from the run and support bundle." > "$BODY"
+          fi
+          {
             printf '%s\n' \
               "$MARKER" \
               "> [!CAUTION]" \
               ">" \
-              "> ## 🩺 Integration diagnosis — mode: \`$MODE\`" \
+              "> ## 🩺 Integration diagnosis — mode: \`$MODE\`, phase: \`$PHASE\`" \
               ">" \
-              "> Automated inspection did not complete. See the [run]($RUN_URL)" \
-              "> and the uploaded support bundle for manual triage." \
-              "$END_MARKER" > "$DIAG"
-          fi
+              "> **Commit:** \`${COMMIT_SHA:0:7}\` · **Run:** [#$RUN_ID]($RUN_URL)" \
+              ">"
+            awk '{ print "> " $0 }' "$BODY"
+            printf '%s\n' \
+              ">" \
+              "> _Support bundle attached to the run artifacts._" \
+              "$END_MARKER"
+          } > "$DIAG"
           {
             echo "## Integration diagnosis — mode: $MODE"
             cat "$DIAG"
