@@ -700,8 +700,8 @@ jobs:
           done
           job_id=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
             --jq ".jobs[] | select(.name == \"$JOB_NAME\") | .id")
-          gh api "repos/$GH_REPO/actions/jobs/$job_id/logs" \
-            | grep -m1 -B 120 '##\[error\]' > /tmp/triage/failed-step.log \
+          gh api "repos/$GH_REPO/actions/jobs/$job_id/logs" > "$RUNNER_TEMP/job.log" || true
+          grep -m1 -B 120 '##\[error\]' "$RUNNER_TEMP/job.log" > /tmp/triage/failed-step.log \
             || echo "(no failed-step log available)" > /tmp/triage/failed-step.log
 
       - name: Investigate failure with Claude
