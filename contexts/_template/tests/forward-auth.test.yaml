@@ -1,0 +1,176 @@
+# Forward auth on the internal gateway: gateway.forward_auth in option-gateway.yaml
+# and the oauth2-proxy realm client in addon-identity.yaml.
+
+x-defaults:
+  base: &base
+    platform: metal
+    network:
+      cidr_block: 10.5.0.0/16
+      loadbalancer_ips:
+        start: "10.5.1.20"
+        end: "10.5.1.100"
+    cluster:
+      driver: talos
+      controlplanes:
+        nodes:
+          controlplane-1:
+            endpoint: 10.5.0.10:50000
+            node: 10.5.0.10
+            hostname: controlplane-1
+    dns:
+      private_domain: example.internal
+    gateway:
+      driver: envoy
+      internal:
+        ip: "10.5.1.10"
+      forward_auth:
+        enabled: true
+    identity:
+      enabled: true
+
+cases:
+  - name: keycloak driver deploys oauth2-proxy and the realm client
+    values:
+      <<: *base
+    expect:
+      flux:
+        - name: forward-auth
+          install:
+            components:
+              - oauth2-proxy
+              - oauth2-proxy/keycloak
+            substitutions:
+              forward_auth_domain: example.internal
+              forward_auth_backchannel_issuer: http://keycloak-service.system-identity:8080/realms/platform
+          resources:
+            - dependsOn:
+                - gateway-resources-internal
+                - policy-install
+              components:
+                - gateway
+                - policy
+        - name: identity
+          resources:
+            - dependsOn:
+                - gateway-install
+              components:
+                - keycloak/realm
+                - keycloak/realm/clients/oauth2-proxy
+              substitutions:
+                oauth2_proxy_redirect_uri: https://auth.example.internal/oauth2/callback
+
+  - name: oidc driver uses discovery and no realm client
+    values:
+      <<: *base
+      gateway:
+        driver: envoy
+        internal:
+          ip: "10.5.1.10"
+        forward_auth:
+          enabled: true
+          client_secret: s3cret
+      identity:
+        enabled: true
+        driver: oidc
+        oidc:
+          issuer: https://idp.example.com
+    expect:
+      flux:
+        - name: forward-auth
+          install:
+            components:
+              - oauth2-proxy
+            substitutions:
+              forward_auth_issuer: https://idp.example.com
+    exclude:
+      flux:
+        - name: forward-auth
+          install:
+            components:
+              - oauth2-proxy/keycloak
+
+  - name: forward auth is off by default
+    values:
+      <<: *base
+      gateway:
+        driver: envoy
+        internal:
+          ip: "10.5.1.10"
+    exclude:
+      flux:
+        - name: forward-auth
+        - name: identity
+          resources:
+            - components:
+                - keycloak/realm/clients/oauth2-proxy
+
+  - name: forward auth with the cilium gateway fails
+    values:
+      <<: *base
+      cluster:
+        driver: talos
+        cni:
+          driver: cilium
+        controlplanes:
+          nodes:
+            controlplane-1:
+              endpoint: 10.5.0.10:50000
+              node: 10.5.0.10
+              hostname: controlplane-1
+      gateway:
+        driver: cilium
+        internal:
+          ip: "10.5.1.10"
+        forward_auth:
+          enabled: true
+    expectError: true
+
+  - name: forward auth without identity fails
+    values:
+      <<: *base
+      identity:
+        enabled: false
+    expectError: true
+
+  - name: forward auth without a private domain fails
+    values:
+      <<: *base
+      dns:
+        public_domain: example.com
+    expectError: true
+
+  - name: forward auth with a one-label private domain fails
+    values:
+      <<: *base
+      dns:
+        private_domain: test
+    expectError: true
+
+  - name: forward auth without policies fails
+    values:
+      <<: *base
+      policies:
+        enabled: false
+    expectError: true
+
+  - name: forward auth with the oidc driver and no client secret fails
+    values:
+      <<: *base
+      identity:
+        enabled: true
+        driver: oidc
+        oidc:
+          issuer: https://idp.example.com
+    expectError: true
+
+  - name: client secret with core keycloak fails
+    values:
+      <<: *base
+      gateway:
+        driver: envoy
+        internal:
+          ip: "10.5.1.10"
+        forward_auth:
+          enabled: true
+          client_secret: s3cret
+    expectError: true

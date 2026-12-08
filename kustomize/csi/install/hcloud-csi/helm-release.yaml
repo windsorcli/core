@@ -53,7 +53,7 @@ spec:
         hcloudCSIDriver:
           name: docker.io/hetznercloud/hcloud-csi-driver
           # artifact: type=image name=docker.io/hetznercloud/hcloud-csi-driver
-          tag: v2.24.3@sha256:3cb24d853d637893512c5a289956c19dd9f5ecefb3ceabb79a42f95fd7614b73
+          tag: v2.25.0@sha256:feecb2cbead3cb0cc82ce7a046ddd7a1aa574319dce17edc71c5f74273fdd3b1
       affinity:
         nodeAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
@@ -89,7 +89,7 @@ spec:
         hcloudCSIDriver:
           name: docker.io/hetznercloud/hcloud-csi-driver
           # artifact: type=image name=docker.io/hetznercloud/hcloud-csi-driver
-          tag: v2.24.3@sha256:3cb24d853d637893512c5a289956c19dd9f5ecefb3ceabb79a42f95fd7614b73
+          tag: v2.25.0@sha256:feecb2cbead3cb0cc82ce7a046ddd7a1aa574319dce17edc71c5f74273fdd3b1
       tolerations:
         - key: CriticalAddonsOnly
           operator: Exists

@@ -123,6 +123,28 @@ requires:
       (gateway_endpoints.internal_enabled == true && (dns.private_domain ?? '') == '' &&
       (gateway.internal.https ?? true) == true && (gateway.internal.tls.cert ?? '') == ''))
     message: A gateway without a domain needs gateway.<name>.tls.cert, or gateway.<name>.https set to false.
+  - when: gateway.forward_auth.enabled == true && gateway.driver == 'cilium'
+    message: gateway.forward_auth.enabled needs gateway.driver envoy.
+  - when: gateway.forward_auth.enabled == true && identity.enabled != true
+    message: gateway.forward_auth.enabled needs identity.enabled true.
+  - when: >-
+      gateway.forward_auth.enabled == true &&
+      (gateway.enabled != true || gateway_endpoints.internal_enabled != true || (dns.private_domain ?? '') == '')
+    message: gateway.forward_auth.enabled needs the internal gateway and dns.private_domain.
+  - when: >-
+      gateway.forward_auth.enabled == true && (dns.private_domain ?? '') != '' &&
+      !((dns.private_domain ?? '') contains '.')
+    message: gateway.forward_auth.enabled needs a dns.private_domain with two or more labels, such as lab.test.
+  - when: gateway.forward_auth.enabled == true && (policies.enabled ?? true) == false
+    message: gateway.forward_auth.enabled needs policies.enabled true, because Kyverno generates the route policies.
+  - when: >-
+      gateway.forward_auth.enabled == true && identity.driver == 'oidc' &&
+      (gateway.forward_auth.client_secret ?? '') == ''
+    message: >-
+      gateway.forward_auth.enabled with identity.driver oidc needs gateway.forward_auth.client_secret. Register
+      the client oauth2-proxy at your provider and set its secret.
+  - when: (identity.driver ?? 'keycloak') == 'keycloak' && (gateway.forward_auth.client_secret ?? '') != ''
+    message: gateway.forward_auth.client_secret is set, but core Keycloak generates the secret. Remove it.
 
 # Config
 # =============================================================================
@@ -376,3 +398,42 @@ flux:
         data:
           tls.crt: ${gateway.internal.tls.cert}
           tls.key: ${gateway.internal.tls.key}
+
+  # oauth2-proxy login for HTTPRoutes on the internal gateway labeled gateway.windsorcli.dev/forward-auth.
+  - name: forward-auth
+    path: gateway/forward-auth
+    when: gateway.enabled == true && gateway.forward_auth.enabled == true
+    dependsOn:
+      - gateway-install
+    install:
+      components:
+        - oauth2-proxy
+        - "${(identity.driver ?? 'keycloak') == 'keycloak' ? 'oauth2-proxy/keycloak' : ''}"
+      substitutions:
+        forward_auth_domain: "${dns.private_domain ?? ''}"
+        # docker-desktop publishes the internal gateway on host port 8443.
+        forward_auth_port: "${workstation.runtime == 'docker-desktop' ? ':8443' : ''}"
+        forward_auth_issuer: "${identity_provider.issuer}"
+        forward_auth_backchannel_issuer: "${identity_provider.backchannel_issuer}"
+      timeout: 10m
+      interval: 5m
+    resources:
+      - dependsOn:
+          - gateway-resources-internal
+          - policy-install
+        components:
+          - gateway
+          - policy
+        substitutions:
+          forward_auth_domain: "${dns.private_domain ?? ''}"
+        timeout: 10m
+        interval: 5m
+
+  # Client secret for identity.driver oidc.
+  - name: forward-auth
+    when: gateway.enabled == true && gateway.forward_auth.enabled == true && identity.driver == 'oidc'
+    secrets:
+      oauth2-proxy:
+        namespaces: [system-gateway]
+        data:
+          client-secret: ${gateway.forward_auth.client_secret}

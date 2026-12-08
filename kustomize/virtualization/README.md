@@ -1,0 +1,149 @@
+---
+title: Virtualization
+description: KubeVirt and the Containerized Data Importer, which run virtual machines on the cluster and import their disk images into volumes.
+---
+
+KubeVirt runs each virtual machine inside a pod, so a VM is scheduled, networked, and given storage like other workloads. The Containerized Data Importer (CDI) fills a PersistentVolumeClaim with a disk image from a URL, a registry, an upload, or another claim.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  flux[Flux kustomize-controller]
+
+  subgraph systemvirtualization[system-virtualization]
+    virtop[Deployment virt-operator]
+    kv[KubeVirt kubevirt]
+    api[Deployment virt-api]
+    ctrl[Deployment virt-controller]
+    handler[DaemonSet virt-handler]
+    cdiop[Deployment cdi-operator]
+    cdi[CDI cdi]
+    cdiwork[Deployments cdi-apiserver,<br/>cdi-deployment, cdi-uploadproxy]
+  end
+
+  vm[VirtualMachine<br/>in a workload namespace]
+  launcher[Pod virt-launcher]
+  dv[DataVolume]
+  pvc[PersistentVolumeClaim<br/>default StorageClass]
+
+  flux ==> virtop & kv & cdiop & cdi
+  kv -.read by.-> virtop
+  cdi -.read by.-> cdiop
+  virtop --> api & ctrl & handler
+  cdiop --> cdiwork
+  vm -.watched by.-> ctrl
+  ctrl --> launcher
+  handler -.starts the guest in.-> launcher
+  dv -.watched by.-> cdiwork
+  cdiwork --> pvc
+  launcher --> pvc
+```
+
+Flux applies the two operators first and the `KubeVirt` and `CDI` resources after them, and each operator deploys its workloads from its resource. The resources Kustomization is ready once both report `Available`. When you create a VirtualMachine, virt-controller creates a virt-launcher pod for it, and virt-handler on that node starts the guest.
+
+## Recipes
+
+### Without CDI
+
+```yaml
+flux:
+  - name: virtualization
+    install:
+      components:
+        - kubevirt
+    resources:
+      - components:
+          - kubevirt
+```
+
+### Software emulation, for amd64 nodes without KVM
+
+```yaml
+flux:
+  - name: virtualization
+    install:
+      components:
+        - kubevirt
+        - cdi
+    resources:
+      - components:
+          - kubevirt
+          - kubevirt/emulation
+          - cdi
+```
+
+## Operations
+
+- If a VM waits with `Insufficient devices.kubevirt.io/kvm`, the node has no `/dev/kvm`. Enable virtualization in the firmware or nested virtualization in the hypervisor. On amd64 nodes you can set `virtualization.kubevirt.emulation: true` instead.
+- If an arm64 VM fails to start with `CPU mode 'host-passthrough' ... is not supported by hypervisor`, the node is using software emulation. arm64 guests need KVM.
+- Cloud nodes need a size that exposes KVM: a nested-virtualization size on Azure or GCP, or a `.metal` instance type on AWS.
+- Live migration needs a `ReadWriteMany` volume for each disk. VM disks use the default StorageClass unless the claim names another, so a VM on `ReadWriteOnce` disks restarts to move between nodes.
+- If a DataVolume stays in `WaitForFirstConsumer`, start a VM that uses it. CDI imports into a `WaitForFirstConsumer` StorageClass only after a pod consumes the claim.
+- virt-operator schedules only on control-plane nodes.
+
+## Security
+
+- `system-virtualization` runs at the `privileged` Pod Security level, because virt-handler runs privileged and mounts host paths.
+- Both operators get cluster-wide RBAC from their upstream manifests.
+- The blueprint adds no route for a VM console, SSH, or the CDI upload proxy. Reach them with `virtctl` through the Kubernetes API.
+
+## Substitutions
+
+None.
+
+## Components
+
+### `install/kubevirt`
+
+_Enabled when `virtualization.enabled: true`._
+
+virt-operator, vendored from the KubeVirt release manifest and moved into `system-virtualization`, with every image it deploys pinned by digest.
+
+### `install/cdi`
+
+_Enabled when `virtualization.kubevirt.cdi` is true (the default)._
+
+cdi-operator, vendored from the CDI release manifest, with the same namespace move and digest pins.
+
+### `install/cdi/prometheus`
+
+_Enabled when `cdi` is installed and `telemetry.metrics.enabled` is true._
+
+Names `system-telemetry` as the monitoring namespace on cdi-operator, so Prometheus can scrape CDI.
+
+### `resources/kubevirt`
+
+_Enabled when `virtualization.enabled: true`._
+
+The `KubeVirt` resource that virt-operator deploys virt-api, virt-controller, and virt-handler from. It turns off virt-template, so the cluster has no `VirtualMachineTemplate` API.
+
+### `resources/kubevirt/emulation`
+
+_Enabled when `virtualization.kubevirt.emulation: true`. Required on `platform: docker`._
+
+Sets `useEmulation`, so guests run in QEMU software emulation on nodes without KVM. Emulated guests run much slower than guests on KVM. Emulation does not work on arm64 nodes, because KubeVirt accepts only the `host-passthrough` CPU mode there and QEMU emulation rejects it.
+
+### `resources/kubevirt/prometheus`
+
+_Enabled when `telemetry.metrics.enabled` is true._
+
+Sets the monitor namespace and Prometheus ServiceAccount on the `KubeVirt` resource, so virt-operator creates its ServiceMonitor in `system-telemetry`.
+
+### `resources/cdi`
+
+_Enabled when `virtualization.kubevirt.cdi` is true (the default)._
+
+The `CDI` resource, with the `HonorWaitForFirstConsumer` feature gate.
+
+## Dependencies
+
+| Add-on | Required when | Reason |
+|---|---|---|
+| `csi` | always | Supplies the StorageClass for VM disks and imports. |
+| `telemetry` | `telemetry.metrics.enabled` | Supplies the `ServiceMonitor` CRD and the Prometheus that scrapes it. |
+
+## See also
+
+- [contexts/_template/facets/addon-virtualization.yaml](../../contexts/_template/facets/addon-virtualization.yaml) for the wiring and `requires:` rules.
+- [KubeVirt user guide](https://kubevirt.io/user-guide/) for VirtualMachine and DataVolume manifests.

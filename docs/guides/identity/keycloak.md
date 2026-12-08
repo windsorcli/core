@@ -126,6 +126,67 @@ OIDC only authenticates users. It grants no permissions, so outside dev you bind
 
 On EKS and AKS the setting does nothing and nothing warns about it. Those control planes accept no API server flags, and their platform facets never read `cluster.oidc`. Use the cloud's own mechanism there, such as EKS access entries or Microsoft Entra. Hosted Keycloak and Grafana SSO work on every platform.
 
+## Clients for other blueprints
+
+A blueprint that builds on Core registers its own OIDC client with an `identity.clients` entry. The map key is the client ID:
+
+```yaml
+config:
+  - name: identity
+    value:
+      clients:
+        immich:
+          namespace: immich
+          redirect_uris:
+            - https://immich.example.com/auth/login
+```
+
+You can set the same keys under `identity.clients` in `values.yaml`. A client ID is lowercase letters, digits and hyphens. Core owns the IDs `grafana` and `kubernetes`. Keycloak owns `account`, `account-console`, `admin-cli`, `broker`, `realm-management` and `security-admin-console`. Composition fails when an entry declares one of these IDs. Core checks the other rules for `values.yaml` entries only, not for entries that a facet writes.
+
+Each client uses the authorization code flow, and its tokens carry a `groups` claim with plain group names such as `platform-admins`, with no leading slash. A client is confidential unless it sets `public: true`, which makes it a PKCE (S256) client with no secret.
+
+### Client secret
+
+For a confidential client, the `keycloak-realm` Job writes the Secret `<client-id>-oidc`, with the key `client-secret`, into the client's `namespace`. The blueprint MUST let the Job's ServiceAccount write that Secret:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: keycloak-realm-immich
+  namespace: immich
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [immich-oidc]
+    verbs: [get, update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: keycloak-realm-immich
+  namespace: immich
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: keycloak-realm-immich
+subjects:
+  - kind: ServiceAccount
+    name: keycloak-realm
+    namespace: system-identity
+```
+
+The Job owns this Secret. If a Secret with that name already exists, the Job overwrites its `client-secret` key with the value from Keycloak.
+
+The Job retries every 10 seconds until the namespace and the Role exist, and `identity-resources` is not Ready until then. The log of the `secrets` container names each Secret that the Job cannot write. The Kustomization that creates the namespace and the Role MUST NOT depend on `identity-resources`.
+
+Keycloak generates the secret value, and the Job does not rotate it. When you remove an entry, the Job deletes the client but leaves the Secret in place. An entry whose ID matches a client that already exists in the realm takes that client over and keeps its secret, and removing the entry later deletes it.
+
+With `identity.driver: oidc`, Core ignores `identity.clients` and writes no Secret. Register the client at your provider and create the Secret yourself.
+
 ## Server image
 
 By default the stock Keycloak image runs its build step every time a pod starts. For faster startup, build an optimized image with `kc.sh build --db=postgres`, push it to your registry, and reference it by digest:
@@ -181,7 +242,7 @@ flowchart LR
 
 TLS ends at the gateway. Keycloak serves plain HTTP inside the cluster and reads the proxy's forwarded headers for the external scheme and host. The gateway redirects plain HTTP to HTTPS, and with the Cilium gateway driver a network policy limits Keycloak's ingress to the gateway proxy.
 
-Keycloak connects to Postgres with `sslmode=verify-full` against CloudNativePG's generated CA. Grafana and kubectl are public PKCE clients, so there are no client secrets to keep out of Git. A public client cannot prove the Grafana server's identity to Keycloak; the PKCE verifier ties each authorization code to the login that requested it. Every image in `system-identity` is pinned by digest.
+Keycloak connects to Postgres with `sslmode=verify-full` against CloudNativePG's generated CA. Grafana and kubectl are public PKCE clients with no secret. Keycloak generates the secret of a confidential client in `identity.clients`, so none is stored in Git. A public client cannot prove the Grafana server's identity to Keycloak; the PKCE verifier ties each authorization code to the login that requested it. Every image in `system-identity` is pinned by digest.
 
 ## Configuration
 
@@ -191,6 +252,10 @@ Keycloak connects to Postgres with `sslmode=verify-full` against CloudNativePG's
 | `identity.driver` | string | `keycloak` | `keycloak` hosts one in the cluster. `oidc` uses an [external issuer](oidc.md). |
 | `identity.display_name` | string | `SSO` | Login button label consumers show, such as "Sign in with \<name\>". |
 | `identity.admin_group` | string | `platform-admins` | Group whose members are administrators in every consumer. Core creates it in the realm. |
+| `identity.clients.<id>.namespace` | string | required | Namespace that gets the client Secret. |
+| `identity.clients.<id>.redirect_uris` | list | required | Redirect URIs of the client. |
+| `identity.clients.<id>.web_origins` | list | `[]` | Web origins of the client. |
+| `identity.clients.<id>.public` | boolean | `false` | Public PKCE client with no secret. |
 | `identity.keycloak.realm` | string | `platform` | Realm consumers target; also the issuer path. |
 | `identity.keycloak.hostname` | string | derived | External hostname or base URL. Defaults to `keycloak.<domain>`. |
 | `identity.keycloak.image` | string | stock image | Pre-built optimized server image, pinned by digest. |

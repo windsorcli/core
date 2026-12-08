@@ -1,0 +1,111 @@
+# =============================================================================
+# Vendor workflow
+# =============================================================================
+# Commits the vendored files of a Renovate pull request that changes vendor.yaml.
+# The workflow and scripts run from main, and the push job runs nothing from the branch.
+name: Vendor
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+    branches:
+      - main
+    paths:
+      - vendor.yaml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vendor-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  vendor:
+    name: Vendor files
+    runs-on: ubuntu-latest
+    if: startsWith(github.head_ref, 'renovate/') && github.event.pull_request.head.repo.full_name == github.repository
+    outputs:
+      changed: ${{ steps.patch.outputs.changed }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup tools
+        uses: ./.github/actions/setup-tools
+        with:
+          tools: task,yq,helm
+
+      - name: Take the manifest and vendored folders of the pull request
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --depth=1 origin "$HEAD_SHA"
+          git restore --source="$HEAD_SHA" --staged --worktree -- vendor.yaml kustomize contexts/_template/manifests
+
+      - name: Vendor
+        run: task vendor
+
+      - name: Write patch
+        id: patch
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git add -A -- kustomize contexts/_template/manifests
+          git diff --cached --binary "$HEAD_SHA" -- kustomize contexts/_template/manifests > "$RUNNER_TEMP/vendor.patch"
+          if [ -s "$RUNNER_TEMP/vendor.patch" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload patch
+        if: steps.patch.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vendor-patch
+          path: ${{ runner.temp }}/vendor.patch
+          retention-days: 1
+
+  push:
+    name: Push vendored files
+    needs: vendor
+    if: needs.vendor.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    environment: vendor
+    steps:
+      - name: Checkout pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Download patch
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vendor-patch
+          path: ${{ runner.temp }}
+
+      - name: Apply patch
+        run: |
+          git apply --index --include='kustomize/*' --include='contexts/_template/manifests/*' "$RUNNER_TEMP/vendor.patch"
+
+      # A push with GITHUB_TOKEN does not start CI on the new commit.
+      - name: Create app token
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.VENDOR_APP_CLIENT_ID }}
+          private-key: ${{ secrets.VENDOR_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Commit and push
+        env:
+          BRANCH: ${{ github.head_ref }}
+          TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          # The author email is listed in gitIgnoredAuthors in .github/renovate.json.
+          git config user.name "windsor-vendor"
+          git config user.email "vendor@windsorcli.invalid"
+          git commit -m "chore(vendor): Regenerate vendored files"
+          git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${BRANCH}"

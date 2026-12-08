@@ -1,0 +1,22 @@
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: forward-auth
+  namespace: system-gateway
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: internal
+  headers:
+    earlyRequestHeaders:
+      # Drops client-sent identity headers.
+      remove:
+        - X-Auth-Request-User
+        - X-Auth-Request-Email
+        - X-Auth-Request-Groups
+      # oauth2-proxy returns the browser to this URL after login.
+      set:
+        - name: X-Auth-Request-Redirect
+          value: https://%REQ(:AUTHORITY)%%REQ(:PATH)%

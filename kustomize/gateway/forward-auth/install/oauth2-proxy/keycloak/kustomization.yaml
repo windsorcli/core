@@ -1,0 +1,27 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  # Calls token, key and userinfo endpoints in cluster.
+  # Admits users with an unverified email.
+  - target:
+      kind: HelmRelease
+      name: oauth2-proxy
+    patch: |
+      - op: add
+        path: /spec/values/alphaConfig/configData/providers/0/loginURL
+        value: ${forward_auth_issuer}/protocol/openid-connect/auth
+      - op: add
+        path: /spec/values/alphaConfig/configData/providers/0/redeemURL
+        value: ${forward_auth_backchannel_issuer}/protocol/openid-connect/token
+      - op: add
+        path: /spec/values/alphaConfig/configData/providers/0/profileURL
+        value: ${forward_auth_backchannel_issuer}/protocol/openid-connect/userinfo
+      - op: add
+        path: /spec/values/alphaConfig/configData/providers/0/oidcConfig/skipDiscovery
+        value: true
+      - op: add
+        path: /spec/values/alphaConfig/configData/providers/0/oidcConfig/jwksURL
+        value: ${forward_auth_backchannel_issuer}/protocol/openid-connect/certs
+      - op: add
+        path: /spec/values/alphaConfig/configData/providers/0/oidcConfig/insecureAllowUnverifiedEmail
+        value: true

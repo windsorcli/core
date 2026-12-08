@@ -9,7 +9,7 @@
 #   - all
 registries:
   - type: standard
-    ref: v4.596.0 # renovate: depName=aquaproj/aqua-registry
+    ref: v4.597.0 # renovate: depName=aquaproj/aqua-registry
 packages:
   # Matches the required_version floor in terraform/; task terraform:min:check enforces it.
   - name: hashicorp/terraform@v1.12.2
@@ -18,21 +18,21 @@ packages:
   - name: siderolabs/omni/omnictl@v1.14.2
   - name: siderolabs/omni/omni@v1.14.2
   - name: kubernetes/kubectl@v1.37.3
-  - name: go-task/task@v3.54.0
+  - name: go-task/task@v3.55.0
   - name: golang/go@go1.27.4
   - name: docker/cli@v27.4.1
   - name: docker/compose@v5.8.1
-  - name: aws/aws-cli@2.43.3
-  - name: helm/helm@v4.3.2
+  - name: aws/aws-cli@2.43.4
+  - name: helm/helm@v4.3.3
   - name: fluxcd/flux2@v2.10.1
-  - name: controlplaneio-fluxcd/flux-operator@v0.64.0
+  - name: controlplaneio-fluxcd/flux-operator@v0.64.1
   - name: hashicorp/vault@v2.2.2
-  - name: derailed/k9s@v0.51.0
+  - name: derailed/k9s@v0.60.0
   - name: getsops/sops@v3.13.3
   - name: 1password/cli@v2.30.3
-  - name: evilmartians/lefthook@v2.3.1
+  - name: evilmartians/lefthook@v2.3.2
   - name: mikefarah/yq@v4.54.3
-  - name: chainguard-dev/apko@v1.5.7
+  - name: chainguard-dev/apko@v1.5.8
   - name: bridgecrewio/checkov@3.4.14
   - name: kubernetes-sigs/krew@v0.5.0
   - name: Azure/kubelogin@v0.2.22

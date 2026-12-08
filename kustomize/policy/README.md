@@ -19,6 +19,12 @@ namespaces labeled `policy.windsorcli.dev/managed: true`. Workload
 namespaces that opt out (label set to `false`) or unlabeled
 non-`system-*` namespaces aren't subject to these policies.
 
+Kyverno 1.20 does not run the `kyverno.io` kinds `ClusterPolicy`,
+`Policy`, `CleanupPolicy`, `ClusterCleanupPolicy` or `PolicyException`, and
+the upgrade does not stop when the cluster has them. Policies you add MUST
+use the `policies.kyverno.io/v1` kinds; see Kyverno's
+[migration guide](https://kyverno.io/docs/guides/migration-to-cel/).
+
 ## Architecture
 
 ```mermaid

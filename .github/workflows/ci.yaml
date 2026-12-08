@@ -10,6 +10,7 @@ on:
     tags:
       - 'v*.*.*'
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
     branches:
       - main
   schedule:
@@ -42,7 +43,7 @@ jobs:
   code-checks:
     name: Code Quality
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    if: (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,23 +86,9 @@ jobs:
       - name: Run terraform fmt
         run: terraform fmt -check -recursive
 
-      # Regenerate vendored files from source.yaml and fail if the tree drifts.
-      - name: Validate vendored assets
-        run: |
-          task dashboards
-          if ! git diff --quiet || [ -n "$(git status --porcelain)" ]; then
-            echo "::error::Vendored files are out of sync with source.yaml"
-            echo ""
-            echo "Changed/untracked files:"
-            git status --short
-            echo ""
-            echo "Run 'task dashboards' locally and commit the changes."
-            exit 1
-          fi
-
-      # Fail if kustomize/crds/ has drifted from crds/sources.yaml.
-      - name: Validate vendored CRDs
-        run: task crds:check
+      # Fail if a vendored file differs from its source in vendor.yaml.
+      - name: Validate vendored files
+        run: task vendor:check
 
       # Fail if a Helm chart source breaks the charts.registry layout.
       - name: Validate chart sources
@@ -184,7 +171,7 @@ jobs:
   tests:
     name: Tests (Terraform ${{ matrix.terraform }})
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule'
+    if: (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     strategy:
       fail-fast: false
       matrix:
@@ -243,6 +230,7 @@ jobs:
   # ===========================================================================
   grafana-plugins:
     name: Grafana Plugin Image
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     uses: ./.github/workflows/image.yaml
     with:
       name: grafana-plugins
@@ -251,6 +239,7 @@ jobs:
 
   utils-image:
     name: Utils Image
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     uses: ./.github/workflows/image.yaml
     with:
       name: utils
@@ -270,6 +259,7 @@ jobs:
 
   keycloak-config-cli-image:
     name: keycloak-config-cli Image
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     uses: ./.github/workflows/image.yaml
     with:
       name: keycloak-config-cli
@@ -281,7 +271,8 @@ jobs:
   # chart and image pulled from a workstation registry.
   # Each leg is a checked-in context under contexts/<name>/values.yaml:
   # monk (fresh, identity, mqtt, lean),
-  # brodie (upgrade), butcher (registry, flannel and envoy).
+  # brodie (upgrade), butcher (registry, flannel and envoy),
+  # virt (virtualization, boots a guest when KubeVirt files change).
   integration:
     name: Integration (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -290,7 +281,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON((github.event_name == 'pull_request' && '[{"name":"monk","mode":"fresh"},{"name":"brodie","mode":"upgrade"}]') || (github.event_name != 'push' && '[{"name":"butcher","mode":"registry"}]') || (startsWith(github.ref, 'refs/tags/v') && '[{"name":"monk","mode":"fresh"},{"name":"butcher","mode":"registry"}]') || '[{"name":"monk","mode":"fresh"}]') }}
+        include: ${{ fromJSON((github.event_name == 'pull_request' && '[{"name":"monk","mode":"fresh"},{"name":"brodie","mode":"upgrade"},{"name":"virt","mode":"virtualization"}]') || (github.event_name != 'push' && '[{"name":"butcher","mode":"registry"}]') || (startsWith(github.ref, 'refs/tags/v') && '[{"name":"monk","mode":"fresh"},{"name":"butcher","mode":"registry"}]') || '[{"name":"monk","mode":"fresh"}]') }}
     steps:
 
       # -----------------------------------------------------------------------
@@ -303,9 +294,22 @@ jobs:
           fetch-depth: ${{ matrix.mode == 'upgrade' && '0' || '1' }}
 
       # Upgrade mode re-runs when terraform, kustomize, contexts, or windsor.yaml change.
+      # Virtualization mode runs when KubeVirt files change.
       - name: Check infra changes
         id: infra_diff
         run: |
+          if [ "${{ matrix.mode }}" = "virtualization" ]; then
+            git fetch --depth=1 origin main
+            if git diff --quiet FETCH_HEAD HEAD -- kustomize/virtualization contexts/virt \
+              contexts/_template/facets/addon-virtualization.yaml .github/scripts/boot-guest.sh .github/workflows/ci.yaml; then
+              echo "No virtualization changes. Skipping the guest boot test."
+              echo "skip=true" >> $GITHUB_OUTPUT
+            else
+              echo "skip=false" >> $GITHUB_OUTPUT
+            fi
+            echo "expect_bump=false" >> $GITHUB_OUTPUT
+            exit 0
+          fi
           if [ "${{ matrix.mode }}" != "upgrade" ]; then
             echo "skip=false" >> $GITHUB_OUTPUT
             echo "expect_bump=false" >> $GITHUB_OUTPUT
@@ -506,6 +510,12 @@ jobs:
         if: steps.infra_diff.outputs.skip != 'true'
         run: .github/scripts/wait-for-ready.sh 300
 
+      - name: Boot a guest
+        id: boot_guest
+        if: matrix.mode == 'virtualization' && steps.infra_diff.outputs.skip != 'true'
+        timeout-minutes: 15
+        run: windsor exec -- .github/scripts/boot-guest.sh
+
       # Fails when the cluster opened any connection to a host outside the workstation network.
       - name: Check egress
         id: check_egress
@@ -523,7 +533,7 @@ jobs:
           bad() { [ "$1" = "failure" ] || [ "$1" = "cancelled" ]; }
           if bad "${{ steps.baseline_up.outcome }}" || bad "${{ steps.baseline_health.outcome }}"; then
             echo "phase=baseline" >> $GITHUB_OUTPUT
-          elif bad "${{ steps.windsor_plan.outcome }}" || bad "${{ steps.prepare_registry.outcome }}" || bad "${{ steps.fill_registry.outcome }}" || bad "${{ steps.block_egress.outcome }}" || bad "${{ steps.windsor_up.outcome }}" || bad "${{ steps.windsor_apply_prune.outcome }}" || bad "${{ steps.gitrepo_bump.outcome }}" || bad "${{ steps.windsor_health.outcome }}" || bad "${{ steps.check_egress.outcome }}"; then
+          elif bad "${{ steps.windsor_plan.outcome }}" || bad "${{ steps.prepare_registry.outcome }}" || bad "${{ steps.fill_registry.outcome }}" || bad "${{ steps.block_egress.outcome }}" || bad "${{ steps.windsor_up.outcome }}" || bad "${{ steps.windsor_apply_prune.outcome }}" || bad "${{ steps.gitrepo_bump.outcome }}" || bad "${{ steps.windsor_health.outcome }}" || bad "${{ steps.check_egress.outcome }}" || bad "${{ steps.boot_guest.outcome }}"; then
             if [ "${{ matrix.mode }}" = "upgrade" ]; then
               echo "phase=upgrade" >> $GITHUB_OUTPUT
             else
@@ -568,12 +578,12 @@ jobs:
           retention-days: 30
 
       # -----------------------------------------------------------------------
-      # Claude investigation (read-only, first-push-only)
+      # Claude investigation (read-only)
       # -----------------------------------------------------------------------
-      # Runs at most once per PR, gated on the PR-open event.
+      # Runs on the PR opened and ready_for_review events.
       - name: Collect cluster glance
         id: seed
-        if: always() && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened'
+        if: ${{ !cancelled() && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && (github.event.action == 'opened' || github.event.action == 'ready_for_review') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -602,15 +612,8 @@ jobs:
           echo "Wrote $(wc -l < "$SEED") lines to $SEED"
 
       - name: Investigate failure with Claude
-        if: always() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened'
-        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
-        env:
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          RUN_ID: ${{ github.run_id }}
-          COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          MODE: ${{ matrix.mode }}
-          PHASE: ${{ steps.phase.outputs.phase }}
-          DIAGNOSIS_MARKER: "<!-- claude-integration-${{ matrix.mode }}-diagnosis -->"
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && (github.event.action == 'opened' || github.event.action == 'ready_for_review') }}
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -623,14 +626,14 @@ jobs:
 
             ## Context — mode and phase
 
-            MODE=`$MODE`:
+            MODE=`${{ matrix.mode }}`:
               - `fresh`   — a single `windsor up` on this commit. Simulates
                             a new user bringing up the cluster.
               - `upgrade` — apply the `origin/main` baseline, then apply this
                             commit on top of the converged baseline. Simulates
                             an existing user upgrading.
 
-            PHASE=`$PHASE`:
+            PHASE=`${{ steps.phase.outputs.phase }}`:
               - `install`  — fresh-mode `windsor up` failed.
               - `upgrade`  — upgrade-mode HEAD apply on top of a converged
                              baseline failed. This IS the signal upgrade tests
@@ -643,9 +646,14 @@ jobs:
             helmreleases, non-running pods, recent Warning events) and the
             failed-test log tail. It is only a starting point — not the answer.
 
-            From there, investigate the live cluster yourself. All
-            kubectl/talosctl commands MUST be prefixed with `windsor exec --`
-            (bare kubectl gets connection-refused in this repo). Follow the
+            From there, investigate the live cluster yourself. Every cluster
+            command MUST start with `windsor exec --`, the tool, then one of
+            these verbs, with all flags after the verb:
+              - `kubectl`: get, describe, logs, events, top, explain,
+                api-resources
+              - `flux`: get, logs, events, tree
+              - `talosctl`: get, logs, dmesg
+            Anything else is denied, as is any `--kube*` flag. Follow the
             failure down its causal chain until you can name the specific
             broken object and *why* it broke — e.g. a red Kustomization → the
             HelmRelease or objects it owns → the pods → their logs
@@ -676,60 +684,66 @@ jobs:
 
             ## Diagnosis format (write to /tmp/diagnosis.md)
 
-              $DIAGNOSIS_MARKER
-              > [!CAUTION]
-              >
-              > ## 🩺 Integration diagnosis — mode: `$MODE`, phase: `$PHASE`
-              >
-              > **Commit:** `<short SHA of COMMIT_SHA>` · **Run:** [#$RUN_ID]($RUN_URL)
-              >
-              > **Likely cause:** {one sentence}
-              >
-              > **Evidence:** {2-4 sentences citing the specific resource,
-              > condition, and log snippet that points at the cause. Quote log
-              > lines inline with backticks.}
-              >
-              > **Suggested next step:** {one actionable sentence}
-              >
-              > _Support bundle attached to the run artifacts._
-              <!-- /claude-integration-$MODE-diagnosis -->
+              **Likely cause:** {one sentence}
 
-            The marker lines are required — a later CI step uses them to anchor
-            the published comment. Your only output is `/tmp/diagnosis.md`; do
-            NOT post comments, touch the step summary, or write anywhere else.
-            A separate CI step publishes the result.
+              **Evidence:** {2-4 sentences citing the specific resource,
+              condition, and log snippet that points at the cause. Quote log
+              lines inline with backticks.}
+
+              **Suggested next step:** {one actionable sentence}
+
+            Write only these three paragraphs. A later CI step adds the heading,
+            commit, run link and comment markers, then publishes the result.
+            Your only output is `/tmp/diagnosis.md`; do NOT post comments, touch
+            the step summary, or write anywhere else.
+          # Rules containing spaces MUST be quoted.
           claude_args: |
             --model claude-sonnet-5-5
             --max-turns 50
-            --allowedTools Read,Write,Bash(cat:*),Bash(windsor exec:*),Bash(tail:*),Bash(head:*),Bash(grep:*),Bash(jq:*)
-            --disallowedTools WebSearch,WebFetch
+            --allowedTools "Read,Edit(//tmp/diagnosis.md),Bash(cat:*),Bash(tail:*),Bash(head:*),Bash(grep:*),Bash(jq:*)"
+            --allowedTools "Bash(windsor exec -- kubectl get:*),Bash(windsor exec -- kubectl describe:*),Bash(windsor exec -- kubectl logs:*)"
+            --allowedTools "Bash(windsor exec -- kubectl events:*),Bash(windsor exec -- kubectl top:*),Bash(windsor exec -- kubectl explain:*)"
+            --allowedTools "Bash(windsor exec -- kubectl api-resources:*)"
+            --allowedTools "Bash(windsor exec -- flux get:*),Bash(windsor exec -- flux logs:*)"
+            --allowedTools "Bash(windsor exec -- flux events:*),Bash(windsor exec -- flux tree:*)"
+            --allowedTools "Bash(windsor exec -- talosctl get:*),Bash(windsor exec -- talosctl logs:*),Bash(windsor exec -- talosctl dmesg:*)"
+            --disallowedTools "WebSearch,WebFetch,Bash(windsor exec *--kube*)"
 
       # Runs even if the Claude step errored or hit its turn cap.
       - name: Publish diagnosis
-        if: always() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened'
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && (github.event.action == 'opened' || github.event.action == 'ready_for_review') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           MODE: ${{ matrix.mode }}
+          PHASE: ${{ steps.phase.outputs.phase }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
           MARKER: "<!-- claude-integration-${{ matrix.mode }}-diagnosis -->"
           END_MARKER: "<!-- /claude-integration-${{ matrix.mode }}-diagnosis -->"
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          DIAG=/tmp/diagnosis.md
-          if [ ! -s "$DIAG" ]; then
+          BODY=/tmp/diagnosis.md
+          DIAG=/tmp/diagnosis-comment.md
+          if [ ! -s "$BODY" ]; then
+            echo "Automated inspection did not complete. Triage manually from the run and support bundle." > "$BODY"
+          fi
+          {
             printf '%s\n' \
               "$MARKER" \
               "> [!CAUTION]" \
               ">" \
-              "> ## 🩺 Integration diagnosis — mode: \`$MODE\`" \
+              "> ## 🩺 Integration diagnosis — mode: \`$MODE\`, phase: \`$PHASE\`" \
               ">" \
-              "> Automated inspection did not complete. See the [run]($RUN_URL)" \
-              "> and the uploaded support bundle for manual triage." \
-              "$END_MARKER" > "$DIAG"
-          fi
-          mkdir -p support-bundles
-          cp "$DIAG" "support-bundles/claude-$MODE-investigation.md" || true
+              "> **Commit:** \`${COMMIT_SHA:0:7}\` · **Run:** [#$RUN_ID]($RUN_URL)" \
+              ">"
+            awk '{ print "> " $0 }' "$BODY"
+            printf '%s\n' \
+              ">" \
+              "> _Support bundle attached to the run artifacts._" \
+              "$END_MARKER"
+          } > "$DIAG"
           {
             echo "## Integration diagnosis — mode: $MODE"
             cat "$DIAG"

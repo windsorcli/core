@@ -1,0 +1,13 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cdi-operator
+  namespace: system-virtualization
+spec:
+  template:
+    spec:
+      containers:
+        - name: cdi-operator
+          env:
+            - name: MONITORING_NAMESPACE
+              value: system-telemetry

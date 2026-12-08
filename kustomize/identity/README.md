@@ -17,7 +17,7 @@ Keycloak has no first-party Helm chart, so the operator's Deployment/RBAC is
 vendored verbatim (`install/keycloak-operator/operator.yaml`) and its CRDs are
 vendored through the `crds:` layer (`kustomize/crds/keycloak-26.7.0`). Both come
 from the same `keycloak-k8s-resources` release and are kept in lockstep by
-`kustomize/crds/sources.yaml`. The operator does not manage its own CRDs.
+`vendor.yaml`. The operator does not manage its own CRDs.
 
 ## Architecture
 
@@ -282,13 +282,20 @@ identity:
 Core adds an OIDC client to the platform realm per opted-in consumer, from a
 per-consumer folder under `clients/` (Grafana, kubectl today). The realm is a set of YAML
 fragments in the `keycloak-realm` ConfigMap: `realm.yaml` from `keycloak/realm`, plus one
-`client-<name>.yaml` per enabled consumer. The Job's init container merges the fragments
-into one realm, appending their lists, and keycloak-config-cli applies the result.
+`client-<name>.yaml` per enabled consumer. The Job's `merge` init container joins the fragments
+into one realm, appending their lists, and the `import` init container applies the result
+with keycloak-config-cli.
 
 A fragment reads values such as the realm name or a redirect URI as `$(env:NAME)`, and
 the component sets `NAME` in the Job's env from a Flux variable. A changed value then
 changes the Job spec, so Flux recreates the Job. A Flux variable written straight into a
 fragment changes no hash and MUST NOT be used.
+
+Other blueprints declare clients in `identity.clients`. The facet passes the map to the Job
+as JSON, and `merge` renders it as one more fragment. The `secrets` container then writes
+Secret `<client-id>-oidc` into each confidential client's namespace, which MUST grant the
+`keycloak-realm` ServiceAccount access. The
+[Keycloak guide](../../docs/guides/identity/keycloak.md#clients-for-other-blueprints) has the Role.
 
 The Job signs in as the master-realm bootstrap admin: `keycloak-bootstrap-admin` when
 `identity.keycloak.admin` is set or in dev, otherwise the operator's
@@ -312,10 +319,13 @@ The Job signs in as the master-realm bootstrap admin: `keycloak-bootstrap-admin`
   short access tokens and bounded SSO sessions. Realm administration is granted through
   the `platform-admins` group (`realm-admin`), not by handing out the master admin.
 - **Client secrets.** Grafana registers as a public client with PKCE, so no client secret
-  exists. A public client cannot authenticate the Grafana server to the provider; the
+  exists for it. A public client cannot authenticate the Grafana server to the provider; the
   authorization code is bound to the login session by the PKCE verifier instead. Some
   external providers restrict or disallow public clients; for those, set
   `observability.grafana.client_secret` to use a confidential client.
+- **Secret writes.** Only the `secrets` container mounts the `keycloak-realm` ServiceAccount
+  token. The ServiceAccount has no ClusterRole, so it writes a Secret only where a namespace
+  grants it.
 - **Images.** `system-identity` is policy-managed (Kyverno `require-image-digest`); the
   operator, server, Postgres, and realm Job images are all digest-pinned. Core builds the
   realm Job's keycloak-config-cli image from Wolfi packages (`images/keycloak-config-cli`).
@@ -413,5 +423,5 @@ JSON6902 patch enabling Keycloak's own server and user-event metrics (`metrics-e
 ## See also
 
 - [contexts/_template/facets/addon-identity.yaml](../../contexts/_template/facets/addon-identity.yaml) for the canonical wiring.
-- [kustomize/crds/sources.yaml](../crds/sources.yaml) for the vendored operator + CRD versions.
+- [vendor.yaml](../../vendor.yaml) for the vendored operator + CRD versions.
 - Related add-ons: [database](../database/) (backing Postgres), [gateway](../gateway/) (ingress + TLS).

@@ -1,0 +1,91 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: oauth2-proxy
+  namespace: system-gateway
+spec:
+  interval: 5m
+  timeout: 5m
+  # Retries in place until Secret oauth2-proxy exists.
+  install:
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 1m
+  upgrade:
+    remediation:
+      retries: 5
+  chartRef:
+    kind: OCIRepository
+    name: oauth2-proxy
+  values:
+    fullnameOverride: oauth2-proxy
+    priorityClassName: windsorcli-platform-critical
+    image:
+      registry: quay.io
+      repository: oauth2-proxy/oauth2-proxy
+      # artifact: type=image name=quay.io/oauth2-proxy/oauth2-proxy
+      tag: v7.15.6@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048
+    podDisruptionBudget:
+      enabled: false
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        cpu: 500m
+        memory: 256Mi
+    config:
+      existingSecret: oauth2-proxy-cookie
+      requiredSecretKeys:
+        - cookie-secret
+    extraVolumes:
+      - name: client-secret
+        secret:
+          secretName: oauth2-proxy
+    extraVolumeMounts:
+      - name: client-secret
+        mountPath: /etc/oauth2-proxy-client
+        readOnly: true
+    extraArgs:
+      - --redirect-url=https://auth.${forward_auth_domain}${forward_auth_port:=}/oauth2/callback
+      - --cookie-domain=.${forward_auth_domain}
+      - --whitelist-domain=.${forward_auth_domain}${forward_auth_port:=}
+      - --email-domain=*
+      - --reverse-proxy=true
+      - --skip-provider-button=true
+    alphaConfig:
+      enabled: true
+      configData:
+        upstreamConfig:
+          upstreams:
+            - id: ok
+              path: /
+              static: true
+              staticCode: 200
+        providers:
+          - id: oidc
+            provider: oidc
+            clientID: oauth2-proxy
+            clientSecretFile: /etc/oauth2-proxy-client/client-secret
+            scope: openid profile email
+            code_challenge_method: S256
+            oidcConfig:
+              issuerURL: ${forward_auth_issuer}
+              emailClaim: email
+              groupsClaim: groups
+              userIDClaim: email
+              audienceClaims: [aud]
+        injectResponseHeaders:
+          - name: X-Auth-Request-User
+            values:
+              - claimSource:
+                  claim: preferred_username
+          - name: X-Auth-Request-Email
+            values:
+              - claimSource:
+                  claim: email
+          - name: X-Auth-Request-Groups
+            values:
+              - claimSource:
+                  claim: groups

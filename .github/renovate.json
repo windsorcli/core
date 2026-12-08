@@ -5,6 +5,9 @@
     "github>aquaproj/aqua-renovate-config#2.15.0",
     ":dependencyDashboard"
   ],
+  "gitIgnoredAuthors": [
+    "vendor@windsorcli.invalid"
+  ],
   "packageRules": [
     {
       "description": "Pin GitHub Actions to specific commit SHAs",
@@ -156,6 +159,16 @@
       "automerge": false
     },
     {
+      "description": "Update the Kyverno chart and images in one PR, reviewed by hand; image tags MUST match the chart appVersion",
+      "matchDepNames": [
+        "kyverno",
+        "/^reg\\.kyverno\\.io/kyverno/.+$/",
+        "ghcr.io/kyverno/readiness-checker"
+      ],
+      "groupName": "kyverno",
+      "automerge": false
+    },
+    {
       "description": "Update the Prometheus version and image tag in one PR",
       "matchDepNames": ["prometheus/prometheus", "quay.io/prometheus/prometheus"],
       "groupName": "prometheus"
@@ -239,6 +252,17 @@
     }
   ],
   "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^.*\\.ya?ml$/"
+      ],
+      "description": "Parse digest-only image pins",
+      "matchStrings": [
+        "#[ \\t]*digest-pin:[ \\t]+image=(?<depName>\\S+)[ \\t]+version=(?<currentValue>\\S+)\\n[^\\n]*@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    },
     {
       "customType": "regex",
       "managerFilePatterns": [
