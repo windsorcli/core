@@ -27,7 +27,7 @@ packages:
   - name: fluxcd/flux2@v2.10.1
   - name: controlplaneio-fluxcd/flux-operator@v0.64.1
   - name: hashicorp/vault@v2.2.2
-  - name: derailed/k9s@v0.51.0
+  - name: derailed/k9s@v0.60.0
   - name: getsops/sops@v3.13.3
   - name: 1password/cli@v2.30.3
   - name: evilmartians/lefthook@v2.3.2
