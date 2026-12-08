@@ -2336,7 +2336,7 @@ properties:
       enabled:
         type: boolean
         default: false
-        description: Run an MQTT broker at broker.mqtt.svc.
+        description: Run an MQTT broker at broker.system-mqtt.svc.
       driver:
         type: string
         enum:

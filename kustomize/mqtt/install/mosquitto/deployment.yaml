@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: mosquitto
-  namespace: mqtt
+  namespace: system-mqtt
   labels:
     app.kubernetes.io/name: mosquitto
 spec:

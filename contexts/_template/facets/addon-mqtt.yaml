@@ -39,7 +39,7 @@ flux:
         mqtt_shared_roots: "${join(mqtt.shared_roots ?? [], ',')}"
         # Broker certificate DNS SANs as a one-line JSON list, adding mqtt.<dns.private_domain> on the internal gateway.
         mqtt_server_dns_names: >-
-          ${replace(replace(toJSON(concat(['broker', 'broker.mqtt', 'broker.mqtt.svc', 'broker.mqtt.svc.cluster.local'],
+          ${replace(replace(toJSON(concat(['broker', 'broker.system-mqtt', 'broker.system-mqtt.svc', 'broker.system-mqtt.svc.cluster.local'],
           mqtt_effective.gateway == true && (dns.private_domain ?? '') != '' ? ['mqtt.' + dns.private_domain] : [])),
           "\n", ""), "  ", "")}
         # Broker certificate IP SANs as a one-line JSON list, holding the internal gateway address on the internal gateway.

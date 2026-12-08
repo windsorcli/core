@@ -2,6 +2,6 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: mosquitto-data
-  namespace: mqtt
+  namespace: system-mqtt
 spec:
   storageClassName: ${mqtt_storage_class}

@@ -11,14 +11,14 @@ resources:
   - network-policy.yaml
 configMapGenerator:
   - name: mosquitto-config
-    namespace: mqtt
+    namespace: system-mqtt
     files:
       - mosquitto.conf
     options:
       annotations:
         kustomize.toolkit.fluxcd.io/substitute: disabled
   - name: mosquitto-driver
-    namespace: mqtt
+    namespace: system-mqtt
     files:
       - driver.py
     options:

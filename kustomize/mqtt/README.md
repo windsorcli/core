@@ -3,7 +3,7 @@ title: MQTT
 description: Mosquitto MQTT broker that issues credentials and ACLs from MQTTUser resources.
 ---
 
-An MQTT broker at `broker.mqtt.svc`, with no anonymous access. A client
+An MQTT broker at `broker.system-mqtt.svc`, with no anonymous access. A client
 declares an `MQTTUser` in its own namespace. The broker's driver issues the
 client's credentials into a Secret beside it and applies its topic filters
 without a restart.
@@ -23,7 +23,7 @@ The default and only driver is `mosquitto`. A later driver reads the same
 flowchart LR
   flux[Flux kustomize-controller]
 
-  subgraph mqtt[mqtt]
+  subgraph ns[system-mqtt]
     deploy[Deployment mosquitto]
     driver[Container driver<br/>native sidecar]
     broker[Container mosquitto]
@@ -194,7 +194,7 @@ value. The driver mints a new password and rewrites the Secret.
 
 ## Security
 
-- The `mqtt` namespace enforces the `restricted` Pod Security level. Every container runs as uid 1883 with a read-only root filesystem and no capabilities.
+- The `system-mqtt` namespace enforces the `restricted` Pod Security level. Every container runs as uid 1883 with a read-only root filesystem and no capabilities.
 - The driver's ClusterRole grants `create` and `patch` on Secrets and cert-manager Certificates in every namespace. Only the driver mounts a service account token.
 - Any namespace that can create an `MQTTUser` can mint a client certificate from the `private` ClusterIssuer, with a common name fixed to its own user name.
 - The password store and file hold PBKDF2-SHA512 hashes. The password file has mode `0600`, on a memory-backed volume.
@@ -228,7 +228,7 @@ Sets `storageClassName` on the `mosquitto-data` PVC.
 
 _Enabled when the internal Envoy gateway is a LoadBalancer, or a NodePort whose `gateway.internal.node_ports` maps 8883 and 8884._
 
-Labels the `mqtt` namespace for the internal Gateway, and adds a ListenerSet on 8883 and 8884, a TCPRoute per port, and a NetworkPolicy for the gateway's Envoy pods.
+Labels the `system-mqtt` namespace for the internal Gateway, and adds a ListenerSet on 8883 and 8884, a TCPRoute per port, and a NetworkPolicy for the gateway's Envoy pods.
 
 ## Dependencies
 

@@ -257,7 +257,7 @@ class SyncTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.api = FakeApi(copy.deepcopy(CLAIMS[:2]), {"tuya", "lutron"})
-        self.driver = driver.Driver(self.api, "mqtt", self.tmp.name, self.tmp.name, SHARED)
+        self.driver = driver.Driver(self.api, "system-mqtt", self.tmp.name, self.tmp.name, SHARED)
         patcher = mock.patch.object(driver, "reload_broker")
         self.reload = patcher.start()
         self.addCleanup(patcher.stop)
@@ -276,7 +276,7 @@ class SyncTest(unittest.TestCase):
         secret = self.api.secret("tuya", "mqtt-user-bridge")
         self.assertEqual(secret["type"], "servicebinding.io/mqtt")
         self.assertEqual(secret["metadata"]["ownerReferences"][0]["uid"], "uid-tuya-bridge")
-        self.assertEqual(base64.b64decode(secret["data"]["host"]).decode(), "broker.mqtt.svc")
+        self.assertEqual(base64.b64decode(secret["data"]["host"]).decode(), "broker.system-mqtt.svc")
         self.assert_password_matches("tuya-bridge", self.api.password("tuya", "mqtt-user-bridge"))
         self.assertEqual(self.api.claims[0]["status"]["conditions"][0]["reason"], "Applied")
         self.reload.assert_called_once()
@@ -319,7 +319,7 @@ class SyncTest(unittest.TestCase):
         self.driver.sync()
         self.api.claims.pop(0)
         self.driver.sync()
-        store = self.api.objects["/api/v1/namespaces/mqtt/secrets/mosquitto-passwd"]["data"]
+        store = self.api.objects["/api/v1/namespaces/system-mqtt/secrets/mosquitto-passwd"]["data"]
         self.assertEqual(list(store), ["lutron-bridge"])
         self.assertEqual(list(self.passwd()), ["lutron-bridge"])
 
