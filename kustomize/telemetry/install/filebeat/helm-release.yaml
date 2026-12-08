@@ -23,7 +23,7 @@ spec:
   values:
     image: docker.elastic.co/beats/filebeat
     # artifact: type=image name=docker.elastic.co/beats/filebeat referrers=false
-    imageTag: 9.5.7@sha256:6249b9ebe009870253817e73276ada580751aba41844bbb7923f9b764d3e94ad
+    imageTag: 9.6.0@sha256:b7b0986a3f50ad0973e7ddf5bb2ecf05d833530b12ed0580266dc07798af4b86
     daemonset:
       secretMounts:
         - name: filebeat-tls
