@@ -5,8 +5,5 @@ metadata:
   namespace: system-virtualization
 spec:
   configuration:
-    developerConfiguration:
-      featureGates:
-        - HostDevices
     permittedHostDevices:
       pciHostDevices: ${kubevirt_pci_host_devices}

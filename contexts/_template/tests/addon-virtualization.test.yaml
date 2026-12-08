@@ -163,3 +163,63 @@ cases:
                 - cdi
               substitutions:
                 kubevirt_pci_host_devices: '[{"externalResourceProvider": false,"pciVendorSelector": "10de:2571","resourceName": "nvidia.com/GA106_RTX_A2000_12GB"}]'
+
+  - name: vms add the vms component and a list with defaults filled in
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            node: controlplane-1
+            cpu:
+              cores: 4
+            memory:
+              size: 8Gi
+            disk:
+              size: 64Gi
+            cdroms:
+              - pvc: win11-iso
+    expect:
+      flux:
+        - name: virtualization
+          resources:
+            - components:
+                - kubevirt
+                - kubevirt/vms
+                - kubevirt/prometheus
+                - cdi
+              substitutions:
+                kubevirt_vms: '[{"cdroms": [{"pvc": "win11-iso"}],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","preference": "","storageClass": ""}]'
+
+  - name: a vm with dedicated cpus adds the cpu-manager component
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            node: controlplane-1
+            cpu:
+              cores: 4
+              dedicated: true
+            memory:
+              size: 8Gi
+            disk:
+              size: 64Gi
+    expect:
+      flux:
+        - name: virtualization
+          resources:
+            - components:
+                - kubevirt
+                - kubevirt/cpu-manager
+                - kubevirt/vms

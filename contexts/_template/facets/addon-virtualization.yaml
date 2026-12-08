@@ -21,6 +21,13 @@ config:
       pci_host_devices: >-
         ${replace(replace(toJSON(map(virtualization.kubevirt.host_devices ?? [], ({"pciVendorSelector": #.selector,
         "resourceName": #.resource, "externalResourceProvider": false}))), "\n", ""), "  ", "")}
+      # virtualization.vms as a name-sorted list with defaults filled in, in one-line JSON.
+      vms: >-
+        ${replace(replace(toJSON(map(sort(keys(virtualization.vms ?? {})), let vm = virtualization.vms[#]; ({"name": #,
+        "namespace": vm.namespace ?? 'vms', "node": vm.node, "cores": vm.cpu.cores,
+        "dedicated": vm.cpu.dedicated ?? false, "memory": vm.memory.size, "hugepages": vm.memory.hugepages ?? '',
+        "preference": vm.preference ?? '', "diskSize": vm.disk.size, "storageClass": vm.disk.storage_class ?? '',
+        "cdroms": vm.cdroms ?? [], "hostDevices": vm.host_devices ?? []}))), "\n", ""), "  ", "")}
 
 # Flux
 # =============================================================================
@@ -43,10 +50,13 @@ flux:
           - kubevirt
           - "${virtualization.kubevirt.emulation == true ? 'kubevirt/emulation' : ''}"
           - "${len(virtualization.kubevirt.host_devices ?? []) > 0 ? 'kubevirt/host-devices' : ''}"
+          - "${any(values(virtualization.vms ?? {}), #.cpu.dedicated == true) ? 'kubevirt/cpu-manager' : ''}"
+          - "${len(virtualization.vms ?? {}) > 0 ? 'kubevirt/vms' : ''}"
           - "${telemetry.metrics.enabled ? 'kubevirt/prometheus' : ''}"
           - "${(virtualization.kubevirt.cdi ?? true) ? 'cdi' : ''}"
         substitutions:
           kubevirt_pci_host_devices: ${virtualization_effective.pci_host_devices}
+          kubevirt_vms: ${virtualization_effective.vms}
         # Ready once KubeVirt and CDI report Available.
         healthCheckExprs:
           - apiVersion: kubevirt.io/v1

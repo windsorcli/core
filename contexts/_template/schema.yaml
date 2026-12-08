@@ -2320,6 +2320,96 @@ properties:
                   description: PCI vendor:device ID in lowercase hex, for example 10de:2571.
               additionalProperties: false
         additionalProperties: false
+      vms:
+        type: object
+        default: {}
+        description: Virtual machines, keyed by name. Each starts with `virtctl start`.
+        propertyNames:
+          pattern: '^[a-z0-9][a-z0-9-]{0,62}$'
+        additionalProperties:
+          type: object
+          required:
+            - node
+            - cpu
+            - memory
+            - disk
+          properties:
+            namespace:
+              $ref: '#/$defs/dnsLabel'
+              default: vms
+              description: Namespace of the VM and its root disk.
+            node:
+              type: string
+              description: Hostname of the node that runs the VM.
+            cpu:
+              type: object
+              required:
+                - cores
+              properties:
+                cores:
+                  type: integer
+                  minimum: 1
+                  description: Number of virtual CPUs.
+                dedicated:
+                  type: boolean
+                  default: false
+                  description: Pin each virtual CPU to a node CPU. Needs cpu_manager.policy static on the node.
+              additionalProperties: false
+            memory:
+              type: object
+              required:
+                - size
+              properties:
+                size:
+                  type: string
+                  pattern: '^[0-9]+(Mi|Gi|Ti)$'
+                  description: Guest memory, for example 32Gi.
+                hugepages:
+                  type: string
+                  enum:
+                    - 1Gi
+                  description: Back guest memory with this page size. Needs hugepages on the node.
+              additionalProperties: false
+            preference:
+              type: string
+              description: VirtualMachineClusterPreference that supplies guest defaults, for example windows.11.virtio.
+            disk:
+              type: object
+              required:
+                - size
+              properties:
+                size:
+                  type: string
+                  pattern: '^[0-9]+(Mi|Gi|Ti)$'
+                  description: Size of the blank root disk.
+                storage_class:
+                  type: string
+                  description: StorageClass of the root disk. Defaults to the cluster default.
+              additionalProperties: false
+            cdroms:
+              type: array
+              default: []
+              description: CD-ROMs in boot order, after the root disk.
+              items:
+                type: object
+                minProperties: 1
+                maxProperties: 1
+                properties:
+                  image:
+                    type: string
+                    description: Container disk image.
+                  pvc:
+                    type: string
+                    description: PersistentVolumeClaim in the VM namespace.
+                additionalProperties: false
+            host_devices:
+              type: array
+              uniqueItems: true
+              default: []
+              description: Resource names from virtualization.kubevirt.host_devices.
+              items:
+                type: string
+          additionalProperties: false
     additionalProperties: false
 
   devices:
