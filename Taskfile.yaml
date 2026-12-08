@@ -66,6 +66,11 @@ tasks:
     cmds:
       - scripts/terraform-min.sh --check
 
+  terraform:lock:check:
+    desc: Verify each module under terraform/ initializes from its committed lock file (CI guard)
+    cmds:
+      - scripts/terraform-lock.sh --check
+
   scan:
     desc: Scan for security vulnerabilities
     silent: true

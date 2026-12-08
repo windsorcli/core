@@ -197,6 +197,29 @@ jobs:
         if: matrix.terraform != 'min'
         run: task test:terraform
 
+  terraform-locks:
+    name: Terraform Lock Files
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup tools
+        uses: ./.github/actions/setup-tools
+        with:
+          tools: terraform,task
+
+      - name: Check lock files
+        run: |
+          export TF_PLUGIN_CACHE_DIR="$RUNNER_TEMP/terraform-plugins"
+          mkdir -p "$TF_PLUGIN_CACHE_DIR"
+          task terraform:lock:check
+
   # Opens one issue for a failed nightly Terraform test run and comments on it for each later failure.
   report-terraform-nightly:
     name: Report Terraform Nightly Failure
@@ -876,7 +899,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    needs: integration
+    needs: [integration, terraform-locks]
     if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main') && needs.integration.result == 'success'
     steps:
       - name: Checkout code
