@@ -264,6 +264,77 @@ flux:
 ```
 
 
+### Forward auth
+
+`gateway.forward_auth.enabled` puts a login in front of HTTPRoutes on the `internal` gateway. It needs the `envoy` driver, `identity.enabled`, `dns.private_domain`, and `policies.enabled`. Set `gateway.driver: envoy` on a cluster that defaults to `cilium`.
+
+`dns.private_domain` MUST have two or more labels, such as `lab.test`. The login cookie covers the whole domain, and browsers refuse a cookie for a one-label domain such as `test`.
+
+```yaml
+gateway:
+  driver: envoy
+  forward_auth:
+    enabled: true
+identity:
+  enabled: true
+dns:
+  private_domain: example.internal
+```
+
+With `identity.driver: oidc`, register a client `oauth2-proxy` with the redirect URI `https://auth.<dns.private_domain>/oauth2/callback` at your provider, and set `gateway.forward_auth.client_secret`.
+
+A route opts in with a label.
+
+```yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: my-app
+  namespace: my-app
+  labels:
+    gateway.windsorcli.dev/forward-auth: "true"
+spec:
+  parentRefs:
+    - name: internal
+      namespace: system-gateway
+      sectionName: web-https
+  hostnames:
+    - my-app.example.internal
+  rules:
+    - backendRefs:
+        - name: my-app
+          port: 80
+```
+
+Kyverno generates a `SecurityPolicy` and a `ReferenceGrant` for the route, and removes them with the label. The backend receives `X-Auth-Request-User`, `X-Auth-Request-Email`, and `X-Auth-Request-Groups`.
+
+> [!IMPORTANT]
+> A backend that trusts these headers MUST accept traffic only from the `internal` gateway pods, because any other pod can send the same headers.
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: my-app
+  namespace: my-app
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: my-app
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: system-gateway
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-name: internal
+```
+
+The add-on is its own `flux:` system entry, `forward-auth`. `forward-auth-install` runs oauth2-proxy in `system-gateway` and creates the cookie Secret `oauth2-proxy-cookie` once. `forward-auth-resources` adds the `auth` HTTPRoute, the header rules on the `internal` Gateway, and the Kyverno policy. The client secret is in Secret `oauth2-proxy`.
+
 ## Substitutions
 
 | Name | Required when | Effect |
@@ -279,6 +350,9 @@ flux:
 | `gateway_redirect_port` | `gateway-resources-external` or `gateway-resources-internal` is composed | HTTPS port the `https-redirect` route's 301 targets. `443` for cloud/LB; docker-desktop's NodePort host-forward otherwise (`8443` internal, `8444` external). |
 | `gateway_nodeport_http / gateway_nodeport_https` | this gateway's service type is `NodePort` | NodePort numbers for this gateway's data-plane Service. Internal: 30080 and `gateway.internal.node_port` (default 30443). External: 30081 and `gateway.external.node_port` (default 30444). |
 | `gateway_listener_ports` | `gateway-resources-external` or `gateway-resources-internal` is composed | JSON array of Service ports for `gateway.<name>.node_ports`, sorted by listener port. Read only by `envoy/nodeport/listeners`. |
+| `forward_auth_domain` | `forward-auth` is composed | `dns.private_domain`. oauth2-proxy serves `auth.<domain>` and sets its cookie on the domain. |
+| `forward_auth_port` | `forward-auth` is composed | `:8443` on docker-desktop, else empty. |
+| `forward_auth_issuer` / `forward_auth_backchannel_issuer` | `forward-auth` is composed | OIDC issuer URLs from `identity`. The backchannel URL applies to core Keycloak only. |
 
 ## Components — `gateway-install`
 
@@ -464,10 +538,18 @@ _Enabled when `gateway.<name>.https` is `false`._
 
 Removes the `web-https` listener so a `ListenerSet` can take port 443. `web-http` and its redirect stay.
 
+### `forward-auth`
+
+_Enabled when `gateway.forward_auth.enabled` is `true`._
+
+`oauth2-proxy` is the Helm release and cookie Secret Job. `oauth2-proxy/keycloak` sends token, key, and userinfo calls to Keycloak in the cluster and admits users with an unverified email; it applies with `identity.driver: keycloak`. `gateway` is the `auth` HTTPRoute and `ClientTrafficPolicy`. `policy` is the Kyverno `GeneratingPolicy`.
+
 ## Dependencies
 
 | Add-on | Required when | Reason |
 |---|---|---|
+| `identity` | `gateway.forward_auth.enabled: true` | oauth2-proxy logs users in at the identity provider. |
+| `policy-install` | `gateway.forward_auth.enabled: true` | Kyverno generates the route policies. |
 | `pki-install` | always | gateway-resources needs cert-manager CRDs reconciling so each Gateway's `Certificate` can be issued before the Gateway is admitted. |
 | `lb-install` | `load_balancer.controller_required: true` (e.g., metallb-driven clusters; AWS via aws-lb-controller) | The LB controller must be live so the data-plane Service can get an external IP. |
 | `dns` | `dns.enabled: true` | external-dns must be reconciling so each gateway's hostname is published when it comes up. |

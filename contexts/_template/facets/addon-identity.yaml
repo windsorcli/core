@@ -142,12 +142,17 @@ flux:
   - name: identity
     when: (identity.driver ?? 'keycloak') == 'keycloak'
     resources:
-      - components:
+      - dependsOn:
+          # Namespace system-gateway must exist for the client secret Job.
+          - "${gateway.forward_auth.enabled == true ? 'gateway-install' : ''}"
+        components:
           - keycloak/realm
           # Grafana client, on when Grafana SSO is.
           - "${observability.enabled == true && observability.grafana.sso != false ? 'keycloak/realm/clients/grafana' : ''}"
           # kube-apiserver OIDC client, on when cluster.oidc is on.
           - "${cluster.oidc.enabled == true && (cluster.oidc.client_id ?? 'kubernetes') == 'kubernetes' ? 'keycloak/realm/clients/kubernetes' : ''}"
+          # oauth2-proxy client, on when gateway.forward_auth.enabled is.
+          - "${gateway.forward_auth.enabled == true ? 'keycloak/realm/clients/oauth2-proxy' : ''}"
           # Dev-only admin/viewer users.
           - "${dev == true ? 'keycloak/realm/dev-user' : ''}"
         timeout: 10m
@@ -155,6 +160,9 @@ flux:
         substitutions:
           keycloak_realm: "${identity.keycloak.realm ?? 'platform'}"
           keycloak_admin_group: "${identity_provider.admin_group}"
+          oauth2_proxy_redirect_uri: >-
+            ${'https://auth.' + (dns.private_domain ?? '') +
+            (workstation.runtime == 'docker-desktop' ? ':8443' : '') + '/oauth2/callback'}
           # Grafana client values for the realm Job env.
           grafana_url: "${grafana_effective.url ?? ''}"
           grafana_redirect_uri: "${(grafana_effective.url ?? '') + '/login/generic_oauth'}"
