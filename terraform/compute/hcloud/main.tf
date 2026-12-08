@@ -14,7 +14,7 @@ terraform {
   required_providers {
     hcloud = {
       source  = "hetznercloud/hcloud"
-      version = "1.70.2"
+      version = "1.71.0"
     }
     imager = {
       source  = "hcloud-talos/imager"
