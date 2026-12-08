@@ -2250,7 +2250,7 @@ properties:
       enabled:
         type: boolean
         default: false
-        description: Run an MQTT broker at broker.mqtt.svc:1883.
+        description: Run an MQTT broker at broker.mqtt.svc.
       driver:
         type: string
         enum:
@@ -2260,6 +2260,12 @@ properties:
       storage_class:
         type: string
         description: StorageClass of the broker volume. Empty uses the cluster default.
+      shared_roots:
+        type: array
+        items:
+          type: string
+          pattern: '^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$'
+        description: First topic levels every MQTTUser may use and none may claim, such as homeassistant.
     additionalProperties: false
 
 required: []

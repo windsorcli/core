@@ -2,24 +2,49 @@ kind: Facet
 apiVersion: blueprints.windsorcli.dev/v1alpha1
 metadata:
   name: mqtt
-  description: MQTT broker that applies client identities and ACLs from labeled ConfigMaps and Secrets
+  description: MQTT broker that issues credentials and ACLs from MQTTUser resources
 
 when: mqtt.enabled == true
+
+# Config
+# =============================================================================
+config:
+
+  - name: mqtt_effective
+    value:
+      # The internal Envoy gateway carries 8883 and 8884 on a LoadBalancer, or on a NodePort that maps both ports.
+      gateway: >-
+        ${gateway.enabled == true && gateway.driver != 'cilium' && gateway_endpoints.internal_enabled == true &&
+        (gateway_endpoints.internal_mode == 'loadbalancer' ||
+        ('8883' in keys(gateway.internal.node_ports ?? {}) && '8884' in keys(gateway.internal.node_ports ?? {})))}
 
 # Flux
 # =============================================================================
 flux:
 
-  # Mosquitto with its driver sidecar. Its PVC requires the CSI driver.
+  # Mosquitto with its driver sidecar. Its PVC requires the CSI driver and its certificate the private ClusterIssuer.
   - name: mqtt
     when: (mqtt.driver ?? 'mosquitto') == 'mosquitto'
     dependsOn:
       - csi-install
+      - pki-resources
+      - "${mqtt_effective.gateway == true ? 'gateway-resources-internal' : ''}"
     install:
       components:
         - mosquitto
         - "${(mqtt.storage_class ?? '') != '' ? 'mosquitto/storage-class' : ''}"
+        - "${mqtt_effective.gateway == true ? 'mosquitto/gateway' : ''}"
       substitutions:
         mqtt_storage_class: "${mqtt.storage_class ?? ''}"
+        mqtt_shared_roots: "${join(mqtt.shared_roots ?? [], ',')}"
+        # Broker certificate DNS SANs as a one-line JSON list, adding mqtt.<dns.private_domain> on the internal gateway.
+        mqtt_server_dns_names: >-
+          ${replace(replace(toJSON(concat(['broker', 'broker.mqtt', 'broker.mqtt.svc', 'broker.mqtt.svc.cluster.local'],
+          mqtt_effective.gateway == true && (dns.private_domain ?? '') != '' ? ['mqtt.' + dns.private_domain] : [])),
+          "\n", ""), "  ", "")}
+        # Broker certificate IP SANs as a one-line JSON list, holding the internal gateway address on the internal gateway.
+        mqtt_server_ip_addresses: >-
+          ${mqtt_effective.gateway == true && (gateway_endpoints.internal_ip ?? '') != '' ?
+          '["' + gateway_endpoints.internal_ip + '"]' : '[]'}
       timeout: 10m
       interval: 5m

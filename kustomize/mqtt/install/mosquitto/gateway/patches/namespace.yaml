@@ -1,0 +1,7 @@
+# Admits this namespace's ListenerSet on the internal Gateway.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mqtt
+  labels:
+    gateway.windsorcli.dev/internal: "true"

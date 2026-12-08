@@ -43,7 +43,7 @@ spec:
                     values:
                       - system
       initContainers:
-        # Writes the password and ACL files from the client objects and sends SIGHUP to mosquitto on change.
+        # Reconciles MQTTUser claims into the password and ACL files and sends SIGHUP to mosquitto on change.
         - name: driver
           # artifact: type=image name=docker.io/library/python
           image: docker.io/library/python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
@@ -58,6 +58,10 @@ spec:
                   fieldPath: metadata.namespace
             - name: AUTH_DIR
               value: /mosquitto/auth
+            - name: TLS_DIR
+              value: /mosquitto/tls
+            - name: SHARED_ROOTS
+              value: "${mqtt_shared_roots:=}"
             - name: PYTHONDONTWRITEBYTECODE
               value: "1"
             - name: PYTHONUNBUFFERED
@@ -88,6 +92,9 @@ spec:
               readOnly: true
             - name: auth
               mountPath: /mosquitto/auth
+            - name: tls
+              mountPath: /mosquitto/tls
+              readOnly: true
             - name: kube-api-access
               mountPath: /var/run/secrets/kubernetes.io/serviceaccount
               readOnly: true
@@ -102,6 +109,12 @@ spec:
           ports:
             - name: mqtt
               containerPort: 1883
+              protocol: TCP
+            - name: mqtt-tls
+              containerPort: 8883
+              protocol: TCP
+            - name: mqtt-mtls
+              containerPort: 8884
               protocol: TCP
           readinessProbe:
             tcpSocket:
@@ -131,6 +144,9 @@ spec:
             - name: auth
               mountPath: /mosquitto/auth
               readOnly: true
+            - name: tls
+              mountPath: /mosquitto/tls
+              readOnly: true
             - name: data
               mountPath: /mosquitto/data
       volumes:
@@ -144,6 +160,10 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 1Mi
+        - name: tls
+          secret:
+            secretName: mosquitto-tls
+            defaultMode: 0440
         - name: data
           persistentVolumeClaim:
             claimName: mosquitto-data

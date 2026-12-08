@@ -11,11 +11,13 @@ spec:
     - Ingress
   ingress:
     - from:
-        - namespaceSelector: {}
-          podSelector:
-            matchExpressions:
-              - key: mqtt.windsorcli.dev/client
-                operator: Exists
+        - namespaceSelector:
+            matchLabels:
+              mqtt.windsorcli.dev/clients: "true"
       ports:
         - port: 1883
+          protocol: TCP
+        - port: 8883
+          protocol: TCP
+        - port: 8884
           protocol: TCP

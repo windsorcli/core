@@ -14,3 +14,11 @@ spec:
       port: 1883
       targetPort: mqtt
       protocol: TCP
+    - name: mqtt-tls
+      port: 8883
+      targetPort: mqtt-tls
+      protocol: TCP
+    - name: mqtt-mtls
+      port: 8884
+      targetPort: mqtt-mtls
+      protocol: TCP
