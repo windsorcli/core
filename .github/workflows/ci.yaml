@@ -10,6 +10,7 @@ on:
     tags:
       - 'v*.*.*'
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
     branches:
       - main
   schedule:
@@ -42,7 +43,7 @@ jobs:
   code-checks:
     name: Code Quality
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    if: (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -184,7 +185,7 @@ jobs:
   tests:
     name: Tests (Terraform ${{ matrix.terraform }})
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule'
+    if: (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     strategy:
       fail-fast: false
       matrix:
@@ -243,6 +244,7 @@ jobs:
   # ===========================================================================
   grafana-plugins:
     name: Grafana Plugin Image
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     uses: ./.github/workflows/image.yaml
     with:
       name: grafana-plugins
@@ -251,6 +253,7 @@ jobs:
 
   utils-image:
     name: Utils Image
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     uses: ./.github/workflows/image.yaml
     with:
       name: utils
@@ -270,6 +273,7 @@ jobs:
 
   keycloak-config-cli-image:
     name: keycloak-config-cli Image
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     uses: ./.github/workflows/image.yaml
     with:
       name: keycloak-config-cli
@@ -588,12 +592,12 @@ jobs:
           retention-days: 30
 
       # -----------------------------------------------------------------------
-      # Claude investigation (read-only, first-push-only)
+      # Claude investigation (read-only)
       # -----------------------------------------------------------------------
-      # Runs at most once per PR, gated on the PR-open event.
+      # Runs on the PR opened and ready_for_review events.
       - name: Collect cluster glance
         id: seed
-        if: ${{ !cancelled() && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened' }}
+        if: ${{ !cancelled() && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && (github.event.action == 'opened' || github.event.action == 'ready_for_review') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -622,7 +626,7 @@ jobs:
           echo "Wrote $(wc -l < "$SEED") lines to $SEED"
 
       - name: Investigate failure with Claude
-        if: ${{ !cancelled() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened' }}
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && (github.event.action == 'opened' || github.event.action == 'ready_for_review') }}
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -719,7 +723,7 @@ jobs:
 
       # Runs even if the Claude step errored or hit its turn cap.
       - name: Publish diagnosis
-        if: ${{ !cancelled() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened' }}
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && (github.event.action == 'opened' || github.event.action == 'ready_for_review') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
