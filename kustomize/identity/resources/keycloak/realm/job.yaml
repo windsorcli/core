@@ -166,7 +166,10 @@ spec:
                   (set -e; write_secret "$client" "$namespace" </dev/null)
                   status=$?
                   set -e
-                  [ "$status" -eq 0 ] || echo "$client $namespace" >> /tmp/failed
+                  if [ "$status" -ne 0 ]; then
+                    echo "Secret $client-oidc not written to namespace $namespace. Retrying in 10s." >&2
+                    echo "$client $namespace" >> /tmp/failed
+                  fi
                 done < /tmp/pending
                 mv /tmp/failed /tmp/pending
                 [ ! -s /tmp/pending ] || sleep 10

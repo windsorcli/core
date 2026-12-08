@@ -179,7 +179,9 @@ subjects:
     namespace: system-identity
 ```
 
-The Job retries every 10 seconds until the namespace and the Role exist, and `identity-resources` is not Ready until then. The Kustomization that creates them MUST NOT depend on `identity-resources`.
+The Job owns this Secret. If a Secret with that name already exists, the Job overwrites its `client-secret` key with the value from Keycloak.
+
+The Job retries every 10 seconds until the namespace and the Role exist, and `identity-resources` is not Ready until then. The log of the `secrets` container names each Secret that the Job cannot write. The Kustomization that creates the namespace and the Role MUST NOT depend on `identity-resources`.
 
 Keycloak generates the secret value, and the Job does not rotate it. When you remove an entry, the Job deletes the client but leaves the Secret in place. An entry whose ID matches a client that already exists in the realm takes that client over and keeps its secret, and removing the entry later deletes it.
 
