@@ -1,0 +1,52 @@
+---
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: private-ca-restart
+  annotations:
+    policies.kyverno.io/title: Private CA bundle-change restart
+    policies.kyverno.io/category: PKI
+    policies.kyverno.io/severity: low
+    policies.kyverno.io/subject: ConfigMap, Deployment, StatefulSet, DaemonSet
+    policies.kyverno.io/description: >-
+      Stamps a checksum of the private-ca trust bundle on the pod template of
+      each use-custom-ca workload in the ConfigMap's namespace when the bundle
+      changes. Pods read the bundle through a subPath mount, which the kubelet
+      never refreshes, so a pod started before trust-manager added a CA keeps
+      the old bundle until it rolls.
+spec:
+  evaluation:
+    background:
+      enabled: false
+    mutateExisting:
+      enabled: true
+    # false queues the update for admission events.
+    skipBackgroundRequests: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: [v1]
+        operations: [UPDATE]
+        resources: [configmaps]
+        resourceNames: [private-ca]
+  matchConditions:
+    - name: bundle-changed
+      expression: >-
+        object.?data['trust-bundle.pem'].orValue('') != oldObject.?data['trust-bundle.pem'].orValue('')
+  targetMatchConstraints:
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [UPDATE]
+        resources: [deployments, statefulsets, daemonsets]
+  mutations:
+    # Targets are cluster-wide; an empty object leaves a non-matching workload unchanged.
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: >
+          object.metadata.namespace == request.namespace &&
+          object.spec.template.metadata.?labels['use-custom-ca'].orValue('') == 'true'
+          ? Object{spec: Object.spec{template: Object.spec.template{metadata: Object.spec.template.metadata{
+              annotations: {'checksum/private-ca': sha256(request.object.?data['trust-bundle.pem'].orValue(''))}
+            }}}}
+          : Object{}
