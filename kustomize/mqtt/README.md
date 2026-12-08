@@ -190,6 +190,7 @@ value. The driver mints a new password and rewrites the Secret.
 - `SecretConflict` means a Secret named `mqtt-user-<name>` exists without the driver's label. Delete or rename it.
 - If the pod stays in `Init`, the driver has not reached the Kubernetes API. Its log names the failing request.
 - A changed topic filter applies on reload. Connected clients keep their sessions.
+- The broker disconnects a client that sends a packet over 1 MiB, or a publish that would take its heap past 100 MB. It saves retained messages and persistent sessions to the PVC every 5 minutes and on shutdown.
 
 ## Security
 
