@@ -593,7 +593,7 @@ jobs:
       # Runs at most once per PR, gated on the PR-open event.
       - name: Collect cluster glance
         id: seed
-        if: always() && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened'
+        if: ${{ !cancelled() && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -622,7 +622,7 @@ jobs:
           echo "Wrote $(wc -l < "$SEED") lines to $SEED"
 
       - name: Investigate failure with Claude
-        if: always() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened'
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened' }}
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -636,14 +636,14 @@ jobs:
 
             ## Context — mode and phase
 
-            This run has MODE=`${{ matrix.mode }}`:
+            MODE=`${{ matrix.mode }}`:
               - `fresh`   — a single `windsor up` on this commit. Simulates
                             a new user bringing up the cluster.
               - `upgrade` — apply the `origin/main` baseline, then apply this
                             commit on top of the converged baseline. Simulates
                             an existing user upgrading.
 
-            This run has PHASE=`${{ steps.phase.outputs.phase }}`:
+            PHASE=`${{ steps.phase.outputs.phase }}`:
               - `install`  — fresh-mode `windsor up` failed.
               - `upgrade`  — upgrade-mode HEAD apply on top of a converged
                              baseline failed. This IS the signal upgrade tests
@@ -709,7 +709,7 @@ jobs:
 
       # Runs even if the Claude step errored or hit its turn cap.
       - name: Publish diagnosis
-        if: always() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened'
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}

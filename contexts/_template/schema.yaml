@@ -1926,6 +1926,18 @@ properties:
           minimum: 1
           maximum: 65535
         description: Map of bench-side listen port to in-cluster NodePort, used by host-level forwarders (e.g. hyperv portproxy + firewall) to expose the gateway on a "real" port like 80/443 from the host machine while the cluster keeps NodePort allocations in the 30000-32767 range. Keyed by the host listen port (e.g. 80), value is the cluster NodePort (e.g. 30080). Keys and values are both bounded to the 1-65535 TCP port range.
+      forward_auth:
+        type: object
+        properties:
+          enabled:
+            type: boolean
+            default: false
+            description: Require an identity login on labeled HTTPRoutes on the internal gateway.
+          client_secret:
+            type: string
+            sensitive: true
+            description: Secret of the oauth2-proxy client at your provider, with identity.driver oidc.
+        additionalProperties: false
     additionalProperties: false
 
   tunnel:
@@ -2102,6 +2114,53 @@ properties:
         type: string
         default: platform-admins
         description: Group whose members are administrators in every SSO consumer (Grafana Admin, cluster-admin in dev). The hosted Keycloak creates it.
+      clients:
+        type: object
+        description: >-
+          OIDC clients for the hosted Keycloak realm, keyed by client ID. Driver keycloak writes each confidential
+          client's secret to Secret <client-id>-oidc in its namespace. Driver oidc ignores the map.
+        default: {}
+        propertyNames:
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          not:
+            enum:
+              - grafana
+              - kubernetes
+              - account
+              - account-console
+              - admin-cli
+              - broker
+              - realm-management
+              - security-admin-console
+        additionalProperties:
+          type: object
+          required:
+            - namespace
+            - redirect_uris
+          properties:
+            namespace:
+              type: string
+              pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+              description: Namespace that gets the client Secret
+            redirect_uris:
+              type: array
+              minItems: 1
+              items:
+                type: string
+                pattern: ^[^\s"'$\\]+$
+              description: Redirect URIs of the client
+            web_origins:
+              type: array
+              default: []
+              items:
+                type: string
+                pattern: ^[^\s"'$\\]+$
+              description: Web origins of the client
+            public:
+              type: boolean
+              default: false
+              description: Public client with PKCE S256 and no secret
+          additionalProperties: false
       oidc:
         type: object
         description: External OIDC provider settings (driver oidc)
