@@ -1,5 +1,5 @@
 # addon-virtualization.yaml facet tests
-# Covers the virtualization Flux system, its conditional components, and the docker requires rule.
+# Covers the virtualization Flux system, its conditional components, and its requires rules.
 
 x-defaults:
   network: &default-network
@@ -20,6 +20,38 @@ x-defaults:
     workers:
       volumes:
         - /var/mnt/local
+
+  passthrough: &passthrough-cluster
+    driver: talos
+    controlplanes:
+      nodes:
+        controlplane-1:
+          endpoint: 10.5.0.10:50000
+          node: 10.5.0.10
+          hostname: controlplane-1
+          devices:
+            vfio: ["10de:2571"]
+          hugepages:
+            1Gi: 8
+          cpu_manager:
+            policy: static
+            reserved: "0-1"
+    workers:
+      volumes:
+        - /var/mnt/local
+
+  host-devices: &default-host-devices
+    - resource: nvidia.com/GA106_RTX_A2000_12GB
+      selector: "10de:2571"
+
+  vm: &default-vm
+    node: controlplane-1
+    cpu:
+      cores: 4
+    memory:
+      size: 8Gi
+    disk:
+      size: 64Gi
 
 cases:
   - name: virtualization enabled installs kubevirt and cdi with their metrics components
@@ -138,3 +170,267 @@ cases:
     exclude:
       flux:
         - name: virtualization
+
+  - name: host devices add the host-devices component and the pci device list
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *passthrough-cluster
+      virtualization:
+        enabled: true
+        kubevirt:
+          host_devices:
+            - resource: nvidia.com/GA106_RTX_A2000_12GB
+              selector: "10de:2571"
+    expect:
+      flux:
+        - name: virtualization
+          resources:
+            - components:
+                - kubevirt
+                - kubevirt/host-devices
+                - kubevirt/prometheus
+                - cdi
+              substitutions:
+                kubevirt_pci_host_devices: '[{"externalResourceProvider": false,"pciVendorSelector": "10de:2571","resourceName": "nvidia.com/GA106_RTX_A2000_12GB"}]'
+
+  - name: vms add the vms component and a list with defaults filled in
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            node: controlplane-1
+            cpu:
+              cores: 4
+            memory:
+              size: 8Gi
+            disk:
+              size: 64Gi
+            cdroms:
+              - pvc: win11-iso
+    expect:
+      flux:
+        - name: virtualization
+          resources:
+            - components:
+                - kubevirt
+                - kubevirt/vms
+                - kubevirt/prometheus
+                - cdi
+              substitutions:
+                kubevirt_vms: '[{"cdroms": [{"pvc": "win11-iso"}],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","preference": "","storageClass": ""}]'
+
+  - name: a vm with dedicated cpus adds the cpu-manager component
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *passthrough-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            node: controlplane-1
+            cpu:
+              cores: 4
+              dedicated: true
+            memory:
+              size: 8Gi
+            disk:
+              size: 64Gi
+    expect:
+      flux:
+        - name: virtualization
+          resources:
+            - components:
+                - kubevirt
+                - kubevirt/cpu-manager
+                - kubevirt/vms
+
+  - name: vm in a kube namespace fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *passthrough-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            namespace: kube-system
+    expectError: true
+
+  - name: vm in a system namespace fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *passthrough-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            namespace: system-gitops
+    expectError: true
+
+  - name: vms without cdi fail composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        kubevirt:
+          cdi: false
+        vms:
+          win11: *default-vm
+    expectError: true
+
+  - name: a vm on an undeclared node fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            node: worker-9
+            cpu:
+              cores: 4
+            memory:
+              size: 8Gi
+            disk:
+              size: 64Gi
+    expectError: true
+
+  - name: a vm host device that is not permitted fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *passthrough-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            host_devices:
+              - nvidia.com/GA106_RTX_A2000_12GB
+    expectError: true
+
+  - name: a host device selector no node binds to vfio fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        kubevirt:
+          host_devices: *default-host-devices
+    expectError: true
+
+  - name: dedicated cpus without a static cpu manager fail composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            cpu:
+              cores: 4
+              dedicated: true
+    expectError: true
+
+  - name: hugepages without hugepages on the node fail composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            memory:
+              size: 8Gi
+              hugepages: 1Gi
+    expectError: true
+
+  - name: a cdrom with both image and pvc fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            cdroms:
+              - image: quay.io/kubevirt/virtio-container-disk:v1.10.0
+                pvc: win11-iso
+    expectError: true
+
+  - name: a vm with host devices, dedicated cpus and hugepages composes on a prepared node
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *passthrough-cluster
+      virtualization:
+        enabled: true
+        kubevirt:
+          host_devices: *default-host-devices
+        vms:
+          win11:
+            <<: *default-vm
+            cpu:
+              cores: 4
+              dedicated: true
+            memory:
+              size: 8Gi
+              hugepages: 1Gi
+            host_devices:
+              - nvidia.com/GA106_RTX_A2000_12GB
+    expect:
+      flux:
+        - name: virtualization
+          resources:
+            - components:
+                - kubevirt
+                - kubevirt/host-devices
+                - kubevirt/cpu-manager
+                - kubevirt/vms
+                - kubevirt/prometheus
+                - cdi

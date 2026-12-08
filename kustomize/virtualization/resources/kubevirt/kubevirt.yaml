@@ -6,5 +6,7 @@ metadata:
 spec:
   imagePullPolicy: IfNotPresent
   configuration:
+    developerConfiguration:
+      featureGates: []
     virtTemplateDeployment:
       enabled: false

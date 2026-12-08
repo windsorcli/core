@@ -1,0 +1,118 @@
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSet
+metadata:
+  name: vms
+  namespace: system-virtualization
+spec:
+  dependsOn:
+    - apiVersion: kubevirt.io/v1
+      kind: KubeVirt
+      name: kubevirt
+      namespace: system-virtualization
+      ready: true
+      readyExpr: status.conditions.exists(e, e.type == 'Available' && e.status == 'True')
+    - apiVersion: cdi.kubevirt.io/v1beta1
+      kind: CDI
+      name: cdi
+      ready: true
+      readyExpr: status.conditions.exists(e, e.type == 'Available' && e.status == 'True')
+  inputs: ${kubevirt_vms}
+  resourcesTemplate: |
+    ---
+    apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: << inputs.namespace | quote >>
+      annotations:
+        fluxcd.controlplane.io/prune: disabled
+    ---
+    apiVersion: cdi.kubevirt.io/v1beta1
+    kind: DataVolume
+    metadata:
+      name: << printf "%s-root" inputs.name | quote >>
+      namespace: << inputs.namespace | quote >>
+      annotations:
+        fluxcd.controlplane.io/prune: disabled
+    spec:
+      source:
+        blank: {}
+      storage:
+        accessModes:
+          - ReadWriteOnce
+        <<- if inputs.storageClass >>
+        storageClassName: << inputs.storageClass | quote >>
+        <<- end >>
+        resources:
+          requests:
+            storage: << inputs.diskSize | quote >>
+    ---
+    apiVersion: kubevirt.io/v1
+    kind: VirtualMachine
+    metadata:
+      name: << inputs.name | quote >>
+      namespace: << inputs.namespace | quote >>
+    spec:
+      runStrategy: Manual
+      <<- if inputs.preference >>
+      preference:
+        kind: VirtualMachineClusterPreference
+        name: << inputs.preference | quote >>
+      <<- end >>
+      template:
+        metadata:
+          labels:
+            kubevirt.io/domain: << inputs.name | quote >>
+        spec:
+          nodeSelector:
+            kubernetes.io/hostname: << inputs.node | quote >>
+          domain:
+            cpu:
+              cores: << inputs.cores >>
+              <<- if inputs.dedicated >>
+              dedicatedCpuPlacement: true
+              <<- end >>
+            memory:
+              guest: << inputs.memory | quote >>
+              <<- if inputs.hugepages >>
+              hugepages:
+                pageSize: << inputs.hugepages | quote >>
+              <<- end >>
+            devices:
+              disks:
+                - name: root
+                  bootOrder: 1
+                  disk: {}
+                <<- range until (len inputs.cdroms) >>
+                - name: cdrom-<< . >>
+                  bootOrder: << add . 2 >>
+                  cdrom: {}
+                <<- end >>
+              interfaces:
+                - name: default
+                  masquerade: {}
+              <<- if inputs.hostDevices >>
+              hostDevices:
+                <<- range until (len inputs.hostDevices) >>
+                - name: host-device-<< . >>
+                  deviceName: << index inputs.hostDevices . | quote >>
+                <<- end >>
+              <<- end >>
+          networks:
+            - name: default
+              pod: {}
+          volumes:
+            - name: root
+              dataVolume:
+                name: << printf "%s-root" inputs.name | quote >>
+            <<- range until (len inputs.cdroms) >>
+            - name: cdrom-<< . >>
+              <<- with index inputs.cdroms . >>
+              <<- if hasKey . "image" >>
+              containerDisk:
+                image: << .image | quote >>
+              <<- else >>
+              persistentVolumeClaim:
+                claimName: << .pvc | quote >>
+              <<- end >>
+              <<- end >>
+            <<- end >>

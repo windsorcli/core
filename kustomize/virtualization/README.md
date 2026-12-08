@@ -73,6 +73,42 @@ flux:
           - cdi
 ```
 
+### PCI passthrough
+
+```yaml
+flux:
+  - name: virtualization
+    install:
+      components:
+        - kubevirt
+        - cdi
+    resources:
+      - components:
+          - kubevirt
+          - kubevirt/host-devices
+          - cdi
+        substitutions:
+          kubevirt_pci_host_devices: '[{"pciVendorSelector": "10de:2571", "resourceName": "nvidia.com/GA106_RTX_A2000_12GB", "externalResourceProvider": false}]'
+```
+
+### Virtual machines
+
+```yaml
+flux:
+  - name: virtualization
+    install:
+      components:
+        - kubevirt
+        - cdi
+    resources:
+      - components:
+          - kubevirt
+          - kubevirt/vms
+          - cdi
+        substitutions:
+          kubevirt_vms: '[{"name": "demo", "namespace": "vms", "node": "worker-1", "cores": 2, "dedicated": false, "memory": "4Gi", "hugepages": "", "preference": "", "diskSize": "20Gi", "storageClass": "", "cdroms": [], "hostDevices": []}]'
+```
+
 ## Operations
 
 - If a VM waits with `Insufficient devices.kubevirt.io/kvm`, the node has no `/dev/kvm`. Enable virtualization in the firmware or nested virtualization in the hypervisor. On amd64 nodes you can set `virtualization.kubevirt.emulation: true` instead.
@@ -80,6 +116,7 @@ flux:
 - Cloud nodes need a size that exposes KVM: a nested-virtualization size on Azure or GCP, or a `.metal` instance type on AWS.
 - Live migration needs a `ReadWriteMany` volume for each disk. VM disks use the default StorageClass unless the claim names another, so a VM on `ReadWriteOnce` disks restarts to move between nodes.
 - If a DataVolume stays in `WaitForFirstConsumer`, start a VM that uses it. CDI imports into a `WaitForFirstConsumer` StorageClass only after a pod consumes the claim.
+- If a VM's disk size or storage class changes, CDI rejects the DataVolume update and the `vms` ResourceSet fails. Restore the old value.
 - virt-operator schedules only on control-plane nodes.
 
 ## Security
@@ -90,7 +127,10 @@ flux:
 
 ## Substitutions
 
-None.
+| Name | Required when | Effect |
+|---|---|---|
+| `kubevirt_pci_host_devices` | `kubevirt/host-devices` is enabled | JSON list of the PCI devices that VMs can request. |
+| `kubevirt_vms` | `kubevirt/vms` is enabled | JSON list of VMs. Each entry MUST set every field in the recipe, with `""` or `[]` for an unused one. |
 
 ## Components
 
@@ -123,6 +163,24 @@ The `KubeVirt` resource that virt-operator deploys virt-api, virt-controller, an
 _Enabled when `virtualization.kubevirt.emulation: true`. Required on `platform: docker`._
 
 Sets `useEmulation`, so guests run in QEMU software emulation on nodes without KVM. Emulated guests run much slower than guests on KVM. Emulation does not work on arm64 nodes, because KubeVirt accepts only the `host-passthrough` CPU mode there and QEMU emulation rejects it.
+
+### `resources/kubevirt/host-devices`
+
+_Enabled when `virtualization.kubevirt.host_devices` has an entry._
+
+Turns on the `HostDevices` feature gate and lists the PCI devices in `permittedHostDevices`. virt-handler offers a listed device to VMs while the device is bound to `vfio-pci` on its node.
+
+### `resources/kubevirt/cpu-manager`
+
+_Enabled when a VM sets `cpu.dedicated: true`._
+
+Turns on the `CPUManager` feature gate. virt-handler then labels the nodes whose kubelet runs the static CPU manager policy, and a VM with dedicated CPUs schedules only on a labelled node.
+
+### `resources/kubevirt/vms`
+
+_Enabled when `virtualization.vms` has an entry._
+
+A Flux Operator `ResourceSet` that creates a namespace, a blank `<name>-root` DataVolume, and a `VirtualMachine` with `runStrategy: Manual` for each VM. Removing a VM deletes its `VirtualMachine` and keeps its root disk and namespace.
 
 ### `resources/kubevirt/prometheus`
 

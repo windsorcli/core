@@ -53,6 +53,21 @@ requires:
   - when: cluster.workers.platform == 'metal' && len(cluster.workers.nodes ?? {}) == 0
     message: cluster.workers.platform metal needs the machines listed in cluster.workers.nodes.
   - when: >-
+      platform != 'metal' && (
+        len(devices.vfio ?? []) > 0
+        || len(cluster.controlplanes.devices.vfio ?? []) > 0
+        || any(values(cluster.controlplanes.nodes ?? {}),
+          len(#.devices.vfio ?? []) > 0 || #.hugepages != nil || #.cpu_manager != nil)
+        || (len(cluster.workers.devices.vfio ?? []) > 0 && cluster.workers.platform != 'metal')
+        || any(values(cluster.workers.nodes ?? {}),
+          (#.platform ?? cluster.workers.platform ?? '') != 'metal'
+          && (len(#.devices.vfio ?? []) > 0 || #.hugepages != nil || #.cpu_manager != nil)))
+    message: devices.vfio, hugepages and cpu_manager apply to metal nodes only; remove them from VM nodes.
+  - when: >-
+      any(concat(values(cluster.controlplanes.nodes ?? {}), values(cluster.workers.nodes ?? {})),
+        #.cpu_manager.policy == 'static' && (#.cpu_manager.reserved ?? '') == '')
+    message: cpu_manager.policy static needs cpu_manager.reserved.
+  - when: >-
       platform in ['incus', 'proxmox', 'vsphere', 'hyperv']
       && any(values(cluster.workers.nodes ?? {}),
         (#.platform ?? cluster.workers.platform ?? '') == 'metal' && (#.node ?? #.endpoint ?? '') == '')

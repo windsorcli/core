@@ -453,9 +453,10 @@ config:
         ${platform == 'metal'
           ? map(sortBy(toPairs(cluster.workers.nodes ?? {}), repeat('0', 63 - len(get(#, 0))) + get(#, 0)), get(#, 0))
           : concat(map(1..int(cluster_node_counts.workers), "worker-" + string(#)), cluster_metal_workers.names)}
-      # True when a node or role sets devices, or a node with a board would otherwise take the cluster's GPU drivers.
+      # True when a node or role sets devices.enabled or devices.gpu, or a node with a board would otherwise take the cluster's GPU drivers.
       scoped: >-
-        ${any(concat(values(cluster.controlplanes.nodes ?? {}), values(cluster.workers.nodes ?? {}), [cluster.controlplanes ?? {}, cluster.workers ?? {}]), get(#, 'devices') != nil)
+        ${any(concat(values(cluster.controlplanes.nodes ?? {}), values(cluster.workers.nodes ?? {}), [cluster.controlplanes ?? {}, cluster.workers ?? {}]),
+            len(filter(keys(get(#, 'devices') ?? {}), # != 'vfio')) > 0)
           || (devices.enabled == true && len(devices.gpu.drivers ?? []) > 0
               && any(concat(values(cluster.workers.nodes ?? {}), [cluster.workers ?? {}]), (get(#, 'board') ?? '') != ''))}
       controlplane_drivers: >-
@@ -480,6 +481,35 @@ config:
       controlplane_patches: >-
         ${map(talos_node_devices.controlplanes,
           'siderolabs/nvidia-container-toolkit-production' in # ? string(talos_devices.nvidia_node_patch) : '')}
+      # Per-position VFIO module, 1 GiB hugepage and CPU manager patches for each node.
+      controlplane_tuning: >-
+        ${map(talos_node_devices.controlplane_names,
+          let n = get(cluster.controlplanes.nodes ?? {}, #) ?? {};
+          let vfio = n.devices.vfio ?? cluster.controlplanes.devices.vfio ?? devices.vfio ?? [];
+          let pages = get(n.hugepages ?? {}, '1Gi');
+          let cpu = n.cpu_manager;
+          map(concat(
+            len(vfio) > 0 ? [{machine: {kernel: {modules: [{name: 'vfio_pci'}, {name: 'vfio_iommu_type1'}]}}}] : [],
+            pages != nil ? [{machine: {sysfs: fromPairs([['kernel.mm.hugepages.hugepages-1048576kB.nr_hugepages', string(int(pages))]])}}] : [],
+            cpu != nil
+              ? [{machine: {kubelet: {extraConfig: fromPairs(concat(
+                  [['cpuManagerPolicy', cpu.policy ?? 'none']],
+                  (cpu.reserved ?? '') != '' ? [['reservedSystemCPUs', cpu.reserved]] : []))}}}]
+              : []), string(#)))}
+      worker_tuning: >-
+        ${map(talos_node_devices.worker_names,
+          let n = get(cluster.workers.nodes ?? {}, #) ?? {};
+          let vfio = n.devices.vfio ?? cluster.workers.devices.vfio ?? devices.vfio ?? [];
+          let pages = get(n.hugepages ?? {}, '1Gi');
+          let cpu = n.cpu_manager;
+          map(concat(
+            len(vfio) > 0 ? [{machine: {kernel: {modules: [{name: 'vfio_pci'}, {name: 'vfio_iommu_type1'}]}}}] : [],
+            pages != nil ? [{machine: {sysfs: fromPairs([['kernel.mm.hugepages.hugepages-1048576kB.nr_hugepages', string(int(pages))]])}}] : [],
+            cpu != nil
+              ? [{machine: {kubelet: {extraConfig: fromPairs(concat(
+                  [['cpuManagerPolicy', cpu.policy ?? 'none']],
+                  (cpu.reserved ?? '') != '' ? [['reservedSystemCPUs', cpu.reserved]] : []))}}}]
+              : []), string(#)))}
 
   # Entries for the metal workers, appended after the VM workers in each platform's cluster step.
   - name: metal_workers
@@ -495,6 +525,7 @@ config:
           let gpu = get(talos_node_devices.workers, findIndex(talos_node_devices.worker_names, # == name)) ?? [];
           let mayastor = talos_common.storage_driver == 'mayastor';
           let storage = mayastor && (n.storage ?? cluster.workers.storage ?? true) != false;
+          let tuning = get(talos_node_devices.worker_tuning, findIndex(talos_node_devices.worker_names, # == name)) ?? [];
           let disk_selector = n.disk_selector ?? cluster.workers.disk_selector ?? {};
           let wipe_disk = n.wipe_disk ?? cluster.workers.wipe_disk;
           let extra_kernel_args = n.extra_kernel_args ?? cluster.workers.extra_kernel_args ?? [];
@@ -509,9 +540,10 @@ config:
             'siderolabs/nvidia-container-toolkit-production' in gpu ? [string(talos_devices.nvidia_node_patch)] : [],
             storage ? [string(talos_common.mayastor_node_patch)] : [],
             mayastor && !storage ? [string(talos_common.mayastor_client_patch)] : [],
+            tuning,
             map(n.config_patches ?? [], string(#)));
           fromPairs(concat(
-            filter(toPairs(n), get(#, 0) not in ["hostname", "board", "disks", "config_patches", "labels", "taints", "storage", "local_storage", "storage_devices", "platform", "install_image", "disk_selector", "wipe_disk", "extra_kernel_args", "devices"]),
+            filter(toPairs(n), get(#, 0) not in ["hostname", "board", "disks", "config_patches", "labels", "taints", "storage", "local_storage", "storage_devices", "platform", "install_image", "disk_selector", "wipe_disk", "extra_kernel_args", "devices", "hugepages", "cpu_manager"]),
             [["platform", "metal"]],
             board != '' ? [["overlay", {name: board, image: metal_overlays[board]}]] : [],
             install_image != '' ? [["install_image", install_image]] : [],

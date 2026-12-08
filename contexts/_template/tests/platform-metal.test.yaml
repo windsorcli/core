@@ -947,3 +947,67 @@ cases:
         enabled: false
       network: *default-network
     expectError: true
+
+  - name: node vfio, hugepages and cpu_manager render talos patches
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          count: 1
+          nodes:
+            worker-1:
+              endpoint: 10.5.0.20:50000
+              node: 10.5.0.20
+              devices:
+                vfio: ["10de:2571"]
+              hugepages:
+                1Gi: 16
+              cpu_manager:
+                policy: static
+                reserved: 0-1,12-19
+    expect:
+      terraform:
+        - name: cluster
+          inputs:
+            workers:
+              - endpoint: 10.5.0.20:50000
+                node: 10.5.0.20
+                config_patches: |-
+                  machine:
+                    kernel:
+                      modules:
+                      - name: vfio_pci
+                      - name: vfio_iommu_type1
+                  ---
+                  machine:
+                    sysfs:
+                      kernel.mm.hugepages.hugepages-1048576kB.nr_hugepages: "16"
+                  ---
+                  machine:
+                    kubelet:
+                      extraConfig:
+                        cpuManagerPolicy: static
+                        reservedSystemCPUs: 0-1,12-19
+
+  - name: static cpu_manager without reserved fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1:
+              <<: *cp1-node
+              cpu_manager:
+                policy: static
+    expectError: true
