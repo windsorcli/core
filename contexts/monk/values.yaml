@@ -9,3 +9,10 @@ gitops:
   concurrency: 2
 identity:
   enabled: true
+mqtt:
+  enabled: true
+dns:
+  domain: test
+terraform:
+  backend:
+    type: kubernetes

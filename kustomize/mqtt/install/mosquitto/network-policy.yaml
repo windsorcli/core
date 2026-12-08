@@ -1,0 +1,23 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mosquitto
+  namespace: system-mqtt
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mosquitto
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              mqtt.windsorcli.dev/clients: "true"
+      ports:
+        - port: 1883
+          protocol: TCP
+        - port: 8883
+          protocol: TCP
+        - port: 8884
+          protocol: TCP

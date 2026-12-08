@@ -2330,6 +2330,30 @@ properties:
         description: Object storage driver
     additionalProperties: false
 
+  mqtt:
+    type: object
+    properties:
+      enabled:
+        type: boolean
+        default: false
+        description: Run an MQTT broker at broker.system-mqtt.svc.
+      driver:
+        type: string
+        enum:
+          - mosquitto
+        default: mosquitto
+        description: MQTT broker driver.
+      storage_class:
+        type: string
+        description: StorageClass of the broker volume. Empty uses the cluster default.
+      shared_roots:
+        type: array
+        items:
+          type: string
+          pattern: '^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$'
+        description: First topic levels every MQTTUser may use and none may claim, such as homeassistant.
+    additionalProperties: false
+
 required: []
 additionalProperties: false
 

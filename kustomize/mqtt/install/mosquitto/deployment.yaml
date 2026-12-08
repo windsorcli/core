@@ -1,0 +1,209 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mosquitto
+  namespace: system-mqtt
+  labels:
+    app.kubernetes.io/name: mosquitto
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mosquitto
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mosquitto
+    spec:
+      serviceAccountName: mosquitto
+      automountServiceAccountToken: false
+      shareProcessNamespace: true
+      priorityClassName: windsorcli-platform-critical
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1883
+        runAsGroup: 1883
+        fsGroup: 1883
+        seccompProfile:
+          type: RuntimeDefault
+      tolerations:
+        - key: CriticalAddonsOnly
+          operator: Exists
+          effect: NoSchedule
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: windsorcli.dev/pool-class
+                    operator: In
+                    values:
+                      - system
+      initContainers:
+        # Copies the broker binary out of /usr/sbin, which a host AppArmor profile for mosquitto confines.
+        - name: install
+          # artifact: type=image name=docker.io/library/eclipse-mosquitto
+          image: docker.io/library/eclipse-mosquitto:2.0.23@sha256:6a332cc7a8dbe011cbc076180cbb76b37c6f0f55809682ea08e7980ef0112ad9
+          command:
+            - cp
+            - /usr/sbin/mosquitto
+            - /mosquitto/bin/mosquitto
+          resources:
+            requests:
+              cpu: 10m
+              memory: 8Mi
+            limits:
+              memory: 16Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: bin
+              mountPath: /mosquitto/bin
+        # Reconciles MQTTUser claims into the password and ACL files and sends SIGHUP to mosquitto on change.
+        - name: driver
+          # artifact: type=image name=docker.io/library/python
+          image: docker.io/library/python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+          restartPolicy: Always
+          command:
+            - python3
+            - /driver/driver.py
+          env:
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: AUTH_DIR
+              value: /mosquitto/auth
+            - name: TLS_DIR
+              value: /mosquitto/tls
+            - name: SHARED_ROOTS
+              value: "${mqtt_shared_roots:=}"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+          startupProbe:
+            exec:
+              command:
+                - test
+                - -f
+                - /mosquitto/auth/acl
+            periodSeconds: 2
+            failureThreshold: 150
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: driver
+              mountPath: /driver
+              readOnly: true
+            - name: auth
+              mountPath: /mosquitto/auth
+            - name: tls
+              mountPath: /mosquitto/tls
+              readOnly: true
+            - name: kube-api-access
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+      containers:
+        - name: mosquitto
+          # artifact: type=image name=docker.io/library/eclipse-mosquitto
+          image: docker.io/library/eclipse-mosquitto:2.0.23@sha256:6a332cc7a8dbe011cbc076180cbb76b37c6f0f55809682ea08e7980ef0112ad9
+          command:
+            - /mosquitto/bin/mosquitto
+            - -c
+            - /mosquitto/config/mosquitto.conf
+          ports:
+            - name: mqtt
+              containerPort: 1883
+              protocol: TCP
+            - name: mqtt-tls
+              containerPort: 8883
+              protocol: TCP
+            - name: mqtt-mtls
+              containerPort: 8884
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: mqtt
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: mqtt
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: bin
+              mountPath: /mosquitto/bin
+              readOnly: true
+            - name: config
+              mountPath: /mosquitto/config
+              readOnly: true
+            - name: auth
+              mountPath: /mosquitto/auth
+              readOnly: true
+            - name: tls
+              mountPath: /mosquitto/tls
+              readOnly: true
+            - name: data
+              mountPath: /mosquitto/data
+      volumes:
+        - name: bin
+          emptyDir:
+            sizeLimit: 4Mi
+        - name: config
+          configMap:
+            name: mosquitto-config
+        - name: driver
+          configMap:
+            name: mosquitto-driver
+        - name: auth
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: tls
+          secret:
+            secretName: mosquitto-tls
+            defaultMode: 0440
+        - name: data
+          persistentVolumeClaim:
+            claimName: mosquitto-data
+        - name: kube-api-access
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3607
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt

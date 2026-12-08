@@ -1,0 +1,223 @@
+# addon-mqtt.yaml facet tests
+# Tests the Mosquitto MQTT broker
+
+# Common configurations
+x-defaults:
+  network: &default-network
+    cidr_block: 10.5.0.0/16
+    loadbalancer_mode: arp
+    loadbalancer_ips:
+      start: "10.5.1.20"
+      end: "10.5.1.100"
+
+  cluster: &default-cluster
+    driver: talos
+    controlplanes:
+      nodes:
+        controlplane-1:
+          endpoint: 10.5.0.10:50000
+          node: 10.5.0.10
+          hostname: controlplane-1
+    workers:
+      volumes:
+        - /var/mnt/local
+
+
+cases:
+  - name: creates the Mosquitto broker with the default driver
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      mqtt:
+        enabled: true
+    expect:
+      flux:
+        - name: mqtt
+          dependsOn:
+            - csi-install
+            - pki-resources
+          install:
+            components:
+              - mosquitto
+            substitutions:
+              mqtt_storage_class: ""
+              mqtt_shared_roots: ""
+              mqtt_server_dns_names: '["broker","broker.system-mqtt","broker.system-mqtt.svc","broker.system-mqtt.svc.cluster.local"]'
+              mqtt_server_ip_addresses: "[]"
+            timeout: 10m
+            interval: 5m
+
+  - name: excludes the broker when mqtt is disabled
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      mqtt:
+        enabled: false
+    exclude:
+      flux:
+        - name: mqtt
+
+  - name: excludes the broker when mqtt is unset
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+    exclude:
+      flux:
+        - name: mqtt
+
+  - name: sets the broker StorageClass when mqtt.storage_class is set
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      mqtt:
+        enabled: true
+        driver: mosquitto
+        storage_class: fast
+    expect:
+      flux:
+        - name: mqtt
+          install:
+            components:
+              - mosquitto
+              - mosquitto/storage-class
+            substitutions:
+              mqtt_storage_class: fast
+
+  - name: joins mqtt.shared_roots into a comma list
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      mqtt:
+        enabled: true
+        shared_roots:
+          - homeassistant
+          - zigbee2mqtt
+    expect:
+      flux:
+        - name: mqtt
+          install:
+            substitutions:
+              mqtt_shared_roots: homeassistant,zigbee2mqtt
+
+  - name: exposes the broker on a LoadBalancer internal gateway
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      dns:
+        private_domain: example.internal
+      gateway:
+        driver: envoy
+        internal:
+          ip: 10.5.1.10
+      mqtt:
+        enabled: true
+    expect:
+      flux:
+        - name: mqtt
+          dependsOn:
+            - csi-install
+            - pki-resources
+            - gateway-resources-internal
+          install:
+            components:
+              - mosquitto
+              - mosquitto/gateway
+            substitutions:
+              mqtt_server_dns_names: >-
+                ["broker","broker.system-mqtt","broker.system-mqtt.svc","broker.system-mqtt.svc.cluster.local","mqtt.example.internal"]
+              mqtt_server_ip_addresses: '["10.5.1.10"]'
+
+  - name: exposes the broker on a NodePort internal gateway that maps 8883 and 8884
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      dns:
+        private_domain: example.internal
+      gateway:
+        driver: envoy
+        internal:
+          service_type: NodePort
+          node_ports:
+            "8883": 30883
+            "8884": 30884
+      mqtt:
+        enabled: true
+    expect:
+      flux:
+        - name: mqtt
+          install:
+            components:
+              - mosquitto
+              - mosquitto/gateway
+            substitutions:
+              mqtt_server_ip_addresses: "[]"
+
+  - name: keeps the broker in-cluster on a NodePort internal gateway without 8884
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      dns:
+        private_domain: example.internal
+      gateway:
+        driver: envoy
+        internal:
+          service_type: NodePort
+          node_ports:
+            "8883": 30883
+      mqtt:
+        enabled: true
+    expect:
+      flux:
+        - name: mqtt
+          dependsOn:
+            - csi-install
+            - pki-resources
+          install:
+            components:
+              - mosquitto
+            substitutions:
+              mqtt_server_dns_names: '["broker","broker.system-mqtt","broker.system-mqtt.svc","broker.system-mqtt.svc.cluster.local"]'
+    exclude:
+      flux:
+        - name: mqtt
+          dependsOn:
+            - gateway-resources-internal
+          install:
+            components:
+              - mosquitto/gateway
+
+  - name: keeps the broker in-cluster under the cilium gateway driver
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      dns:
+        private_domain: example.internal
+      gateway:
+        driver: cilium
+        internal:
+          ip: 10.5.1.10
+      mqtt:
+        enabled: true
+    expect:
+      flux:
+        - name: mqtt
+          install:
+            components:
+              - mosquitto
+    exclude:
+      flux:
+        - name: mqtt
+          dependsOn:
+            - gateway-resources-internal
+          install:
+            components:
+              - mosquitto/gateway

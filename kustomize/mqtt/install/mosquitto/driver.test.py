@@ -1,0 +1,356 @@
+import base64
+import copy
+import hashlib
+import importlib.util
+import os
+import tempfile
+import unittest
+from unittest import mock
+
+spec = importlib.util.spec_from_file_location(
+    "driver", os.path.join(os.path.dirname(os.path.abspath(__file__)), "driver.py")
+)
+driver = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(driver)
+
+SHARED = ["homeassistant"]
+
+
+def claim(namespace, name, created="2026-01-01T00:00:00Z", **spec):
+    return {
+        "metadata": {
+            "namespace": namespace,
+            "name": name,
+            "uid": "uid-%s-%s" % (namespace, name),
+            "generation": 1,
+            "creationTimestamp": created,
+        },
+        "spec": spec,
+    }
+
+
+CLAIMS = [
+    claim(
+        "tuya",
+        "bridge",
+        topicRoots=["tuya2mqtt"],
+        subscribe=["tuya2mqtt/+/+/set"],
+        publish=["tuya2mqtt/#", "homeassistant/#"],
+        exports={"subscribe": ["tuya2mqtt/#"], "publish": ["tuya2mqtt/+/+/set"]},
+    ),
+    claim(
+        "lutron",
+        "bridge",
+        topicRoots=["lutron2mqtt"],
+        subscribe=["lutron2mqtt/+/set"],
+        publish=["lutron2mqtt/#"],
+        exports={"subscribe": ["lutron2mqtt/#"], "publish": ["lutron2mqtt/+/set"]},
+    ),
+    claim("home", "assistant", subscribe=["homeassistant/#"], consumer=True),
+    claim("auto", "mations", topicRoots=["automations"], subscribe=["automations/#"], publish=["automations/#"]),
+]
+NAMESPACES = {"tuya", "lutron", "home", "auto"}
+
+
+def resolve(claims, namespaces=NAMESPACES):
+    return driver.resolve(claims, namespaces, SHARED)
+
+
+class ResolveTest(unittest.TestCase):
+    def test_accepts_valid_claims(self):
+        users, results, owned = resolve(CLAIMS)
+        self.assertEqual(
+            sorted(u["username"] for u in users),
+            ["auto-mations", "home-assistant", "lutron-bridge", "tuya-bridge"],
+        )
+        self.assertTrue(all(r == ("Applied", "") for r in results.values()))
+        self.assertEqual(set(owned.values()), {"password"})
+
+    def test_rejects_an_unlabeled_namespace(self):
+        _, results, owned = resolve(CLAIMS, NAMESPACES - {"tuya"})
+        self.assertEqual(results[("tuya", "bridge")][0], "NamespaceNotLabeled")
+        self.assertNotIn("tuya-bridge", owned)
+
+    def test_rejects_a_long_username(self):
+        _, results, _ = resolve([claim("auto", "x" * 60)])
+        self.assertEqual(results[("auto", "x" * 60)][0], "InvalidName")
+
+    def test_gives_a_username_to_the_oldest_claim(self):
+        older = claim("a-b", "c", created="2026-01-01T00:00:00Z")
+        newer = claim("a", "b-c", created="2026-02-01T00:00:00Z")
+        _, results, _ = resolve([newer, older], {"a", "a-b"})
+        self.assertEqual(results[("a-b", "c")][0], "Applied")
+        self.assertEqual(results[("a", "b-c")], ("UsernameTaken", "username a-b-c belongs to MQTTUser a-b/c"))
+
+    def test_gives_a_root_to_the_oldest_claim(self):
+        thief = claim("auto", "thief", created="2026-03-01T00:00:00Z", topicRoots=["tuya2mqtt"])
+        _, results, _ = resolve(CLAIMS + [thief])
+        self.assertEqual(results[("auto", "thief")], ("RootTaken", "root tuya2mqtt belongs to MQTTUser tuya/bridge"))
+        self.assertEqual(results[("tuya", "bridge")][0], "Applied")
+
+    def test_keeps_a_root_while_its_owner_is_invalid(self):
+        broken = copy.deepcopy(CLAIMS[0])
+        broken["spec"]["publish"] = ["#"]
+        thief = claim("auto", "thief", created="2026-03-01T00:00:00Z", topicRoots=["tuya2mqtt"])
+        _, results, _ = resolve([broken, thief])
+        self.assertEqual(results[("tuya", "bridge")][0], "InvalidFilter")
+        self.assertEqual(results[("auto", "thief")][0], "RootTaken")
+
+    def test_rejects_a_shared_root(self):
+        _, results, _ = resolve([claim("auto", "ha", topicRoots=["homeassistant"])])
+        self.assertEqual(results[("auto", "ha")], ("InvalidRoot", "root homeassistant is shared"))
+
+    def test_rejects_a_filter_outside_the_usable_roots(self):
+        for topic in ("lutron2mqtt/#", "+/state", "#"):
+            _, results, _ = resolve([claim("auto", "x", topicRoots=["automations"], subscribe=[topic])])
+            self.assertEqual(results[("auto", "x")][0], "InvalidFilter", topic)
+
+    def test_rejects_an_export_under_a_shared_root(self):
+        _, results, _ = resolve(
+            [claim("auto", "x", topicRoots=["automations"], exports={"subscribe": ["homeassistant/#"]})]
+        )
+        self.assertEqual(results[("auto", "x")][0], "InvalidFilter")
+
+    def test_reads_the_rotation_annotation(self):
+        rotated = claim("auto", "x")
+        rotated["metadata"]["annotations"] = {driver.ROTATE_ANNOTATION: "2"}
+        rotated["status"] = {"rotation": "1"}
+        users, _, _ = resolve([rotated])
+        self.assertEqual((users[0]["rotate"], users[0]["rotation"]), ("2", "1"))
+
+
+class ParseSharedRootsTest(unittest.TestCase):
+    def test_drops_blank_and_invalid_roots(self):
+        with mock.patch.object(driver, "log"):
+            self.assertEqual(driver.parse_shared_roots(" homeassistant, ,a/b,zigbee2mqtt "), ["homeassistant", "zigbee2mqtt"])
+
+
+class FilterErrorTest(unittest.TestCase):
+    def test_accepts_well_formed_filters(self):
+        for topic in ("a/b", "a/+/c", "a/#", "+/a", "a/b/+", "+/a/#"):
+            self.assertIsNone(driver.filter_error(topic), topic)
+
+    def test_rejects_broken_filters(self):
+        for topic in ("$SYS/#", "#", "+/#", "+/+/#", "+/+/+/#", "a/#/b", "a/b#", "a+/b", "a/\x00"):
+            self.assertIsNotNone(driver.filter_error(topic), topic)
+
+
+class RenderAclTest(unittest.TestCase):
+    def test_writes_exact_lines(self):
+        users, _, _ = resolve(CLAIMS)
+        self.assertEqual(
+            driver.render_acl(users),
+            "user auto-mations\n"
+            "topic read automations/#\n"
+            "topic write automations/#\n"
+            "\n"
+            "user home-assistant\n"
+            "topic read homeassistant/#\n"
+            "topic read lutron2mqtt/#\n"
+            "topic write lutron2mqtt/+/set\n"
+            "topic read tuya2mqtt/#\n"
+            "topic write tuya2mqtt/+/+/set\n"
+            "\n"
+            "user lutron-bridge\n"
+            "topic read lutron2mqtt/+/set\n"
+            "topic write lutron2mqtt/#\n"
+            "\n"
+            "user tuya-bridge\n"
+            "topic read tuya2mqtt/+/+/set\n"
+            "topic write tuya2mqtt/#\n"
+            "topic write homeassistant/#\n",
+        )
+
+    def test_writes_an_empty_file_without_users(self):
+        self.assertEqual(driver.render_acl([]), "")
+
+
+class RenderPasswdTest(unittest.TestCase):
+    def test_hash_matches_pbkdf2_sha512(self):
+        salt = bytes(range(12))
+        line = driver.hash_password(b"secret", salt)
+        _, kind, iterations, salt_b64, hash_b64 = line.split("$")
+        self.assertEqual((kind, iterations), ("7", "101"))
+        self.assertEqual(base64.b64decode(salt_b64), salt)
+        self.assertEqual(base64.b64decode(hash_b64), hashlib.pbkdf2_hmac("sha512", b"secret", salt, 101))
+
+    def test_lists_password_users_with_a_stored_hash(self):
+        users, _, _ = resolve(CLAIMS)
+        users[0]["auth"] = "certificate"
+        store = {u["username"]: "h-" + u["username"] for u in users[1:3]}
+        self.assertEqual(
+            driver.render_passwd(store, users),
+            "".join("%s:h-%s\n" % (n, n) for n in sorted(store)),
+        )
+
+
+class DesiredStatusTest(unittest.TestCase):
+    def test_keeps_the_transition_time_while_ready_holds(self):
+        c = claim("auto", "x")
+        first = driver.desired_status(c, "auto-x", "Applied", "", "", "t1")
+        c["status"] = first
+        self.assertIsNone(driver.desired_status(c, "auto-x", "Applied", "", "", "t2"))
+        failed = driver.desired_status(c, "auto-x", "InvalidFilter", "bad", "", "t3")
+        self.assertEqual(failed["conditions"][0]["lastTransitionTime"], "t3")
+        c["status"] = failed
+        same = driver.desired_status(c, "auto-x", "RootTaken", "taken", "", "t4")
+        self.assertEqual(same["conditions"][0]["lastTransitionTime"], "t3")
+
+
+class FakeApi:
+    """Serves the requests the driver makes from an in-memory object map."""
+
+    def __init__(self, claims, namespaces):
+        self.objects = {}
+        self.claims = claims
+        self.namespaces = namespaces
+
+    def list(self, path, params=None):
+        if path == driver.USERS_PATH:
+            return self.claims
+        return [{"metadata": {"name": n}} for n in sorted(self.namespaces)]
+
+    def request(self, method, path, body=None, content_type="application/json"):
+        if method == "GET":
+            obj = self.objects.get(path)
+            return (200, copy.deepcopy(obj)) if obj else (404, None)
+        if method == "POST":
+            if "namespace" not in body["metadata"]:
+                body["metadata"]["namespace"] = path.split("/")[4]
+            target = "%s/%s" % (path, body["metadata"]["name"])
+            if target in self.objects:
+                return 409, None
+            self.objects[target] = copy.deepcopy(body)
+            return 201, copy.deepcopy(body)
+        if method == "PUT":
+            self.objects[path] = copy.deepcopy(body)
+            return 200, body
+        if path.endswith("/status"):
+            key = tuple(path.split("/")[5:8:2])
+            for c in self.claims:
+                if driver.claim_key(c) == key:
+                    c["status"] = copy.deepcopy(body["status"])
+            return 200, None
+        obj = self.objects.get(path)
+        if obj is None:
+            return 404, None
+        for op in body:
+            parts = [p.replace("~1", "/") for p in op["path"].split("/")[1:]]
+            parent = obj
+            for part in parts[:-1]:
+                parent = parent.setdefault(part, {})
+            if op["op"] == "test" and parent.get(parts[-1]) != op["value"]:
+                return 422, None
+            if op["op"] == "add":
+                parent[parts[-1]] = op["value"]
+        return 200, None
+
+    def secret(self, namespace, name):
+        return self.objects.get("/api/v1/namespaces/%s/secrets/%s" % (namespace, name))
+
+    def password(self, namespace, name):
+        return base64.b64decode(self.secret(namespace, name)["data"]["password"]).decode()
+
+
+class SyncTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.api = FakeApi(copy.deepcopy(CLAIMS[:2]), {"tuya", "lutron"})
+        self.driver = driver.Driver(self.api, "system-mqtt", self.tmp.name, self.tmp.name, SHARED)
+        patcher = mock.patch.object(driver, "reload_broker")
+        self.reload = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def passwd(self):
+        with open(os.path.join(self.tmp.name, "passwd")) as f:
+            return dict(line.split(":", 1) for line in f.read().splitlines())
+
+    def assert_password_matches(self, username, password):
+        _, _, iterations, salt, digest = self.passwd()[username].split("$")
+        expected = hashlib.pbkdf2_hmac("sha512", password.encode(), base64.b64decode(salt), int(iterations))
+        self.assertEqual(base64.b64decode(digest), expected)
+
+    def test_mints_a_password_and_writes_the_binding(self):
+        self.driver.sync()
+        secret = self.api.secret("tuya", "mqtt-user-bridge")
+        self.assertEqual(secret["type"], "servicebinding.io/mqtt")
+        self.assertEqual(secret["metadata"]["ownerReferences"][0]["uid"], "uid-tuya-bridge")
+        self.assertEqual(base64.b64decode(secret["data"]["host"]).decode(), "broker.system-mqtt.svc")
+        self.assert_password_matches("tuya-bridge", self.api.password("tuya", "mqtt-user-bridge"))
+        self.assertEqual(self.api.claims[0]["status"]["conditions"][0]["reason"], "Applied")
+        self.reload.assert_called_once()
+
+    def test_keeps_the_password_across_syncs(self):
+        self.driver.sync()
+        before = self.api.password("tuya", "mqtt-user-bridge")
+        self.driver.sync()
+        self.assertEqual(self.api.password("tuya", "mqtt-user-bridge"), before)
+        self.reload.assert_called_once()
+
+    def test_mints_again_after_the_binding_is_deleted(self):
+        self.driver.sync()
+        del self.api.objects["/api/v1/namespaces/tuya/secrets/mqtt-user-bridge"]
+        self.driver.sync()
+        self.assert_password_matches("tuya-bridge", self.api.password("tuya", "mqtt-user-bridge"))
+
+    def test_rotates_on_a_new_annotation_value(self):
+        self.driver.sync()
+        before = self.api.password("tuya", "mqtt-user-bridge")
+        self.api.claims[0]["metadata"]["annotations"] = {driver.ROTATE_ANNOTATION: "1"}
+        self.driver.sync()
+        after = self.api.password("tuya", "mqtt-user-bridge")
+        self.assertNotEqual(after, before)
+        self.assert_password_matches("tuya-bridge", after)
+        self.assertEqual(self.api.claims[0]["status"]["rotation"], "1")
+
+    def test_reports_a_foreign_secret(self):
+        self.api.objects["/api/v1/namespaces/tuya/secrets/mqtt-user-bridge"] = {
+            "metadata": {"name": "mqtt-user-bridge", "labels": {}},
+            "data": {"password": base64.b64encode(b"theirs").decode()},
+        }
+        self.driver.sync()
+        self.assertEqual(self.api.password("tuya", "mqtt-user-bridge"), "theirs")
+        self.assertEqual(self.api.claims[0]["status"]["conditions"][0]["reason"], "SecretConflict")
+        self.driver.sync()
+        self.assertNotIn("tuya-bridge", self.passwd())
+
+    def test_drops_the_hash_of_a_deleted_claim(self):
+        self.driver.sync()
+        self.api.claims.pop(0)
+        self.driver.sync()
+        store = self.api.objects["/api/v1/namespaces/system-mqtt/secrets/mosquitto-passwd"]["data"]
+        self.assertEqual(list(store), ["lutron-bridge"])
+        self.assertEqual(list(self.passwd()), ["lutron-bridge"])
+
+    def test_waits_for_the_issued_certificate(self):
+        self.api.claims[0]["spec"]["auth"] = "certificate"
+        self.driver.sync()
+        cert = self.api.objects["/apis/cert-manager.io/v1/namespaces/tuya/certificates/mqtt-user-bridge"]
+        self.assertEqual(cert["spec"]["commonName"], "tuya-bridge")
+        self.assertEqual(self.api.claims[0]["status"]["conditions"][0]["reason"], "CertificatePending")
+        self.assertNotIn("tuya-bridge", self.passwd())
+        self.api.objects["/api/v1/namespaces/tuya/secrets/mqtt-user-bridge"] = {
+            "metadata": {"labels": {driver.USER_LABEL: "tuya-bridge"}},
+            "data": {"tls.crt": "x"},
+        }
+        self.driver.sync()
+        data = self.api.secret("tuya", "mqtt-user-bridge")["data"]
+        self.assertEqual(base64.b64decode(data["port"]).decode(), "8884")
+        self.assertEqual(self.api.claims[0]["status"]["conditions"][0]["reason"], "Applied")
+
+    def test_reloads_on_a_new_server_certificate(self):
+        path = os.path.join(self.tmp.name, "tls.crt")
+        with open(path, "w") as f:
+            f.write("one")
+        self.driver.sync()
+        self.driver.sync()
+        self.assertEqual(self.reload.call_count, 1)
+        with open(path, "w") as f:
+            f.write("two")
+        self.driver.sync()
+        self.assertEqual(self.reload.call_count, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

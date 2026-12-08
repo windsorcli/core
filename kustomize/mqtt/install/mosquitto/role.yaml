@@ -1,0 +1,56 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mosquitto
+  namespace: system-mqtt
+rules:
+  - apiGroups:
+      - ""
+    resources:
+      - secrets
+    resourceNames:
+      - mosquitto-passwd
+    verbs:
+      - get
+      - update
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: mqtt-mosquitto
+rules:
+  - apiGroups:
+      - mqtt.windsorcli.dev
+    resources:
+      - mqttusers
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - mqtt.windsorcli.dev
+    resources:
+      - mqttusers/status
+    verbs:
+      - patch
+  - apiGroups:
+      - ""
+    resources:
+      - namespaces
+    verbs:
+      - list
+      - watch
+  - apiGroups:
+      - ""
+    resources:
+      - secrets
+    verbs:
+      - create
+      - patch
+  - apiGroups:
+      - cert-manager.io
+    resources:
+      - certificates
+    verbs:
+      - create
+      - patch

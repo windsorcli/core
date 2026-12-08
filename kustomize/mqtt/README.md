@@ -1,0 +1,245 @@
+---
+title: MQTT
+description: Mosquitto MQTT broker that issues credentials and ACLs from MQTTUser resources.
+---
+
+An MQTT broker at `broker.system-mqtt.svc`, with no anonymous access. A client
+declares an `MQTTUser` in its own namespace. The broker's driver issues the
+client's credentials into a Secret beside it and applies its topic filters
+without a restart.
+
+| Port | Listener | Credential |
+|---|---|---|
+| 1883 | Plain TCP | Password |
+| 8883 | TLS | Password |
+| 8884 | Mutual TLS | Client certificate |
+
+The default and only driver is `mosquitto`. A later driver reads the same
+`MQTTUser` resources and keeps the same Service name and ports.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  flux[Flux kustomize-controller]
+
+  subgraph ns[system-mqtt]
+    deploy[Deployment mosquitto]
+    driver[Container driver<br/>native sidecar]
+    broker[Container mosquitto]
+    auth[(emptyDir auth<br/>passwd + acl)]
+    store[(Secret mosquitto-passwd)]
+    tls[(Secret mosquitto-tls)]
+    pvc[(PVC mosquitto-data)]
+    svc[Service broker<br/>:1883 :8883 :8884]
+  end
+
+  subgraph app[client namespace]
+    claim[MQTTUser]
+    binding[Secret mqtt-user-name]
+    client[Pod]
+  end
+
+  subgraph gw[system-gateway]
+    envoy[internal Gateway<br/>:8883 :8884]
+  end
+
+  flux ==> deploy
+  deploy --> driver
+  deploy --> broker
+  driver -.watches.-> claim
+  driver -->|writes| binding
+  driver -->|hashes| store
+  driver -->|writes| auth
+  driver -.SIGHUP.-> broker
+  broker -->|reads| auth
+  broker -->|reads| tls
+  broker --> pvc
+  svc --> broker
+  client -->|reads| binding
+  client -->|MQTT| svc
+  envoy -->|TCPRoute| svc
+```
+
+The `driver` sidecar watches `MQTTUser` resources and namespaces, keeps the
+password hashes in the `mosquitto-passwd` Secret, and writes the Mosquitto
+password file and ACL file to a memory-backed `emptyDir`. It sends `SIGHUP`
+to Mosquitto when either file or the server certificate changes. Mosquitto
+starts only after the first ACL file exists. Retained messages and persistent
+sessions live on the `mosquitto-data` PVC.
+
+The server certificate `mosquitto-tls` comes from the `private` ClusterIssuer.
+When the internal gateway exposes the broker, its SANs add
+`mqtt.<dns.private_domain>` and `gateway.internal.ip`.
+
+## Recipes
+
+### Enable the broker
+
+```yaml
+mqtt:
+  enabled: true
+```
+
+### Put the broker volume on a named StorageClass
+
+```yaml
+mqtt:
+  enabled: true
+  storage_class: fast
+```
+
+### Share topic roots between every client
+
+```yaml
+mqtt:
+  enabled: true
+  shared_roots:
+    - homeassistant
+```
+
+Every `MQTTUser` may use a shared root in `publish` and `subscribe`, and none
+may claim it.
+
+### Expose the broker outside the cluster
+
+The internal Envoy gateway carries ports 8883 and 8884 when it is a
+LoadBalancer. A NodePort internal gateway carries them when
+`gateway.internal.node_ports` maps both:
+
+```yaml
+gateway:
+  internal:
+    node_ports:
+      "8883": 30883
+      "8884": 30884
+```
+
+Port 1883 stays in-cluster. The `cilium` gateway driver does not expose the
+broker.
+
+### Declare a client
+
+A client's namespace MUST carry the label `mqtt.windsorcli.dev/clients: "true"`.
+The driver ignores an `MQTTUser` anywhere else, and the broker's
+NetworkPolicy admits only pods from labeled namespaces.
+
+```yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tuya
+  labels:
+    mqtt.windsorcli.dev/clients: "true"
+---
+apiVersion: mqtt.windsorcli.dev/v1alpha1
+kind: MQTTUser
+metadata:
+  name: bridge
+  namespace: tuya
+spec:
+  topicRoots:
+    - tuya2mqtt
+  subscribe:
+    - tuya2mqtt/+/+/set
+  publish:
+    - tuya2mqtt/#
+  exports:
+    subscribe:
+      - tuya2mqtt/#
+    publish:
+      - tuya2mqtt/+/+/set
+```
+
+The broker user name is `<namespace>-<name>`, here `tuya-bridge`. The fields
+are below.
+
+| Field | Content |
+|---|---|
+| `auth` | `password` (default) or `certificate`. Immutable. |
+| `topicRoots` | First topic levels this user owns. Each root has one owner in the cluster. |
+| `subscribe` | Filters the user can read. The first level MUST be one of its own roots or a shared root. |
+| `publish` | Filters the user can write, under the same rule as `subscribe`. |
+| `exports.subscribe` | Filters under this user's roots that each consumer can read. |
+| `exports.publish` | Filters under this user's roots that each consumer can write. |
+| `consumer` | `true` also grants the exports of every ready user. Default `false`. |
+
+When two claims want the same user name or topic root, the oldest claim owns
+it and the other reports `Ready=False`.
+
+### Read the credentials
+
+A `password` user gets a Secret named `mqtt-user-<name>` of type
+`servicebinding.io/mqtt`, with the keys `type`, `host`, `port` (1883),
+`username`, and `password`. Connect on 8883 instead of 1883 to use TLS with
+the same password, trusting the private CA.
+
+A `certificate` user gets a cert-manager Certificate named `mqtt-user-<name>`
+whose common name is the user name. Its Secret carries `tls.crt`, `tls.key`,
+`ca.crt`, `type`, `host`, `port` (8884), and `username`.
+
+### Rotate a password
+
+Set the annotation `mqtt.windsorcli.dev/rotate` on the `MQTTUser` to a new
+value. The driver mints a new password and rewrites the Secret.
+
+## Operations
+
+- `kubectl get mqttusers -A` lists each user with its `Ready` status and reason. The reasons are `NamespaceNotLabeled`, `InvalidName`, `UsernameTaken`, `InvalidAuth`, `InvalidRoot`, `RootTaken`, `InvalidFilter`, `SecretConflict`, and `CertificatePending`.
+- A filter that starts with `$`, consists only of `+` levels followed by a final `#`, or places a wildcard inside a level is `InvalidFilter`. The other users stay in force.
+- `SecretConflict` means a Secret named `mqtt-user-<name>` exists without the driver's label. Delete or rename it.
+- If the pod stays in `Init`, the driver has not reached the Kubernetes API. Its log names the failing request.
+- A changed topic filter applies on reload. Connected clients keep their sessions.
+- The broker disconnects a client that sends a packet over 1 MiB, or a publish that would take its heap past 100 MB. It saves retained messages and persistent sessions to the PVC every 5 minutes and on shutdown.
+
+## Security
+
+- The `system-mqtt` namespace enforces the `restricted` Pod Security level. Every container runs as uid 1883 with a read-only root filesystem and no capabilities.
+- The driver's ClusterRole grants `create` and `patch` on Secrets and cert-manager Certificates in every namespace. Only the driver mounts a service account token.
+- Any namespace that can create an `MQTTUser` can mint a client certificate from the `private` ClusterIssuer, with a common name fixed to its own user name.
+- The password store and file hold PBKDF2-SHA512 hashes. The password file has mode `0600`, on a memory-backed volume.
+- The NetworkPolicy admits ports 1883, 8883, and 8884 only from pods in namespaces labeled `mqtt.windsorcli.dev/clients: "true"`, plus 8883 and 8884 from the internal gateway when it exposes the broker.
+- The driver publishes no DNS record for `mqtt.<dns.private_domain>`.
+
+## Substitutions
+
+| Name | Required when | Description |
+|---|---|---|
+| `mqtt_storage_class` | `mosquitto/storage-class` is enabled | StorageClass of the `mosquitto-data` PVC. |
+| `mqtt_shared_roots` | always | Comma list of `mqtt.shared_roots`. |
+| `mqtt_server_dns_names` | always | JSON list of DNS SANs on `mosquitto-tls`. |
+| `mqtt_server_ip_addresses` | always | JSON list of IP SANs on `mosquitto-tls`. |
+
+## Components
+
+### `mosquitto`
+
+_Enabled when `mqtt.driver == 'mosquitto'`._
+
+The Mosquitto Deployment with its `driver` sidecar, the `broker` Service, the `mosquitto-data` PVC, the `mosquitto-tls` Certificate, the driver's RBAC, and the NetworkPolicy. The `MQTTUser` CRD ships in the install root.
+
+### `mosquitto/storage-class`
+
+_Enabled when `mqtt.storage_class` is set._
+
+Sets `storageClassName` on the `mosquitto-data` PVC.
+
+### `mosquitto/gateway`
+
+_Enabled when the internal Envoy gateway is a LoadBalancer, or a NodePort whose `gateway.internal.node_ports` maps 8883 and 8884._
+
+Labels the `system-mqtt` namespace for the internal Gateway, and adds a ListenerSet on 8883 and 8884, a TCPRoute per port, and a NetworkPolicy for the gateway's Envoy pods.
+
+## Dependencies
+
+| Add-on | Required when | Reason |
+|---|---|---|
+| `csi` | always | The `mosquitto-data` PVC binds to a CSI StorageClass. |
+| `pki` | always | The `private` ClusterIssuer signs the server and client certificates. |
+| `gateway` | `mosquitto/gateway` is enabled | The internal Gateway admits the ListenerSet. |
+
+## See also
+
+- [contexts/_template/facets/addon-mqtt.yaml](../../contexts/_template/facets/addon-mqtt.yaml) for the facet wiring.
+- [install/mosquitto/driver.py](install/mosquitto/driver.py) for the sidecar that issues credentials and renders the password and ACL files.
+- Related add-ons: [csi](../csi/), [gateway](../gateway/).
