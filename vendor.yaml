@@ -31,7 +31,7 @@ files:
 
   - name: prometheus-operator
     # renovate: datasource=github-releases depName=prometheus-operator/prometheus-operator package=prometheus-operator/prometheus-operator
-    version: 0.94.2
+    version: 0.95.2
     url: https://github.com/prometheus-operator/prometheus-operator/releases/download/v${version}/stripped-down-crds.yaml
     dest: kustomize/crds/prometheus-operator-${version}/prometheus-operator-${version}.yaml
     component: true
