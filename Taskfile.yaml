@@ -115,6 +115,16 @@ tasks:
             # Create a temporary directory for test results
             TEMP_DIR=$(mktemp -d)
             export TEMP_DIR
+            # Inits run one at a time when they share a plugin cache.
+            INIT_JOBS=0
+            if [ -n "$TF_PLUGIN_CACHE_DIR" ] || grep -qs '^[[:space:]]*plugin_cache_dir' "${TF_CLI_CONFIG_FILE:-$HOME/.terraformrc}"; then
+              INIT_JOBS=1
+            fi
+            # Every init finishes before the first test starts.
+            find "$MODULE" -type f -name '*.tftest.hcl' -exec dirname {} \; | sort -u | tr '\n' '\0' | \
+              xargs -0 -r -n1 -P"$INIT_JOBS" sh -c '
+                terraform -chdir="$1" init -input=false -reconfigure || echo "FAILED: init $1" >> "$TEMP_DIR/failures"
+              ' _
             # Run each module's tests as its own process via xargs, not a
             # shell background job in a loop. A `(...) &` loop shares the
             # loop variable across jobs under task's shell, so most
@@ -122,7 +132,7 @@ tasks:
             # -n1 passes one file per invocation as $1, avoiding -I{}'s
             # small substituted-command-length limit on BSD xargs.
             find "$MODULE" -type f -name '*.tftest.hcl' -print0 | \
-              xargs -0 -n1 -P0 sh -c '
+              xargs -0 -r -n1 -P0 sh -c '
                 testfile="$1"
                 testdir=$(dirname "$testfile")
                 # An active windsor context exports TF_VAR_* (e.g. TF_VAR_region)
@@ -130,7 +140,6 @@ tasks:
                 for v in $(env | grep -o "^TF_VAR_[A-Za-z0-9_]*"); do unset "$v"; done
                 cd "$testdir" && \
                 echo "Running tests in $testdir..." && \
-                terraform init -input=false -reconfigure && \
                 OUTPUT=$(terraform test -no-color 2>&1)
                 TEST_EXIT=$?
                 echo "$OUTPUT"
