@@ -2268,6 +2268,25 @@ properties:
             type: boolean
             default: false
             description: Run guests with software emulation on amd64 nodes without KVM. Required on platform docker.
+          host_devices:
+            type: array
+            default: []
+            description: PCI devices that virtual machines can request.
+            items:
+              type: object
+              required:
+                - resource
+                - selector
+              properties:
+                resource:
+                  type: string
+                  pattern: '^[a-z0-9.-]+/[A-Za-z0-9_.-]+$'
+                  description: Resource name, for example nvidia.com/GA106_RTX_A2000_12GB.
+                selector:
+                  type: string
+                  pattern: '^[0-9a-f]{4}:[0-9a-f]{4}$'
+                  description: PCI vendor:device ID in lowercase hex, for example 10de:2571.
+              additionalProperties: false
         additionalProperties: false
     additionalProperties: false
 

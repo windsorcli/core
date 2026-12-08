@@ -73,6 +73,24 @@ flux:
           - cdi
 ```
 
+### PCI passthrough
+
+```yaml
+flux:
+  - name: virtualization
+    install:
+      components:
+        - kubevirt
+        - cdi
+    resources:
+      - components:
+          - kubevirt
+          - kubevirt/host-devices
+          - cdi
+        substitutions:
+          kubevirt_pci_host_devices: '[{"pciVendorSelector": "10de:2571", "resourceName": "nvidia.com/GA106_RTX_A2000_12GB", "externalResourceProvider": false}]'
+```
+
 ## Operations
 
 - If a VM waits with `Insufficient devices.kubevirt.io/kvm`, the node has no `/dev/kvm`. Enable virtualization in the firmware or nested virtualization in the hypervisor. On amd64 nodes you can set `virtualization.kubevirt.emulation: true` instead.
@@ -90,7 +108,9 @@ flux:
 
 ## Substitutions
 
-None.
+| Name | Required when | Effect |
+|---|---|---|
+| `kubevirt_pci_host_devices` | `kubevirt/host-devices` is enabled | JSON list of the PCI devices that VMs can request. |
 
 ## Components
 
@@ -123,6 +143,12 @@ The `KubeVirt` resource that virt-operator deploys virt-api, virt-controller, an
 _Enabled when `virtualization.kubevirt.emulation: true`. Required on `platform: docker`._
 
 Sets `useEmulation`, so guests run in QEMU software emulation on nodes without KVM. Emulated guests run much slower than guests on KVM. Emulation does not work on arm64 nodes, because KubeVirt accepts only the `host-passthrough` CPU mode there and QEMU emulation rejects it.
+
+### `resources/kubevirt/host-devices`
+
+_Enabled when `virtualization.kubevirt.host_devices` has an entry._
+
+Turns on the `HostDevices` feature gate and lists the PCI devices in `permittedHostDevices`. virt-handler offers a listed device to VMs while the device is bound to `vfio-pci` on its node.
 
 ### `resources/kubevirt/prometheus`
 

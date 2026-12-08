@@ -138,3 +138,28 @@ cases:
     exclude:
       flux:
         - name: virtualization
+
+  - name: host devices add the host-devices component and the pci device list
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        kubevirt:
+          host_devices:
+            - resource: nvidia.com/GA106_RTX_A2000_12GB
+              selector: "10de:2571"
+    expect:
+      flux:
+        - name: virtualization
+          resources:
+            - components:
+                - kubevirt
+                - kubevirt/host-devices
+                - kubevirt/prometheus
+                - cdi
+              substitutions:
+                kubevirt_pci_host_devices: '[{"externalResourceProvider": false,"pciVendorSelector": "10de:2571","resourceName": "nvidia.com/GA106_RTX_A2000_12GB"}]'

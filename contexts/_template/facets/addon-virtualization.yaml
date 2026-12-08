@@ -12,6 +12,16 @@ requires:
   - when: platform == 'docker' && virtualization.kubevirt.emulation != true
     message: "virtualization.enabled on platform docker needs virtualization.kubevirt.emulation: true"
 
+# Config
+# =============================================================================
+config:
+  # virtualization.kubevirt.host_devices as the KubeVirt pciHostDevices list, in one-line JSON.
+  - name: virtualization_effective
+    value:
+      pci_host_devices: >-
+        ${replace(replace(toJSON(map(virtualization.kubevirt.host_devices ?? [], ({"pciVendorSelector": #.selector,
+        "resourceName": #.resource, "externalResourceProvider": false}))), "\n", ""), "  ", "")}
+
 # Flux
 # =============================================================================
 flux:
@@ -32,8 +42,11 @@ flux:
       - components:
           - kubevirt
           - "${virtualization.kubevirt.emulation == true ? 'kubevirt/emulation' : ''}"
+          - "${len(virtualization.kubevirt.host_devices ?? []) > 0 ? 'kubevirt/host-devices' : ''}"
           - "${telemetry.metrics.enabled ? 'kubevirt/prometheus' : ''}"
           - "${(virtualization.kubevirt.cdi ?? true) ? 'cdi' : ''}"
+        substitutions:
+          kubevirt_pci_host_devices: ${virtualization_effective.pci_host_devices}
         # Ready once KubeVirt and CDI report Available.
         healthCheckExprs:
           - apiVersion: kubevirt.io/v1
