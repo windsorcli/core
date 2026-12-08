@@ -71,7 +71,7 @@ spec:
   url: ${chart_registry:=oci://ghcr.io/kyverno/charts}/kyverno
   ref:
     # renovate: datasource=docker depName=ghcr.io/kyverno/charts/kyverno package=ghcr.io/kyverno/charts/kyverno
-    tag: 3.9.2
+    tag: 3.10.0
   insecure: ${chart_registry_insecure:=false}
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
