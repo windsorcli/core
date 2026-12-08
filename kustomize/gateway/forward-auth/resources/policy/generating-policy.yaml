@@ -1,0 +1,58 @@
+apiVersion: policies.kyverno.io/v1
+kind: GeneratingPolicy
+metadata:
+  name: forward-auth
+spec:
+  evaluation:
+    generateExisting:
+      enabled: true
+    synchronize:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["gateway.networking.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["httproutes"]
+  # Only labeled routes with a parentRef to Gateway internal.
+  matchConditions:
+    - name: labeled
+      expression: >-
+        has(object.metadata.labels) && "gateway.windsorcli.dev/forward-auth" in object.metadata.labels &&
+        object.metadata.labels["gateway.windsorcli.dev/forward-auth"] == "true"
+    - name: internal-gateway
+      expression: >-
+        has(object.spec.parentRefs) && object.spec.parentRefs.exists(p, p.name == "internal" &&
+        (has(p.namespace) ? p.namespace : object.metadata.namespace) == "system-gateway")
+  variables:
+    - name: securityPolicy
+      expression: >-
+        {
+          "apiVersion": dyn("gateway.envoyproxy.io/v1alpha1"),
+          "kind": dyn("SecurityPolicy"),
+          "metadata": dyn({"name": "forward-auth-" + object.metadata.name}),
+          "spec": dyn({
+            "targetRefs": dyn([{"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": object.metadata.name}]),
+            "extAuth": dyn({
+              "headersToExtAuth": dyn(["cookie", "x-forwarded-proto", "x-auth-request-redirect"]),
+              "http": dyn({
+                "backendRefs": dyn([{"name": dyn("oauth2-proxy"), "namespace": dyn("system-gateway"), "port": dyn(80)}]),
+                "headersToBackend": dyn(["X-Auth-Request-User", "X-Auth-Request-Email", "X-Auth-Request-Groups"])
+              })
+            })
+          })
+        }
+    - name: referenceGrant
+      expression: >-
+        {
+          "apiVersion": dyn("gateway.networking.k8s.io/v1"),
+          "kind": dyn("ReferenceGrant"),
+          "metadata": dyn({"name": "forward-auth-" + object.metadata.namespace + "-" + object.metadata.name}),
+          "spec": dyn({
+            "from": [{"group": "gateway.envoyproxy.io", "kind": "SecurityPolicy", "namespace": object.metadata.namespace}],
+            "to": [{"group": "", "kind": "Service", "name": "oauth2-proxy"}]
+          })
+        }
+  generate:
+    - expression: generator.Apply(object.metadata.namespace, [variables.securityPolicy])
+    - expression: generator.Apply("system-gateway", [variables.referenceGrant])
