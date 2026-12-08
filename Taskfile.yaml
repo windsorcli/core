@@ -195,7 +195,7 @@ tasks:
               continue
             fi
             echo "Generating docs for $dir"
-            docker run --rm -v "$(pwd):/src" -w "/src/$dir" quay.io/terraform-docs/terraform-docs:0.20.0 markdown table --output-file README.md --output-mode inject .
+            docker run --rm -v "$(pwd):/src" -w "/src/$dir" quay.io/terraform-docs/terraform-docs:0.20.0@sha256:37329e2dc2518e7f719a986a3954b10771c3fe000f50f83fd4d98d489df2eae2 markdown table --output-file README.md --output-mode inject .
           done
       - scripts/umbrella-index.sh terraform
       - scripts/terraform-module-index.sh
