@@ -701,7 +701,7 @@ flux:
     install:
       components:
         - fluentd
-        # RBAC for the Kyverno mutation in fluentd's ClusterPolicy.
+        # RBAC for the Kyverno mutation in fluentd's MutatingPolicy.
         - "${(policies.enabled ?? true) == true ? 'fluentd/kyverno-inject' : ''}"
       timeout: 15m
       interval: 10m
