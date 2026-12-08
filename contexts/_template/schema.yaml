@@ -147,6 +147,13 @@ $defs:
                 - nvidia
             description: GPU drivers installed on this node or role. Replaces devices.gpu.drivers.
         additionalProperties: false
+      vfio:
+        type: array
+        uniqueItems: true
+        items:
+          type: string
+          pattern: '^[0-9a-f]{4}:[0-9a-f]{4}$'
+        description: PCI vendor:device ids this node or role can give to a VM. Metal nodes only. Replaces devices.vfio.
     additionalProperties: false
     description: Device settings for this node or role. A node wins over its role, and a role wins over the top-level devices key.
   nodesSchema: &nodesSchema
@@ -293,6 +300,31 @@ $defs:
             Host devices passed through to this VM, on platforms incus and proxmox. The host in placement MUST
             have the device. Untested.
         devices: *nodeDevices
+        hugepages:
+          type: object
+          properties:
+            1Gi:
+              type: integer
+              minimum: 1
+              description: Count of 1 GiB pages.
+          additionalProperties: false
+          description: Hugepages reserved on this node. Metal nodes only.
+        cpu_manager:
+          type: object
+          properties:
+            policy:
+              type: string
+              enum:
+                - none
+                - static
+              default: none
+              description: Kubelet CPU manager policy.
+            reserved:
+              type: string
+              pattern: '^[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*$'
+              description: CPUs kept for the system, such as 0-1,12-19. Required when policy is static.
+          additionalProperties: false
+          description: Kubelet CPU manager on this node. Metal nodes only.
       required:
         - node
     description: Named node configurations. Keys must be DNS-1123 labels (lowercase alphanumerics and hyphens, starting and ending with alphanumeric, max 63 chars) since they flow downstream as kubelet hostnames.
@@ -2316,6 +2348,15 @@ properties:
               GPU drivers to install as Talos extensions on each node, each with its device plugin. A node's or
               role's devices.gpu.drivers replaces it. Needs devices.enabled.
         additionalProperties: false
+      vfio:
+        type: array
+        uniqueItems: true
+        items:
+          type: string
+          pattern: '^[0-9a-f]{4}:[0-9a-f]{4}$'
+        description: >-
+          PCI vendor:device ids each node can give to a VM. Metal nodes only. A node's or role's devices.vfio
+          replaces it.
       serial:
         type: object
         propertyNames:

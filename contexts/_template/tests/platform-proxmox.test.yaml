@@ -1119,3 +1119,78 @@ cases:
       proxmox:
         nodes: []
     expectError: true
+
+  - name: proxmox metal worker takes vfio and hugepages patches
+    values:
+      platform: proxmox
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          count: 1
+          nodes: *default-cp-nodes
+        workers:
+          count: 0
+          nodes:
+            minisforum-1:
+              platform: metal
+              node: 10.10.0.41
+              endpoint: 10.10.0.41:50000
+              devices:
+                vfio: ["10de:2571"]
+              hugepages:
+                1Gi: 16
+      proxmox: *default-proxmox
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.10.0.10:6443", node: 10.10.0.10}
+        workers: []
+    expect:
+      terraform:
+        - name: cluster
+          inputs:
+            workers:
+              - node: 10.10.0.41
+                endpoint: 10.10.0.41:50000
+                platform: metal
+                disks: []
+                config_patches: |-
+                  apiVersion: v1alpha1
+                  auto: "off"
+                  hostname: minisforum-1
+                  kind: HostnameConfig
+                  ---
+                  machine:
+                    kernel:
+                      modules:
+                      - name: vfio_pci
+                      - name: vfio_iommu_type1
+                  ---
+                  machine:
+                    sysfs:
+                      kernel.mm.hugepages.hugepages-1048576kB.nr_hugepages: "16"
+
+  - name: proxmox hugepages on a VM worker fails composition
+    values:
+      platform: proxmox
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          count: 1
+          nodes: *default-cp-nodes
+        workers:
+          count: 1
+          nodes:
+            worker-1:
+              node: 10.10.0.20
+              endpoint: 10.10.0.20:50000
+              hugepages:
+                1Gi: 4
+      proxmox: *default-proxmox
+    expectError: true
