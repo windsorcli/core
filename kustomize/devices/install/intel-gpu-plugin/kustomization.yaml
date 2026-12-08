@@ -1,6 +1,6 @@
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
-# daemonset.yaml is vendored by task crds; re-derive the digest when its version bumps:
+# daemonset.yaml is vendored by task vendor; re-derive the digest when its version bumps:
 #   crane digest docker.io/intel/intel-gpu-plugin:<version>
 resources:
   - daemonset.yaml

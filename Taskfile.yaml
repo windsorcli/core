@@ -1,20 +1,15 @@
 version: '3'
 
 tasks:
-  dashboards:
-    desc: Download, patch, and validate vendored dashboards from source.yaml files
+  vendor:
+    desc: Write the upstream files that vendor.yaml names
     cmds:
-      - scripts/vendor-dashboards.sh
+      - scripts/vendor.sh
 
-  crds:
-    desc: Regenerate vendored CRDs from kustomize/crds/sources.yaml
+  vendor:check:
+    desc: Verify the vendored files match their sources (CI guard)
     cmds:
-      - scripts/vendor-crds.sh
-
-  crds:check:
-    desc: Verify vendored CRDs match their sources (CI drift guard)
-    cmds:
-      - scripts/vendor-crds.sh --check
+      - scripts/vendor.sh --check
 
   charts:check:
     desc: Verify Helm chart sources follow the charts.registry layout (CI guard)

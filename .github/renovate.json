@@ -5,6 +5,9 @@
     "github>aquaproj/aqua-renovate-config#2.15.0",
     ":dependencyDashboard"
   ],
+  "gitIgnoredAuthors": [
+    "vendor@windsorcli.invalid"
+  ],
   "packageRules": [
     {
       "description": "Pin GitHub Actions to specific commit SHAs",

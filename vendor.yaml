@@ -1,0 +1,265 @@
+# Upstream files committed to this repo. Run `task vendor` after an edit.
+#
+# url, urls, or helm is the source of an entry, and dest is the file to write.
+# files: url and dest are folders, and each file adds its name.
+# ${version} in url, urls, or dest is the version of the entry.
+# patch is a JSON Patch file, relative to the folder of dest.
+# helm.mode: crds reads the chart's crds/ files, and template-crds renders only CRDs.
+# component: true makes the folder of dest, under kustomize/crds, a Kustomize Component.
+
+files:
+  - name: gateway-api-experimental
+    # renovate: datasource=github-releases depName=kubernetes-sigs/gateway-api package=kubernetes-sigs/gateway-api
+    version: 1.6.3
+    url: https://github.com/kubernetes-sigs/gateway-api/releases/download/v${version}/experimental-install.yaml
+    dest: kustomize/crds/gateway-api-experimental-${version}/gateway-api-experimental-${version}.yaml
+    component: true
+
+  - name: envoy-gateway
+    # renovate: datasource=github-releases depName=envoyproxy/gateway package=envoyproxy/gateway
+    version: 1.10.0
+    url: https://github.com/envoyproxy/gateway/releases/download/v${version}/envoy-gateway-crds.yaml
+    dest: kustomize/crds/envoy-gateway-${version}/envoy-gateway-${version}.yaml
+    component: true
+
+  - name: cert-manager
+    # renovate: datasource=github-releases depName=cert-manager/cert-manager package=cert-manager/cert-manager
+    version: 1.21.3
+    url: https://github.com/cert-manager/cert-manager/releases/download/v${version}/cert-manager.crds.yaml
+    dest: kustomize/crds/cert-manager-${version}/cert-manager-${version}.yaml
+    component: true
+
+  - name: prometheus-operator
+    # renovate: datasource=github-releases depName=prometheus-operator/prometheus-operator package=prometheus-operator/prometheus-operator
+    version: 0.94.2
+    url: https://github.com/prometheus-operator/prometheus-operator/releases/download/v${version}/stripped-down-crds.yaml
+    dest: kustomize/crds/prometheus-operator-${version}/prometheus-operator-${version}.yaml
+    component: true
+
+  - name: aws-load-balancer-controller
+    # renovate: datasource=helm depName=aws-load-balancer-controller package=aws-load-balancer-controller helmRepo=https://aws.github.io/eks-charts
+    version: 3.6.2
+    helm:
+      repo: https://aws.github.io/eks-charts
+      chart: aws-load-balancer-controller
+      mode: crds
+    dest: kustomize/crds/aws-load-balancer-controller-${version}/aws-load-balancer-controller-${version}.yaml
+    component: true
+
+  - name: fluent-operator
+    # renovate: datasource=docker depName=ghcr.io/fluent/helm-charts/fluent-operator package=ghcr.io/fluent/helm-charts/fluent-operator
+    version: 4.3.0
+    helm:
+      repo: oci://ghcr.io/fluent/helm-charts
+      chart: fluent-operator
+      mode: template-crds
+      set:
+        - fluentbit.crdsEnable=true
+        - fluentd.crdsEnable=true
+    dest: kustomize/crds/fluent-operator-${version}/fluent-operator-${version}.yaml
+    component: true
+
+  - name: node-feature-discovery
+    # renovate: datasource=docker depName=registry.k8s.io/nfd/charts/node-feature-discovery package=registry.k8s.io/nfd/charts/node-feature-discovery
+    version: 0.20.1
+    helm:
+      repo: oci://registry.k8s.io/nfd/charts
+      chart: node-feature-discovery
+      mode: crds
+    dest: kustomize/crds/node-feature-discovery-${version}/node-feature-discovery-${version}.yaml
+    component: true
+
+  - name: keycloak
+    # renovate: datasource=github-releases depName=keycloak/keycloak-k8s-resources package=keycloak/keycloak-k8s-resources
+    version: 26.8.0
+    urls:
+      - https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/${version}/kubernetes/keycloaks.k8s.keycloak.org-v1.yml
+      - https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/${version}/kubernetes/keycloakrealmimports.k8s.keycloak.org-v1.yml
+      - https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/${version}/kubernetes/keycloakoidcclients.k8s.keycloak.org-v1.yml
+      - https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/${version}/kubernetes/keycloaksamlclients.k8s.keycloak.org-v1.yml
+    dest: kustomize/crds/keycloak-${version}/keycloak-${version}.yaml
+    component: true
+
+  - name: keycloak-operator
+    # The version matches the keycloak entry.
+    # renovate: datasource=github-releases depName=keycloak/keycloak-k8s-resources package=keycloak/keycloak-k8s-resources
+    version: 26.8.0
+    url: https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/${version}/kubernetes/kubernetes.yml
+    dest: kustomize/identity/install/keycloak-operator/operator.yaml
+
+  - name: kubelet-csr-approver
+    # renovate: datasource=helm depName=kubelet-csr-approver package=kubelet-csr-approver helmRepo=https://postfinance.github.io/kubelet-csr-approver
+    version: 1.2.16
+    helm:
+      repo: https://postfinance.github.io/kubelet-csr-approver
+      chart: kubelet-csr-approver
+      namespace: kube-system
+      set:
+        - providerRegex=^.+$
+        - bypassDnsResolution=true
+      values:
+        image:
+          repository: ghcr.io/postfinance/kubelet-csr-approver
+          # artifact: type=image name=ghcr.io/postfinance/kubelet-csr-approver
+          tag: v1.2.16@sha256:3a09df2f9e1e628863fccbe5479e63b11bbc1f411c82134ee975778e1a25b5e6
+    dest: contexts/_template/manifests/kubelet-csr-approver.yaml
+
+  - name: intel-gpu-plugin
+    # renovate: datasource=github-releases depName=intel/intel-device-plugins-for-kubernetes package=intel/intel-device-plugins-for-kubernetes
+    version: 0.37.1
+    url: https://raw.githubusercontent.com/intel/intel-device-plugins-for-kubernetes/v${version}/deployments/gpu_plugin/base/intel-gpu-plugin.yaml
+    dest: kustomize/devices/install/intel-gpu-plugin/daemonset.yaml
+
+  - name: kubevirt-operator
+    # renovate: datasource=github-releases depName=kubevirt/kubevirt package=kubevirt/kubevirt
+    version: 1.10.0
+    url: https://github.com/kubevirt/kubevirt/releases/download/v${version}/kubevirt-operator.yaml
+    dest: kustomize/virtualization/install/kubevirt/operator.yaml
+
+  - name: cdi-operator
+    # renovate: datasource=github-releases depName=kubevirt/containerized-data-importer package=kubevirt/containerized-data-importer
+    version: 1.67.0
+    url: https://github.com/kubevirt/containerized-data-importer/releases/download/v${version}/cdi-operator.yaml
+    dest: kustomize/virtualization/install/cdi/operator.yaml
+
+  # Pinned to a commit: upstream publishes no releases.
+  - name: cert-manager-dashboards
+    dest: kustomize/observability/resources/grafana/dashboards/cert-manager
+    # renovate: datasource=git-refs depName=monitoring-mixins/website packageName=https://github.com/monitoring-mixins/website
+    url: https://raw.githubusercontent.com/monitoring-mixins/website/49f393535f2a88a5f5f3c1a281797beb83f3d214/assets/cert-manager/dashboards
+    files:
+      - name: cert-manager-overview.json
+
+  - name: cilium-dashboards
+    dest: kustomize/observability/resources/grafana/dashboards/cilium
+    # renovate: datasource=github-releases depName=cilium/cilium versioning=semver
+    version: v1.16.19
+    files:
+      - name: cilium-dashboard.json
+        url: https://raw.githubusercontent.com/cilium/cilium/${version}/install/kubernetes/cilium/files/cilium-agent/dashboards/cilium-dashboard.json
+        patch: patches/cilium.patch.json
+      - name: cilium-operator-dashboard.json
+        url: https://raw.githubusercontent.com/cilium/cilium/${version}/install/kubernetes/cilium/files/cilium-operator/dashboards/cilium-operator-dashboard.json
+        patch: patches/cilium-operator.patch.json
+      - name: hubble-dashboard.json
+        url: https://raw.githubusercontent.com/cilium/cilium/${version}/install/kubernetes/cilium/files/hubble/dashboards/hubble-dashboard.json
+        patch: patches/hubble.patch.json
+      - name: hubble-network-overview-namespace.json
+        url: https://raw.githubusercontent.com/cilium/cilium/${version}/install/kubernetes/cilium/files/hubble/dashboards/hubble-network-overview-namespace.json
+        patch: patches/hubble.patch.json
+
+  - name: cloudnativepg-dashboards
+    dest: kustomize/observability/resources/grafana/dashboards/cloudnativepg
+    # renovate: datasource=github-releases depName=cloudnative-pg/grafana-dashboards versioning=semver
+    url: https://raw.githubusercontent.com/cloudnative-pg/grafana-dashboards/cluster-v0.0.5/charts/cluster
+    files:
+      - name: grafana-dashboard.json
+        patch: patches/pod-name-regex.json
+
+  - name: envoy-dashboards
+    dest: kustomize/observability/resources/grafana/dashboards/envoy
+    # renovate: datasource=github-releases depName=envoyproxy/gateway versioning=semver
+    url: https://raw.githubusercontent.com/envoyproxy/gateway/v1.7.1/charts/gateway-addons-helm/dashboards
+    files:
+      - name: envoy-clusters.json
+        patch: patches/envoy-clusters.json
+      - name: envoy-gateway-global.json
+        patch: patches/envoy-gateway-global.json
+      - name: envoy-proxy-global.json
+      - name: resources-monitor.gen.json
+
+  # https://grafana.com/grafana/dashboards/18855-fluent-bit
+  - name: fluent-bit-dashboards
+    url: https://grafana.com/api/dashboards/18855/revisions/1/download
+    dest: kustomize/observability/resources/grafana/dashboards/fluent-bit/fluent-bit.json
+    patch: patches/datasource.patch.json
+
+  # https://grafana.com/grafana/dashboards/13042-fluentd-1-x
+  - name: fluentd-dashboards
+    url: https://grafana.com/api/dashboards/13042/revisions/1/download
+    dest: kustomize/observability/resources/grafana/dashboards/fluentd/fluentd.json
+    patch: patches/datasource.patch.json
+
+  # Pinned to a commit: upstream publishes no releases.
+  - name: flux-dashboards
+    dest: kustomize/observability/resources/grafana/dashboards/flux
+    # renovate: datasource=git-refs depName=fluxcd/flux2-monitoring-example packageName=https://github.com/fluxcd/flux2-monitoring-example
+    url: https://raw.githubusercontent.com/fluxcd/flux2-monitoring-example/82c37257787bba13a40b17bed9bd8191ee7aa049/monitoring/configs/dashboards
+    files:
+      - name: control-plane.json
+      - name: cluster.json
+      - name: flux-performance.json
+        # renovate: datasource=git-refs depName=controlplaneio-fluxcd/flux-operator packageName=https://github.com/controlplaneio-fluxcd/flux-operator
+        url: https://raw.githubusercontent.com/controlplaneio-fluxcd/flux-operator/c087e2263e2988d31b1f66039ad3d7a3b4378673/config/monitoring/dashboards/flux-performance.json
+
+  - name: identity-dashboards
+    dest: kustomize/observability/resources/grafana/dashboards/identity
+    # renovate: datasource=github-releases depName=keycloak-grafana-dashboard versioning=semver packageName=keycloak/keycloak-grafana-dashboard
+    url: https://raw.githubusercontent.com/keycloak/keycloak-grafana-dashboard/26.4.0/dashboards
+    files:
+      - name: keycloak-capacity-planning-dashboard.json
+        patch: patches/capacity-planning.json
+      - name: keycloak-troubleshooting-dashboard.json
+        patch: patches/troubleshooting.json
+
+  - name: kubernetes-dashboards
+    dest: kustomize/observability/resources/grafana/dashboards/kubernetes
+    # renovate: datasource=github-releases depName=dotdc/grafana-dashboards-kubernetes versioning=semver
+    url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/v3.0.1/dashboards
+    files:
+      - name: k8s-system-api-server.json
+      - name: k8s-system-coredns.json
+      - name: k8s-views-global.json
+      - name: k8s-views-namespaces.json
+      - name: k8s-views-nodes.json
+      - name: k8s-views-pods.json
+
+  # Not versioned with Longhorn releases.
+  - name: longhorn-dashboards
+    url: https://grafana.com/api/dashboards/13032/revisions/6/download
+    dest: kustomize/observability/resources/grafana/dashboards/longhorn/longhorn.json
+    patch: patches/title.patch.json
+
+  - name: nginx-dashboards
+    dest: kustomize/observability/resources/grafana/dashboards/nginx
+    # renovate: datasource=github-releases depName=kubernetes/ingress-nginx versioning=semver
+    url: https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.14.1/deploy/grafana/dashboards
+    files:
+      - name: nginx.json
+      - name: request-handling-performance.json
+
+  # Pinned to a commit: upstream publishes no releases.
+  - name: node-dashboards
+    dest: kustomize/observability/resources/grafana/dashboards/node
+    # renovate: datasource=git-refs depName=rfmoz/grafana-dashboards packageName=https://github.com/rfmoz/grafana-dashboards
+    url: https://raw.githubusercontent.com/rfmoz/grafana-dashboards/0ea0f0652e41f73bd41b82769baa32912184152b/prometheus
+    files:
+      - name: node-exporter-full.json
+
+  - name: postgres-exporter-dashboards
+    dest: kustomize/observability/resources/grafana/dashboards/postgres-exporter
+    # renovate: datasource=github-releases depName=prometheus-community/postgres_exporter versioning=semver
+    url: https://raw.githubusercontent.com/prometheus-community/postgres_exporter/v0.20.1/postgres_mixin/dashboards
+    files:
+      - name: postgres-overview.json
+
+  - name: prometheus-dashboards
+    dest: kustomize/observability/resources/grafana/dashboards/prometheus
+    # renovate: datasource=github-releases depName=dotdc/grafana-dashboards-kubernetes versioning=semver
+    url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/v3.0.1/dashboards
+    files:
+      - name: k8s-addons-prometheus.json
+
+  - name: quickwit-dashboards
+    dest: kustomize/observability/resources/grafana/dashboards/quickwit
+    # renovate: datasource=github-releases depName=quickwit-oss/quickwit versioning=semver
+    url: https://raw.githubusercontent.com/quickwit-oss/quickwit/v0.8.2/monitoring/grafana/dashboards
+    files:
+      - name: indexers.json
+        patch: patches/indexers.patch.json
+      - name: searchers.json
+        patch: patches/searchers.patch.json
+      - name: metastore.json
+        patch: patches/metastore.patch.json
+      - name: ingesters.json
+        patch: patches/ingesters.patch.json
