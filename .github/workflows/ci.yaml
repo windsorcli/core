@@ -593,7 +593,7 @@ jobs:
       # Runs at most once per PR, gated on the PR-open event.
       - name: Collect cluster glance
         id: seed
-        if: always() && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened'
+        if: ${{ !cancelled() && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -622,15 +622,8 @@ jobs:
           echo "Wrote $(wc -l < "$SEED") lines to $SEED"
 
       - name: Investigate failure with Claude
-        if: always() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened'
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened' }}
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
-        env:
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          RUN_ID: ${{ github.run_id }}
-          COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          MODE: ${{ matrix.mode }}
-          PHASE: ${{ steps.phase.outputs.phase }}
-          DIAGNOSIS_MARKER: "<!-- claude-integration-${{ matrix.mode }}-diagnosis -->"
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -643,14 +636,14 @@ jobs:
 
             ## Context — mode and phase
 
-            MODE=`$MODE`:
+            MODE=`${{ matrix.mode }}`:
               - `fresh`   — a single `windsor up` on this commit. Simulates
                             a new user bringing up the cluster.
               - `upgrade` — apply the `origin/main` baseline, then apply this
                             commit on top of the converged baseline. Simulates
                             an existing user upgrading.
 
-            PHASE=`$PHASE`:
+            PHASE=`${{ steps.phase.outputs.phase }}`:
               - `install`  — fresh-mode `windsor up` failed.
               - `upgrade`  — upgrade-mode HEAD apply on top of a converged
                              baseline failed. This IS the signal upgrade tests
@@ -696,12 +689,12 @@ jobs:
 
             ## Diagnosis format (write to /tmp/diagnosis.md)
 
-              $DIAGNOSIS_MARKER
+              <!-- claude-integration-${{ matrix.mode }}-diagnosis -->
               > [!CAUTION]
               >
-              > ## 🩺 Integration diagnosis — mode: `$MODE`, phase: `$PHASE`
+              > ## 🩺 Integration diagnosis — mode: `${{ matrix.mode }}`, phase: `${{ steps.phase.outputs.phase }}`
               >
-              > **Commit:** `<short SHA of COMMIT_SHA>` · **Run:** [#$RUN_ID]($RUN_URL)
+              > **Commit:** `<first 7 characters of ${{ github.event.pull_request.head.sha }}>` · **Run:** [#${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
               >
               > **Likely cause:** {one sentence}
               >
@@ -712,7 +705,7 @@ jobs:
               > **Suggested next step:** {one actionable sentence}
               >
               > _Support bundle attached to the run artifacts._
-              <!-- /claude-integration-$MODE-diagnosis -->
+              <!-- /claude-integration-${{ matrix.mode }}-diagnosis -->
 
             The marker lines are required — a later CI step uses them to anchor
             the published comment. Your only output is `/tmp/diagnosis.md`; do
@@ -726,7 +719,7 @@ jobs:
 
       # Runs even if the Claude step errored or hit its turn cap.
       - name: Publish diagnosis
-        if: always() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened'
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' && steps.phase.outputs.phase != 'none' && steps.phase.outputs.phase != 'baseline' && github.event_name == 'pull_request' && github.event.action == 'opened' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
