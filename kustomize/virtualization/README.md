@@ -106,7 +106,7 @@ flux:
           - kubevirt/vms
           - cdi
         substitutions:
-          kubevirt_vms: '[{"name": "demo", "namespace": "vms", "node": "worker-1", "cores": 2, "dedicated": false, "memory": "4Gi", "hugepages": "", "preference": "", "diskSize": "20Gi", "storageClass": "", "cdroms": [], "hostDevices": []}]'
+          kubevirt_vms: '[{"name": "demo", "namespace": "vms", "node": "worker-1", "cores": 2, "dedicated": false, "memory": "4Gi", "hugepages": "", "preference": "", "diskSize": "20Gi", "storageClass": "", "cdroms": [], "hostDevices": [], "ports": [], "serviceAnnotations": {}}]'
 ```
 
 ## Operations
@@ -123,14 +123,15 @@ flux:
 
 - `system-virtualization` runs at the `privileged` Pod Security level, because virt-handler runs privileged and mounts host paths.
 - Both operators get cluster-wide RBAC from their upstream manifests.
-- The blueprint adds no route for a VM console, SSH, or the CDI upload proxy. Reach them with `virtctl` through the Kubernetes API.
+- The blueprint adds no route for a VM console or the CDI upload proxy. Reach them with `virtctl` through the Kubernetes API.
+- A guest port is reachable from outside the cluster only when its VM entry lists it in `ports`, which creates a LoadBalancer Service with no source address filter.
 
 ## Substitutions
 
 | Name | Required when | Effect |
 |---|---|---|
 | `kubevirt_pci_host_devices` | `kubevirt/host-devices` is enabled | JSON list of the PCI devices that VMs can request. |
-| `kubevirt_vms` | `kubevirt/vms` is enabled | JSON list of VMs. Each entry MUST set every field in the recipe, with `""` or `[]` for an unused one. |
+| `kubevirt_vms` | `kubevirt/vms` is enabled | JSON list of VMs. Each entry MUST set every field in the recipe, with `""`, `[]`, or `{}` for an unused one. |
 
 ## Components
 
@@ -180,7 +181,7 @@ Turns on the `CPUManager` feature gate. virt-handler then labels the nodes whose
 
 _Enabled when `virtualization.vms` has an entry._
 
-A Flux Operator `ResourceSet` that creates a namespace, a blank `<name>-root` DataVolume, and a `VirtualMachine` with `runStrategy: Manual` for each VM. Removing a VM deletes its `VirtualMachine` and keeps its root disk and namespace.
+A Flux Operator `ResourceSet` that creates a namespace, a blank `<name>-root` DataVolume, and a `VirtualMachine` with `runStrategy: Manual` for each VM. A VM with `ports` also gets a `LoadBalancer` Service named after it, which selects the VM's pod. Removing a VM deletes its `VirtualMachine` and keeps its root disk and namespace.
 
 ### `resources/kubevirt/prometheus`
 

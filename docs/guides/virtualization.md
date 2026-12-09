@@ -75,7 +75,32 @@ windsor exec -- virtctl vnc win11 --namespace vms
 windsor exec -- virtctl stop win11 --namespace vms
 ```
 
-Each virtual machine connects to the pod network behind NAT. It can open connections out, and the blueprint adds no route to it from outside the cluster.
+### Connect from your network
+
+`virtctl` reaches a virtual machine through the Kubernetes API, which is too slow for a remote desktop. Each virtual machine connects to the pod network behind NAT, so it can open connections out while nothing outside the cluster can reach it. `expose` publishes the guest ports you list at an address on your LAN. The following example publishes Remote Desktop for `win11`.
+
+```yaml
+virtualization:
+  vms:
+    win11:
+      expose:
+        ip: 10.5.1.30
+        ports:
+          - port: 3389
+          - port: 3389
+            protocol: UDP
+```
+
+Core creates a LoadBalancer Service named `win11` in the VM's namespace. Its address comes from `network.loadbalancer_ips`, the range the cluster's load balancer hands out. `ip` pins one address in that range, and without it the load balancer picks a free one. `protocol` is `TCP` unless you set `UDP`. Read the address from the Service.
+
+```bash
+windsor exec -- kubectl -n vms get svc win11
+```
+
+Connect your Remote Desktop client to that address. Windows accepts the connection after you turn on Remote Desktop in the guest's system settings, which needs a Pro, Enterprise, or Education edition. Core creates no DNS record for the address, so add one to your own DNS server if you want a name.
+
+> [!WARNING]
+> Any device that can reach the address can try to sign in to the guest. Give the guest account a strong password, and do not forward the port from your router.
 
 ## Pass PCI devices through
 
@@ -194,6 +219,11 @@ Windsor rejects these combinations when it validates the configuration:
 - A `virtualization.kubevirt.host_devices` `selector` that no node lists in `devices.vfio`.
 - On platform `metal`, a virtual machine `node` that is not a declared node's hostname.
 - A virtual machine `namespace` that starts with `kube-` or `system-`.
+- `expose` on platform `aws`, `azure`, `gcp`, or `hetzner`, with `workstation.runtime: docker-desktop`, or with `network.loadbalancer_driver: none`.
+- `expose` with kube-vip or MetalLB when both gateways use `service_type: NodePort`.
+- `expose` without `network.loadbalancer_ips`, or with an `ip` outside that range.
+- The same `expose.ip` on two virtual machines, or the same port and protocol listed twice.
+- `expose` on a virtual machine whose name starts with a digit.
 - `cpu.dedicated: true` or `memory.hugepages` on a node without the matching `cpu_manager` or `hugepages` setting.
 - `virtualization.enabled` on platform `docker` without `virtualization.kubevirt.emulation: true`.
 
