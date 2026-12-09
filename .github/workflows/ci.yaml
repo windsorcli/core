@@ -892,15 +892,45 @@ jobs:
   # ===========================================================================
   # Publish OCI Package
   # ===========================================================================
-  # Pushes the Windsor bundle to GHCR under the current ref.
-  publish:
-    name: Publish OCI Package
+  # Pushes the main bundle and `latest` to GHCR once the images it pins exist, without waiting for tests.
+  publish-latest:
+    name: Publish OCI Package (main)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    needs: [grafana-plugins, utils-image, keycloak-config-cli-image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup tools
+        uses: ./.github/actions/setup-tools
+        with:
+          tools: terraform
+
+      - name: Install Windsor CLI
+        uses: windsorcli/action@main
+        with:
+          ref: main
+          context: local
+
+      - name: Publish OCI package
+        uses: ./.github/actions/publish-oci
+        with:
+          image: ghcr.io/windsorcli/core
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  # Pushes a release tag bundle to GHCR after integration and the lock file check pass.
+  publish-release:
+    name: Publish OCI Package (release)
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     needs: [integration, terraform-locks]
-    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main') && needs.integration.result == 'success'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
