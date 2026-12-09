@@ -36,7 +36,11 @@ CLAIMS = [
         topicRoots=["tuya2mqtt"],
         subscribe=["tuya2mqtt/+/+/set"],
         publish=["tuya2mqtt/#", "homeassistant/#"],
-        exports={"subscribe": ["tuya2mqtt/#"], "publish": ["tuya2mqtt/+/+/set"]},
+        exports={
+            "subscribe": ["tuya2mqtt/#"],
+            "publish": ["tuya2mqtt/+/+/set"],
+            "borrowers": [{"namespace": "auto", "subscribe": ["tuya2mqtt/#"], "publish": ["tuya2mqtt/+/+/set"]}],
+        },
     ),
     claim(
         "lutron",
@@ -54,6 +58,10 @@ NAMESPACES = {"tuya", "lutron", "home", "auto"}
 
 def resolve(claims, namespaces=NAMESPACES):
     return driver.resolve(claims, namespaces, SHARED)
+
+
+def grant(namespace="auto", **filters):
+    return {"borrowers": [dict(filters, namespace=namespace)]}
 
 
 class ResolveTest(unittest.TestCase):
@@ -162,7 +170,7 @@ class BorrowTest(unittest.TestCase):
         self.assertEqual(results[("auto", "x")][0], "FilterNotExported")
 
     def test_does_not_combine_exports(self):
-        owner = claim("auto", "o", topicRoots=["o"], exports={"subscribe": ["o/a", "o/b"]})
+        owner = claim("auto", "o", topicRoots=["o"], exports=grant(subscribe=["o/a", "o/b"]))
         _, results, _ = resolve([owner, claim("auto", "x", subscribe=["o/+"])])
         self.assertEqual(results[("auto", "x")][0], "FilterNotExported")
 
@@ -181,18 +189,54 @@ class BorrowTest(unittest.TestCase):
         self.assertEqual(results[("auto", "x")][0], "FilterNotExported")
 
     def test_drops_a_chain_of_borrowers(self):
-        first = claim("auto", "a", topicRoots=["a"], subscribe=["missing/x"], exports={"subscribe": ["a/#"]})
-        second = claim("auto", "b", topicRoots=["b"], subscribe=["a/x"], exports={"subscribe": ["b/#"]})
+        first = claim("auto", "a", topicRoots=["a"], subscribe=["missing/x"], exports=grant(subscribe=["a/#"]))
+        second = claim("auto", "b", topicRoots=["b"], subscribe=["a/x"], exports=grant(subscribe=["b/#"]))
         third = claim("auto", "c", subscribe=["b/x"])
         users, results, _ = resolve([third, second, first])
         self.assertEqual(users, [])
         self.assertEqual({r[0] for r in results.values()}, {"FilterNotExported"})
 
     def test_accepts_users_that_borrow_from_each_other(self):
-        first = claim("auto", "a", topicRoots=["a"], subscribe=["b/x"], exports={"subscribe": ["a/#"]})
-        second = claim("auto", "b", topicRoots=["b"], subscribe=["a/x"], exports={"subscribe": ["b/#"]})
+        first = claim("auto", "a", topicRoots=["a"], subscribe=["b/x"], exports=grant(subscribe=["a/#"]))
+        second = claim("auto", "b", topicRoots=["b"], subscribe=["a/x"], exports=grant(subscribe=["b/#"]))
         users, _, _ = resolve([first, second])
         self.assertEqual(len(users), 2)
+
+    def test_rejects_a_borrow_from_a_namespace_without_an_entry(self):
+        users, results, _ = resolve(CLAIMS + [claim("home", "x", subscribe=["tuya2mqtt/porch/state"])])
+        self.assertEqual(
+            results[("home", "x")],
+            ("FilterNotExported", 'subscribe: filter "tuya2mqtt/porch/state" is not covered by an export'),
+        )
+        self.assertNotIn("home-x", [u["username"] for u in users])
+
+    def test_rejects_a_borrow_from_an_export_without_entries(self):
+        _, results, _ = self.borrower(subscribe=["lutron2mqtt/porch/state"])
+        self.assertEqual(results[("auto", "x")][0], "FilterNotExported")
+
+    def test_keeps_an_entry_filter_out_of_the_consumer_grants(self):
+        owner = claim("auto", "o", topicRoots=["o"], exports=grant(subscribe=["o/a"]))
+        users, results, _ = resolve([owner, claim("auto", "x", subscribe=["o/a"]), CLAIMS[2]])
+        self.assertEqual(results[("auto", "x")], ("Applied", ""))
+        self.assertEqual(driver.render_acl(users).count("topic read o/a"), 1)
+
+    def test_rejects_a_bad_entry(self):
+        for entries, message in (
+            (
+                [{"namespace": "auto"}, {"namespace": "auto"}],
+                "exports.borrowers: namespace auto has more than one entry",
+            ),
+            (
+                [{"namespace": "auto", "publish": ["homeassistant/x"]}],
+                "exports.borrowers[0].publish: filter 'homeassistant/x' is outside the user's roots",
+            ),
+            (
+                [{"namespace": "auto", "subscribe": ["o/#/x"]}],
+                "exports.borrowers[0].subscribe: filter 'o/#/x' has a # that is not the whole last level",
+            ),
+        ):
+            _, results, _ = resolve([claim("auto", "o", topicRoots=["o"], exports={"borrowers": entries})])
+            self.assertEqual(results[("auto", "o")], ("InvalidFilter", message))
 
 
 class ParseSharedRootsTest(unittest.TestCase):
@@ -424,6 +468,16 @@ class SyncTest(unittest.TestCase):
         self.driver.sync()
         self.assertEqual(self.reason(2), "Applied")
         self.assert_password_matches("auto-x", password)
+
+    def test_drops_a_borrower_when_its_grant_is_removed(self):
+        self.add_borrower()
+        self.driver.sync()
+        self.assertEqual(self.reason(2), "Applied")
+        del self.api.claims[0]["spec"]["exports"]["borrowers"]
+        self.driver.sync()
+        self.assertEqual(self.reason(2), "FilterNotExported")
+        self.assertNotIn("auto-x", self.passwd())
+        self.assertNotIn("user auto-x", self.acl())
 
     def test_drops_a_borrower_of_a_user_with_a_foreign_secret(self):
         self.add_borrower(auth="certificate")

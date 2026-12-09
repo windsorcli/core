@@ -84,7 +84,10 @@ def covers(export, topic):
 
 
 def drop_uncovered(users, results):
-    """Returns the users whose borrowed filters are all exported, recording FilterNotExported for the rest."""
+    """Returns the users whose borrowed filters are all granted to their namespace.
+
+    Records FilterNotExported for the rest.
+    """
     while True:
         kept = []
         for user in users:
@@ -92,7 +95,11 @@ def drop_uncovered(users, results):
                 (
                     (field, topic)
                     for field, topic in user["borrowed"]
-                    if not any(covers(e, topic) for other in users for e in other["export_" + field])
+                    if not any(
+                        covers(grant, topic)
+                        for other in users
+                        for grant in other["borrowers"].get(user["namespace"], {}).get(field, ())
+                    )
                 ),
                 None,
             )
@@ -150,6 +157,7 @@ def parse_user(claim, username, root_owner, shared_roots):
         "rotate": (claim["metadata"].get("annotations") or {}).get(ROTATE_ANNOTATION, ""),
         "rotation": (claim.get("status") or {}).get("rotation", ""),
         "borrowed": [],
+        "borrowers": {},
     }
     if user["auth"] not in PORTS:
         return None, ("InvalidAuth", "auth %r is not password or certificate" % user["auth"])
@@ -171,6 +179,19 @@ def parse_user(claim, username, root_owner, shared_roots):
                     user["borrowed"].append((field, topic))
             if error:
                 return None, ("InvalidFilter", "%s: %s" % (".".join(path), error))
+    for i, entry in enumerate((spec.get("exports") or {}).get("borrowers") or []):
+        namespace = entry.get("namespace")
+        if namespace in user["borrowers"]:
+            return None, ("InvalidFilter", "exports.borrowers: namespace %s has more than one entry" % namespace)
+        grants = user["borrowers"][namespace] = {}
+        for field in ("subscribe", "publish"):
+            grants[field] = entry.get(field) or []
+            for topic in grants[field]:
+                error = filter_error(topic)
+                if error is None and topic.split("/")[0] not in roots:
+                    error = "filter %r is outside the user's roots" % topic
+                if error:
+                    return None, ("InvalidFilter", "exports.borrowers[%d].%s: %s" % (i, field, error))
     return user, None
 
 
