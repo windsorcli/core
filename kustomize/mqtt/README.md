@@ -237,6 +237,23 @@ value. The driver mints a new password and rewrites the Secret.
 - A changed topic filter applies on reload. Connected clients keep their sessions.
 - The broker disconnects a client that sends a packet over 1 MiB, or a publish that would take its heap past 100 MB. It saves retained messages and persistent sessions to the PVC every 5 minutes and on shutdown.
 
+### Client limits
+
+Every client gets the same limits. Mosquitto has no per-user limit and no limit on publish rate.
+
+| Option | Value | At the limit |
+|---|---|---|
+| `max_inflight_messages` | 20 | Further QoS 1 and 2 messages wait in the client's queue. |
+| `max_inflight_bytes` | 1 MiB | Same as above. |
+| `max_queued_messages` | 1000 | The broker drops new messages for that client. |
+| `max_queued_bytes` | 4 MiB | Same as above. |
+| `persistent_client_expiration` | 1 day | The broker removes the session of a client that stays away longer, with its subscriptions and queued messages. An MQTT 5 client can only ask for a shorter time. |
+
+A dropped message is lost to that client. The publisher gets no error, and
+other subscribers still receive it. The broker logs
+`Outgoing messages are being dropped for client <id>.` A connected client can
+also hit the queue limit when a burst arrives faster than it acknowledges.
+
 ## Security
 
 - The `system-mqtt` namespace enforces the `restricted` Pod Security level. Every container runs as uid 1883 with a read-only root filesystem and no capabilities.
