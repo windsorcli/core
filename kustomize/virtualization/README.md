@@ -106,7 +106,7 @@ flux:
           - kubevirt/vms
           - cdi
         substitutions:
-          kubevirt_vms: '[{"name": "demo", "namespace": "vms", "node": "worker-1", "cores": 2, "dedicated": false, "memory": "4Gi", "hugepages": "", "preference": "", "diskSize": "20Gi", "storageClass": "", "diskSource": {}, "cdroms": [], "hostDevices": []}]'
+          kubevirt_vms: '[{"name": "demo", "namespace": "vms", "node": "worker-1", "cores": 2, "dedicated": false, "memory": "4Gi", "hugepages": "", "preference": "", "diskSize": "20Gi", "storageClass": "", "diskSource": {}, "cdroms": [], "hostDevices": [], "ports": [], "serviceAnnotations": {}}]'
 ```
 
 ## Operations
@@ -124,7 +124,8 @@ flux:
 
 - `system-virtualization` runs at the `privileged` Pod Security level, because virt-handler runs privileged and mounts host paths.
 - Both operators get cluster-wide RBAC from their upstream manifests.
-- The blueprint adds no route for a VM console, SSH, or the CDI upload proxy. Reach them with `virtctl` through the Kubernetes API.
+- The blueprint adds no route for a VM console or the CDI upload proxy. Reach them with `virtctl` through the Kubernetes API.
+- A guest port is reachable from outside the cluster only when its VM entry lists it in `ports`, which creates a LoadBalancer Service with no source address filter.
 
 ## Substitutions
 
@@ -181,7 +182,7 @@ Turns on the `CPUManager` feature gate. virt-handler then labels the nodes whose
 
 _Enabled when `virtualization.vms` has an entry._
 
-A Flux Operator `ResourceSet` that creates a namespace, a `<name>-root` DataVolume (blank, or filled from `diskSource`), and a `VirtualMachine` with `runStrategy: Manual` for each VM. Removing a VM deletes its `VirtualMachine` and keeps its root disk and namespace.
+A Flux Operator `ResourceSet` that creates a namespace, a `<name>-root` DataVolume (blank, or filled from `diskSource`), and a `VirtualMachine` with `runStrategy: Manual` for each VM. A VM with `ports` also gets a `LoadBalancer` Service named after it, which selects the VM's pod. Removing a VM deletes its `VirtualMachine` and keeps its root disk and namespace.
 
 ### `resources/kubevirt/prometheus`
 

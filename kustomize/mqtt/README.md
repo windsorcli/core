@@ -234,8 +234,29 @@ value. The driver mints a new password and rewrites the Secret.
 - A filter that starts with `$`, consists only of `+` levels followed by a final `#`, or places a wildcard inside a level is `InvalidFilter`. The other users stay in force.
 - `SecretConflict` means a Secret named `mqtt-user-<name>` exists without the driver's label. Delete or rename it.
 - If the pod stays in `Init`, the driver has not reached the Kubernetes API. Its log names the failing request.
-- A changed topic filter applies on reload. Connected clients keep their sessions.
+- A changed topic filter applies on reload.
+- The reload after a password rotates, or after an `MQTTUser` is deleted, disconnects that user's password clients and refuses the old password. Other users stay connected. Mosquitto sends no MQTT 5 reason code, so the client sees only a closed connection.
+- A rotated client cannot reconnect until it has the new password. The driver rewrites the Secret after the reload, and the kubelet updates a mounted Secret in less than about 2 minutes. A client SHOULD read the Secret files again before each connect.
+- The broker keeps the session state of a deleted user until the session expires.
+- A certificate client on 8884 stays connected after its `MQTTUser` is deleted, because the broker does not check the certificate's user name against a list.
 - The broker disconnects a client that sends a packet over 1 MiB, or a publish that would take its heap past 100 MB. It saves retained messages and persistent sessions to the PVC every 5 minutes and on shutdown.
+
+### Client limits
+
+Every client gets the same limits. Mosquitto has no per-user limit and no limit on publish rate.
+
+| Option | Value | At the limit |
+|---|---|---|
+| `max_inflight_messages` | 20 | Further QoS 1 and 2 messages wait in the client's queue. |
+| `max_inflight_bytes` | 1 MiB | Same as above. |
+| `max_queued_messages` | 1000 | The broker drops new messages for that client. |
+| `max_queued_bytes` | 4 MiB | Same as above. |
+| `persistent_client_expiration` | 1 day | The broker removes the session of a client that stays away longer, with its subscriptions and queued messages. An MQTT 5 client can only ask for a shorter time. |
+
+A dropped message is lost to that client. The publisher gets no error, and
+other subscribers still receive it. The broker logs
+`Outgoing messages are being dropped for client <id>.` A connected client can
+also hit the queue limit when a burst arrives faster than it acknowledges.
 
 ## Security
 

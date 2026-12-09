@@ -107,7 +107,7 @@ tasks:
       - scripts/test-composition-functions.sh
 
   test:mqtt-driver:
-    desc: Unit-test the MQTT broker driver sidecar script
+    desc: Test the MQTT broker driver sidecar and the broker sessions
     silent: true
     cmds:
       - scripts/test-mqtt-driver.sh

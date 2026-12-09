@@ -129,3 +129,30 @@ spec:
               <<- end >>
               <<- end >>
             <<- end >>
+    <<- if inputs.ports >>
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: << inputs.name | quote >>
+      namespace: << inputs.namespace | quote >>
+      <<- if inputs.serviceAnnotations >>
+      annotations:
+        <<- range $key, $value := inputs.serviceAnnotations >>
+        << $key | quote >>: << $value | quote >>
+        <<- end >>
+      <<- end >>
+    spec:
+      type: LoadBalancer
+      selector:
+        kubevirt.io/domain: << inputs.name | quote >>
+      ports:
+        <<- range until (len inputs.ports) >>
+        <<- with index inputs.ports . >>
+        - name: << printf "%s-%d" (lower .protocol) (int .port) | quote >>
+          port: << .port >>
+          targetPort: << .port >>
+          protocol: << .protocol >>
+        <<- end >>
+        <<- end >>
+    <<- end >>
