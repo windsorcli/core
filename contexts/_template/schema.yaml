@@ -2332,7 +2332,7 @@ properties:
       vms:
         type: object
         default: {}
-        description: Virtual machines, keyed by name. Each starts with `virtctl start`.
+        description: Virtual machines, keyed by name. Each starts when applied unless run_strategy says otherwise.
         propertyNames:
           pattern: '^[a-z0-9][a-z0-9-]{0,62}$'
         additionalProperties:
@@ -2384,6 +2384,15 @@ properties:
                     - 1Gi
                   description: Back guest memory with this page size. Needs hugepages on the node.
               additionalProperties: false
+            run_strategy:
+              type: string
+              enum:
+                - Always
+                - RerunOnFailure
+                - Manual
+                - Halted
+              default: Always
+              description: KubeVirt runStrategy. Always starts the VM on apply and restarts it when it stops. Manual leaves it to virtctl.
             preference:
               type: string
               description: VirtualMachineClusterPreference that supplies guest defaults, for example windows.11.virtio.
@@ -2424,8 +2433,10 @@ properties:
               description: CD-ROMs in boot order, after the root disk.
               items:
                 type: object
-                minProperties: 1
-                maxProperties: 1
+                oneOf:
+                  - required: [image]
+                  - required: [pvc]
+                  - required: [url]
                 properties:
                   image:
                     type: string
@@ -2433,6 +2444,14 @@ properties:
                   pvc:
                     type: string
                     description: PersistentVolumeClaim in the VM namespace.
+                  url:
+                    type: string
+                    pattern: '^https?://'
+                    description: Disk image to import over HTTP into a volume of the given size.
+                  size:
+                    type: string
+                    pattern: '^[0-9]+(Mi|Gi|Ti)$'
+                    description: Size of the volume that url fills. At least the size of the image.
                 additionalProperties: false
             host_devices:
               type: array
