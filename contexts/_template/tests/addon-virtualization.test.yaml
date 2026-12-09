@@ -226,7 +226,73 @@ cases:
                 - kubevirt/prometheus
                 - cdi
               substitutions:
-                kubevirt_vms: '[{"cdroms": [{"pvc": "win11-iso"}],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [],"preference": "","serviceAnnotations": {},"storageClass": ""}]'
+                kubevirt_vms: '[{"cdroms": [{"pvc": "win11-iso"}],"cores": 4,"dedicated": false,"diskSize": "64Gi","diskSource": {},"hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [],"preference": "","serviceAnnotations": {},"storageClass": ""}]'
+
+  - name: vm root disk sources pass through to the vms list
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          clone:
+            <<: *default-vm
+            disk:
+              size: 64Gi
+              source:
+                pvc: images/win11-golden
+          imported:
+            <<: *default-vm
+            disk:
+              size: 64Gi
+              source:
+                url: https://images.example.com/disk.qcow2
+    expect:
+      flux:
+        - name: virtualization
+          resources:
+            - substitutions:
+                kubevirt_vms: '[{"cdroms": [],"cores": 4,"dedicated": false,"diskSize": "64Gi","diskSource": {"pvc": "images/win11-golden"},"hostDevices": [],"hugepages": "","memory": "8Gi","name": "clone","namespace": "vms","node": "controlplane-1","ports": [],"preference": "","serviceAnnotations": {},"storageClass": ""},{"cdroms": [],"cores": 4,"dedicated": false,"diskSize": "64Gi","diskSource": {"url": "https://images.example.com/disk.qcow2"},"hostDevices": [],"hugepages": "","memory": "8Gi","name": "imported","namespace": "vms","node": "controlplane-1","ports": [],"preference": "","serviceAnnotations": {},"storageClass": ""}]'
+
+  - name: a disk source with two keys fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            disk:
+              size: 64Gi
+              source:
+                pvc: win11-golden
+                image: quay.io/containerdisks/fedora:40
+    expectError: true
+
+  - name: a disk source with a claim path with two slashes fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            disk:
+              size: 64Gi
+              source:
+                pvc: a/b/c
+    expectError: true
 
   - name: a vm with dedicated cpus adds the cpu-manager component
     values:
@@ -458,7 +524,7 @@ cases:
         - name: virtualization
           resources:
             - substitutions:
-                kubevirt_vms: '[{"cdroms": [],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [{"port": 3389,"protocol": "TCP"},{"port": 3389,"protocol": "UDP"}],"preference": "","serviceAnnotations": {"lbipam.cilium.io/ips": "10.5.1.30"},"storageClass": ""}]'
+                kubevirt_vms: '[{"cdroms": [],"cores": 4,"dedicated": false,"diskSize": "64Gi","diskSource": {},"hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [{"port": 3389,"protocol": "TCP"},{"port": 3389,"protocol": "UDP"}],"preference": "","serviceAnnotations": {"lbipam.cilium.io/ips": "10.5.1.30"},"storageClass": ""}]'
 
   - name: an exposed vm pins its address through the metallb annotation
     values:
@@ -498,7 +564,7 @@ cases:
         - name: virtualization
           resources:
             - substitutions:
-                kubevirt_vms: '[{"cdroms": [],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [{"port": 3389,"protocol": "TCP"},{"port": 3389,"protocol": "UDP"}],"preference": "","serviceAnnotations": {"metallb.io/loadBalancerIPs": "10.5.1.30"},"storageClass": ""}]'
+                kubevirt_vms: '[{"cdroms": [],"cores": 4,"dedicated": false,"diskSize": "64Gi","diskSource": {},"hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [{"port": 3389,"protocol": "TCP"},{"port": 3389,"protocol": "UDP"}],"preference": "","serviceAnnotations": {"metallb.io/loadBalancerIPs": "10.5.1.30"},"storageClass": ""}]'
 
   - name: an exposed vm pins its address through the kube-vip annotation
     values:
@@ -532,7 +598,7 @@ cases:
         - name: virtualization
           resources:
             - substitutions:
-                kubevirt_vms: '[{"cdroms": [],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [{"port": 3389,"protocol": "TCP"},{"port": 3389,"protocol": "UDP"}],"preference": "","serviceAnnotations": {"kube-vip.io/loadbalancerIPs": "10.5.1.30"},"storageClass": ""}]'
+                kubevirt_vms: '[{"cdroms": [],"cores": 4,"dedicated": false,"diskSize": "64Gi","diskSource": {},"hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [{"port": 3389,"protocol": "TCP"},{"port": 3389,"protocol": "UDP"}],"preference": "","serviceAnnotations": {"kube-vip.io/loadbalancerIPs": "10.5.1.30"},"storageClass": ""}]'
 
   - name: an exposed vm without an ip sets no annotation
     values:
@@ -556,7 +622,7 @@ cases:
         - name: virtualization
           resources:
             - substitutions:
-                kubevirt_vms: '[{"cdroms": [],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [{"port": 3389,"protocol": "TCP"},{"port": 3389,"protocol": "UDP"}],"preference": "","serviceAnnotations": {},"storageClass": ""}]'
+                kubevirt_vms: '[{"cdroms": [],"cores": 4,"dedicated": false,"diskSize": "64Gi","diskSource": {},"hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [{"port": 3389,"protocol": "TCP"},{"port": 3389,"protocol": "UDP"}],"preference": "","serviceAnnotations": {},"storageClass": ""}]'
 
   - name: expose on a cloud platform fails composition
     values:
