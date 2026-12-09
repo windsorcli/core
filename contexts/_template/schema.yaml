@@ -2409,6 +2409,17 @@ properties:
               description: Resource names from virtualization.kubevirt.host_devices.
               items:
                 type: string
+            sysprep:
+              type: object
+              required:
+                - secret
+              description: Windows answer file, attached as a CD-ROM that does not boot.
+              properties:
+                secret:
+                  type: string
+                  minLength: 1
+                  description: Secret in the VM namespace with an autounattend.xml key.
+              additionalProperties: false
           additionalProperties: false
     additionalProperties: false
 

@@ -59,7 +59,7 @@ config:
         "namespace": vm.namespace ?? 'vms', "node": vm.node, "cores": vm.cpu.cores,
         "dedicated": vm.cpu.dedicated ?? false, "memory": vm.memory.size, "hugepages": vm.memory.hugepages ?? '',
         "preference": vm.preference ?? '', "diskSize": vm.disk.size, "storageClass": vm.disk.storage_class ?? '',
-        "cdroms": vm.cdroms ?? [], "hostDevices": vm.host_devices ?? []}))), "\n", ""), "  ", "")}
+        "cdroms": vm.cdroms ?? [], "hostDevices": vm.host_devices ?? [], "sysprepSecret": vm.sysprep.secret ?? ''}))), "\n", ""), "  ", "")}
 
 # Flux
 # =============================================================================

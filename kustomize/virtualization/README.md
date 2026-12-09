@@ -106,7 +106,7 @@ flux:
           - kubevirt/vms
           - cdi
         substitutions:
-          kubevirt_vms: '[{"name": "demo", "namespace": "vms", "node": "worker-1", "cores": 2, "dedicated": false, "memory": "4Gi", "hugepages": "", "preference": "", "diskSize": "20Gi", "storageClass": "", "cdroms": [], "hostDevices": []}]'
+          kubevirt_vms: '[{"name": "demo", "namespace": "vms", "node": "worker-1", "cores": 2, "dedicated": false, "memory": "4Gi", "hugepages": "", "preference": "", "diskSize": "20Gi", "storageClass": "", "cdroms": [], "hostDevices": [], "sysprepSecret": ""}]'
 ```
 
 ## Operations
@@ -180,7 +180,7 @@ Turns on the `CPUManager` feature gate. virt-handler then labels the nodes whose
 
 _Enabled when `virtualization.vms` has an entry._
 
-A Flux Operator `ResourceSet` that creates a namespace, a blank `<name>-root` DataVolume, and a `VirtualMachine` with `runStrategy: Manual` for each VM. Removing a VM deletes its `VirtualMachine` and keeps its root disk and namespace.
+A Flux Operator `ResourceSet` that creates a namespace, a blank `<name>-root` DataVolume, and a `VirtualMachine` with `runStrategy: Manual` for each VM. A VM with `sysprep.secret` also gets a CD-ROM built from that Secret, which holds a Windows answer file. Removing a VM deletes its `VirtualMachine` and keeps its root disk and namespace.
 
 ### `resources/kubevirt/prometheus`
 
