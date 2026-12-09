@@ -234,7 +234,11 @@ value. The driver mints a new password and rewrites the Secret.
 - A filter that starts with `$`, consists only of `+` levels followed by a final `#`, or places a wildcard inside a level is `InvalidFilter`. The other users stay in force.
 - `SecretConflict` means a Secret named `mqtt-user-<name>` exists without the driver's label. Delete or rename it.
 - If the pod stays in `Init`, the driver has not reached the Kubernetes API. Its log names the failing request.
-- A changed topic filter applies on reload. Connected clients keep their sessions.
+- A changed topic filter applies on reload.
+- The reload after a password rotates, or after an `MQTTUser` is deleted, disconnects that user's password clients and refuses the old password. Other users stay connected. Mosquitto sends no MQTT 5 reason code, so the client sees only a closed connection.
+- A rotated client cannot reconnect until it has the new password. The driver rewrites the Secret after the reload, and the kubelet updates a mounted Secret in less than about 2 minutes. A client SHOULD read the Secret files again before each connect.
+- The broker keeps the session state of a deleted user until the session expires.
+- A certificate client on 8884 stays connected after its `MQTTUser` is deleted, because the broker does not check the certificate's user name against a list.
 - The broker disconnects a client that sends a packet over 1 MiB, or a publish that would take its heap past 100 MB. It saves retained messages and persistent sessions to the PVC every 5 minutes and on shutdown.
 
 ## Security
