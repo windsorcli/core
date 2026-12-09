@@ -72,6 +72,39 @@ def filter_error(topic):
     return None
 
 
+def covers(export, topic):
+    """Returns whether the export filter matches every topic that the topic filter matches."""
+    wanted, levels = topic.split("/"), export.split("/")
+    for i, level in enumerate(levels):
+        if level == "#":
+            return True
+        if i == len(wanted) or wanted[i] == "#" or level not in ("+", wanted[i]):
+            return False
+    return len(wanted) == len(levels)
+
+
+def drop_uncovered(users, results):
+    """Returns the users whose borrowed filters are all exported, recording FilterNotExported for the rest."""
+    while True:
+        kept = []
+        for user in users:
+            missing = next(
+                (
+                    (field, topic)
+                    for field, topic in user["borrowed"]
+                    if not any(covers(e, topic) for other in users for e in other["export_" + field])
+                ),
+                None,
+            )
+            if missing:
+                results[user["key"]] = ("FilterNotExported", '%s: filter "%s" is not covered by an export' % missing)
+            else:
+                kept.append(user)
+        if len(kept) == len(users):
+            return kept
+        users = kept
+
+
 def parse_shared_roots(value):
     """Returns the valid roots in a comma-separated list, logging the rest."""
     roots = []
@@ -116,6 +149,7 @@ def parse_user(claim, username, root_owner, shared_roots):
         "consumer": spec.get("consumer") is True,
         "rotate": (claim["metadata"].get("annotations") or {}).get(ROTATE_ANNOTATION, ""),
         "rotation": (claim.get("status") or {}).get("rotation", ""),
+        "borrowed": [],
     }
     if user["auth"] not in PORTS:
         return None, ("InvalidAuth", "auth %r is not password or certificate" % user["auth"])
@@ -128,10 +162,13 @@ def parse_user(claim, username, root_owner, shared_roots):
         for topic in user[field]:
             error = filter_error(topic)
             if error is None and topic.split("/")[0] not in allowed:
-                error = "filter %r is outside %s" % (
-                    topic,
-                    "the user's roots" if export else "the user's roots and the shared roots",
-                )
+                if export or user["consumer"]:
+                    error = "filter %r is outside %s" % (
+                        topic,
+                        "the user's roots" if export else "the user's roots and the shared roots",
+                    )
+                else:
+                    user["borrowed"].append((field, topic))
             if error:
                 return None, ("InvalidFilter", "%s: %s" % (".".join(path), error))
     return user, None
@@ -168,7 +205,7 @@ def resolve(claims, namespaces, shared_roots):
             results[user["key"]] = ("Applied", "")
         else:
             results[claim_key(claim)] = failure
-    return users, results, owned
+    return drop_uncovered(users, results), results, owned
 
 
 def render_acl(users):
@@ -491,7 +528,7 @@ class Driver:
                 results[user["key"]] = ("SecretConflict", "Secret %s%s belongs to another owner" % (SECRET_PREFIX, user["name"]))
         if kept != store:
             self.save_store(kept, store_secret)
-        ready = [u for u in users if results[u["key"]][0] == "Applied"]
+        ready = drop_uncovered([u for u in users if results[u["key"]][0] == "Applied"], results)
         passwd = write_if_changed(os.path.join(self.auth_dir, "passwd"), render_passwd(kept, ready))
         acl = write_if_changed(os.path.join(self.auth_dir, "acl"), render_acl(ready))
         tls = self.tls_changed()
@@ -503,7 +540,7 @@ class Driver:
                 results[user["key"]] = ("SecretConflict", "Secret %s%s belongs to another owner" % (SECRET_PREFIX, user["name"]))
             else:
                 rotations[user["key"]] = user["rotate"]
-        for user in (u for u in users if u["auth"] == "certificate"):
+        for user in (u for u in ready if u["auth"] == "certificate"):
             results[user["key"]] = self.apply_certificate(user)
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         for claim in claims:
