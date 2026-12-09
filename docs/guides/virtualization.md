@@ -103,7 +103,7 @@ virtualization:
 - `image` imports a container disk from a registry that needs no credentials.
 - `url` imports a disk image over HTTP or HTTPS, also without credentials.
 
-`disk.size` must be at least the size of the source. For `image` and `url`, that is the virtual size of the disk image, which can be much larger than the file. A claim in another namespace can be cloned, but that namespace has to exist before you apply, or the apply fails for every virtual machine.
+`disk.size` must be at least the size of the source. For `image` and `url`, that is the virtual size of the disk image, which can be much larger than the file. A claim in another namespace can be cloned, but that namespace has to exist before you apply, or the apply fails for every virtual machine. The clone needs no extra RBAC, since Flux Operator creates the disk with cluster-wide permissions.
 
 The copy takes a while, and the virtual machine cannot boot until it finishes. On a StorageClass that binds on first use, it begins when you start the machine. CDI also waits while the source claim is missing or in use by a running pod. The DataVolume shows where it is.
 
