@@ -2289,6 +2289,15 @@ properties:
           - kubevirt
         default: kubevirt
         description: Virtualization implementation.
+      windows:
+        type: object
+        properties:
+          password:
+            type: string
+            sensitive: true
+            description: Password of the localadmin account that os windows creates. Set via a secret() reference.
+        additionalProperties: false
+        description: Settings that virtual machines with os windows share.
       kubevirt:
         type: object
         properties:
@@ -2338,6 +2347,11 @@ properties:
               $ref: '#/$defs/dnsLabel'
               default: vms
               description: Namespace of the VM and its root disk.
+            os:
+              type: string
+              enum:
+                - windows
+              description: Guest operating system. windows installs Windows 11 Pro unattended.
             node:
               type: string
               description: Hostname of the node that runs the VM.

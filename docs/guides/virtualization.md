@@ -15,15 +15,17 @@ This installs KubeVirt and the *Containerized Data Importer* (CDI), which fills 
 
 ## Declare a virtual machine
 
-Each entry under `virtualization.vms` is one virtual machine, and its key is the name. The following example declares `win11` on the node `worker-1`, with an installer image on a second drive.
+Each entry under `virtualization.vms` is one virtual machine, and its key is the name. The following example declares a Windows 11 machine, `win11`, on the node `worker-1`.
 
 ```yaml
 virtualization:
   enabled: true
+  windows:
+    password: ${secret("MyVault", "windows", "password")}
   vms:
     win11:
+      os: windows
       node: worker-1
-      preference: windows.11.virtio
       cpu:
         cores: 8
       memory:
@@ -31,13 +33,12 @@ virtualization:
       disk:
         size: 256Gi
       cdroms:
-        - image: quay.io/kubevirt/virtio-container-disk:v1.10.0
         - pvc: win11-iso
 ```
 
-Core creates a VirtualMachine named `win11` and an empty root disk named `win11-root` in the `vms` namespace. Set `namespace` on the entry to use another one, except a system namespace. `preference` names a KubeVirt cluster preference, which supplies guest settings such as the firmware and device models. The root disk boots first, followed by each entry of `cdroms` in order, so an empty disk falls through to the installer.
+Core creates a VirtualMachine named `win11` and an empty root disk named `win11-root` in the `vms` namespace. Set `namespace` on the entry to use another one, except a system namespace. The root disk boots first, followed by each entry of `cdroms` in order, so an empty disk falls through to the installer.
 
-A `cdroms` entry is either `image`, a container disk pulled from a registry, or `pvc`, a claim that already exists in the VM's namespace. The example's `image` holds the virtio drivers that Windows Setup needs to see the disk and the network. The root disk uses the default StorageClass unless `disk.storage_class` names another.
+A `cdroms` entry is either `image`, a container disk pulled from a registry, or `pvc`, a claim that already exists in the VM's namespace. A *preference* is a named set of KubeVirt guest settings, such as the firmware and device models, and `preference` selects one for the entry. The root disk uses the default StorageClass unless `disk.storage_class` names another.
 
 > [!IMPORTANT]
 > Choose `disk.size` and `disk.storage_class` before the first apply. CDI rejects a change to either on an existing disk.
@@ -61,7 +62,17 @@ windsor exec -- virtctl image-upload pvc win11-iso --namespace vms --size 8Gi \
 
 ### Install Windows unattended
 
-Windows Setup takes its choices from an *answer file* when it finds one, and then installs without clicks. `sysprep.secret` names a Secret in the VM's namespace that holds the file, and KubeVirt attaches it as one more CD-ROM, which never boots. Add the key to the `win11` entry.
+`os: windows` installs Windows 11 Pro without clicks. The entry gets the `windows.11.virtio` preference, a CD of virtio drivers, and an *answer file* that Windows Setup reads its choices from. The file loads the storage and network drivers, erases the root disk and installs Windows on it, creates the administrator `localadmin`, turns on Remote Desktop with its firewall rules, and installs the virtio guest tools. The language and keyboard are `en-US`, and Windows stays unactivated until you enter your own key.
+
+Every `os: windows` machine shares the password in `virtualization.windows.password`, which accepts a `${secret(...)}` reference. The password MUST NOT contain `]]>`. Windsor writes the answer file into the Secret `windows-answers` in the `vms` namespace, so these machines stay in that namespace.
+
+For a different edition, language, or account, write your own `autounattend.xml`, starting from [the built-in one](../../contexts/_template/facets/addon-virtualization.yaml). Create a Secret that holds it under that key, in the VM's namespace.
+
+```bash
+windsor exec -- kubectl -n vms create secret generic win11-answers --from-file=autounattend.xml
+```
+
+Then name the Secret on the entry, which replaces the generated file.
 
 ```yaml
 virtualization:
@@ -71,158 +82,7 @@ virtualization:
         secret: win11-answers
 ```
 
-The following `autounattend.xml` loads the virtio storage and network drivers, installs Windows 11 Pro on the root disk, creates the administrator `localadmin`, and turns on Remote Desktop with its firewall rules. Replace `CHANGE-ME` with a password. The product key is the generic key for Pro, which selects the edition and leaves Windows unactivated.
-
-```xml
-<?xml version="1.0" encoding="utf-8"?>
-<unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
-  <settings pass="windowsPE">
-    <component name="Microsoft-Windows-International-Core-WinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
-      <SetupUILanguage>
-        <UILanguage>en-US</UILanguage>
-      </SetupUILanguage>
-      <InputLocale>en-US</InputLocale>
-      <SystemLocale>en-US</SystemLocale>
-      <UILanguage>en-US</UILanguage>
-      <UserLocale>en-US</UserLocale>
-    </component>
-    <component name="Microsoft-Windows-PnpCustomizationsWinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
-      <DriverPaths>
-        <!-- The virtio CD can be drive D, E or F. -->
-        <PathAndCredentials wcm:action="add" wcm:keyValue="1">
-          <Path>D:\viostor\w11\amd64</Path>
-        </PathAndCredentials>
-        <PathAndCredentials wcm:action="add" wcm:keyValue="2">
-          <Path>E:\viostor\w11\amd64</Path>
-        </PathAndCredentials>
-        <PathAndCredentials wcm:action="add" wcm:keyValue="3">
-          <Path>F:\viostor\w11\amd64</Path>
-        </PathAndCredentials>
-        <PathAndCredentials wcm:action="add" wcm:keyValue="4">
-          <Path>D:\NetKVM\w11\amd64</Path>
-        </PathAndCredentials>
-        <PathAndCredentials wcm:action="add" wcm:keyValue="5">
-          <Path>E:\NetKVM\w11\amd64</Path>
-        </PathAndCredentials>
-        <PathAndCredentials wcm:action="add" wcm:keyValue="6">
-          <Path>F:\NetKVM\w11\amd64</Path>
-        </PathAndCredentials>
-      </DriverPaths>
-    </component>
-    <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
-      <DiskConfiguration>
-        <Disk wcm:action="add">
-          <DiskID>0</DiskID>
-          <WillWipeDisk>true</WillWipeDisk>
-          <CreatePartitions>
-            <CreatePartition wcm:action="add">
-              <Order>1</Order>
-              <Type>EFI</Type>
-              <Size>300</Size>
-            </CreatePartition>
-            <CreatePartition wcm:action="add">
-              <Order>2</Order>
-              <Type>MSR</Type>
-              <Size>16</Size>
-            </CreatePartition>
-            <CreatePartition wcm:action="add">
-              <Order>3</Order>
-              <Type>Primary</Type>
-              <Extend>true</Extend>
-            </CreatePartition>
-          </CreatePartitions>
-          <ModifyPartitions>
-            <ModifyPartition wcm:action="add">
-              <Order>1</Order>
-              <PartitionID>1</PartitionID>
-              <Format>FAT32</Format>
-              <Label>System</Label>
-            </ModifyPartition>
-            <ModifyPartition wcm:action="add">
-              <Order>2</Order>
-              <PartitionID>3</PartitionID>
-              <Format>NTFS</Format>
-              <Label>Windows</Label>
-              <Letter>C</Letter>
-            </ModifyPartition>
-          </ModifyPartitions>
-        </Disk>
-      </DiskConfiguration>
-      <ImageInstall>
-        <OSImage>
-          <InstallFrom>
-            <MetaData wcm:action="add">
-              <Key>/IMAGE/NAME</Key>
-              <Value>Windows 11 Pro</Value>
-            </MetaData>
-          </InstallFrom>
-          <InstallTo>
-            <DiskID>0</DiskID>
-            <PartitionID>3</PartitionID>
-          </InstallTo>
-        </OSImage>
-      </ImageInstall>
-      <UserData>
-        <ProductKey>
-          <Key>VK7JG-NPHTM-C97JM-9MPGT-3V66T</Key>
-        </ProductKey>
-        <AcceptEula>true</AcceptEula>
-      </UserData>
-    </component>
-  </settings>
-  <settings pass="specialize">
-    <component name="Microsoft-Windows-TerminalServices-LocalSessionManager" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
-      <fDenyTSConnections>false</fDenyTSConnections>
-    </component>
-    <component name="Networking-MPSSVC-Svc" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
-      <FirewallGroups>
-        <FirewallGroup wcm:action="add" wcm:keyValue="RemoteDesktop">
-          <Active>true</Active>
-          <!-- The Remote Desktop rule group, in every display language. -->
-          <Group>@FirewallAPI.dll,-28752</Group>
-          <Profile>all</Profile>
-        </FirewallGroup>
-      </FirewallGroups>
-    </component>
-  </settings>
-  <settings pass="oobeSystem">
-    <component name="Microsoft-Windows-International-Core" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
-      <InputLocale>en-US</InputLocale>
-      <SystemLocale>en-US</SystemLocale>
-      <UILanguage>en-US</UILanguage>
-      <UserLocale>en-US</UserLocale>
-    </component>
-    <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
-      <OOBE>
-        <HideEULAPage>true</HideEULAPage>
-        <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
-        <HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE>
-        <ProtectYourPC>3</ProtectYourPC>
-      </OOBE>
-      <UserAccounts>
-        <LocalAccounts>
-          <LocalAccount wcm:action="add">
-            <Name>localadmin</Name>
-            <Group>Administrators</Group>
-            <Password>
-              <Value>CHANGE-ME</Value>
-              <PlainText>true</PlainText>
-            </Password>
-          </LocalAccount>
-        </LocalAccounts>
-      </UserAccounts>
-    </component>
-  </settings>
-</unattend>
-```
-
-Create the Secret with the key `autounattend.xml`, which is the name Windows searches for at the root of a CD. The file holds a password, so keep it out of version control.
-
-```bash
-windsor exec -- kubectl -n vms create secret generic win11-answers --from-file=autounattend.xml
-```
-
-A *generalized* disk, one prepared with `sysprep /generalize`, reads the same Secret on its first boot. Its answer file keeps the `specialize` and `oobeSystem` passes under the same key.
+A *generalized* disk, one prepared with `sysprep /generalize`, reads the same kind of Secret on its first boot. Its answer file keeps the `specialize` and `oobeSystem` passes.
 
 #### Skip the boot prompt
 
@@ -240,14 +100,10 @@ The new ISO boots through UEFI only, which `windows.11.virtio` uses.
 
 #### Detach the installer
 
-When Windows reaches the desktop, remove `sysprep` and the installer's `cdroms` entry, then stop and start the virtual machine. Delete the Secret too.
-
-```bash
-windsor exec -- kubectl -n vms delete secret win11-answers
-```
+When Windows reaches the desktop, replace `os: windows` with `preference: windows.11.virtio` and remove the installer's `cdroms` entry. Then stop and start the virtual machine. The driver and answer CDs go with `os`. `windsor apply --prune` then deletes `windows-answers` if no other machine uses it. Delete a Secret you created yourself.
 
 > [!CAUTION]
-> The sample erases the root disk each time Setup runs it. With an installer that boots without a prompt still attached, a root disk that fails to boot is erased and reinstalled. Anyone signed in to the guest can also read the password from the CD.
+> The built-in answer file erases the root disk each time Setup runs it. With an installer that boots without a prompt still attached, a root disk that fails to boot is erased and reinstalled. Anyone signed in to the guest can also read the password from the answer CD.
 
 ### Start and stop
 
@@ -384,6 +240,8 @@ Windsor rejects these combinations when it validates the configuration:
 - A `virtualization.kubevirt.host_devices` `selector` that no node lists in `devices.vfio`.
 - On platform `metal`, a virtual machine `node` that is not a declared node's hostname.
 - A virtual machine `namespace` that starts with `kube-` or `system-`.
+- `os: windows` without `virtualization.windows.password`, unless the entry sets `sysprep.secret`.
+- `os: windows` outside the `vms` namespace, unless the entry sets `sysprep.secret`.
 - `cpu.dedicated: true` or `memory.hugepages` on a node without the matching `cpu_manager` or `hugepages` setting.
 - `virtualization.enabled` on platform `docker` without `virtualization.kubevirt.emulation: true`.
 

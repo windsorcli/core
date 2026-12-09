@@ -123,6 +123,7 @@ flux:
 
 - `system-virtualization` runs at the `privileged` Pod Security level, because virt-handler runs privileged and mounts host paths.
 - Both operators get cluster-wide RBAC from their upstream manifests.
+- The `windows-answers` Secret holds the `localadmin` password in clear text, and a VM that mounts it shows the password to its guest.
 - The blueprint adds no route for a VM console, SSH, or the CDI upload proxy. Reach them with `virtctl` through the Kubernetes API.
 
 ## Substitutions
@@ -180,7 +181,7 @@ Turns on the `CPUManager` feature gate. virt-handler then labels the nodes whose
 
 _Enabled when `virtualization.vms` has an entry._
 
-A Flux Operator `ResourceSet` that creates a namespace, a blank `<name>-root` DataVolume, and a `VirtualMachine` with `runStrategy: Manual` for each VM. A VM with `sysprep.secret` also gets a CD-ROM built from that Secret, which holds a Windows answer file. Removing a VM deletes its `VirtualMachine` and keeps its root disk and namespace.
+A Flux Operator `ResourceSet` that creates a namespace, a blank `<name>-root` DataVolume, and a `VirtualMachine` with `runStrategy: Manual` for each VM. A VM with a `sysprepSecret` also gets a CD-ROM built from that Secret, which holds a Windows answer file. For a VM with `os: windows` and no `sysprep.secret`, Windsor writes the file into the Secret `windows-answers` in `vms`. Removing a VM deletes its `VirtualMachine` and keeps its root disk and namespace.
 
 ### `resources/kubevirt/prometheus`
 

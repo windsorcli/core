@@ -275,6 +275,102 @@ cases:
             sysprep: {}
     expectError: true
 
+  - name: a windows vm gets the preference, driver cd and generated answer file
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        windows:
+          password: test-password
+        vms:
+          win11:
+            <<: *default-vm
+            os: windows
+    expect:
+      flux:
+        - name: virtualization
+          resources:
+            - components:
+                - kubevirt
+                - kubevirt/vms
+                - kubevirt/prometheus
+                - cdi
+              substitutions:
+                kubevirt_vms: '[{"cdroms": [{"image": "quay.io/kubevirt/virtio-container-disk:v1.10.0@sha256:5a5ba4aca319c670c803c47475a1350bdea7db7613f0602cf3cfd58fe3e53870"}],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","preference": "windows.11.virtio","storageClass": "","sysprepSecret": "windows-answers"}]'
+          secrets:
+            windows-answers:
+              namespaces: [vms]
+
+  - name: a windows vm with a sysprep secret generates no answer file
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            os: windows
+            preference: windows.2k22.virtio
+            sysprep:
+              secret: win11-answers
+    expect:
+      flux:
+        - name: virtualization
+          resources:
+            - components:
+                - kubevirt
+                - kubevirt/vms
+                - kubevirt/prometheus
+                - cdi
+              substitutions:
+                kubevirt_vms: '[{"cdroms": [{"image": "quay.io/kubevirt/virtio-container-disk:v1.10.0@sha256:5a5ba4aca319c670c803c47475a1350bdea7db7613f0602cf3cfd58fe3e53870"}],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","preference": "windows.2k22.virtio","storageClass": "","sysprepSecret": "win11-answers"}]'
+    exclude:
+      flux:
+        - name: virtualization
+          secrets:
+            windows-answers: {}
+
+  - name: a windows vm without a password fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            os: windows
+    expectError: true
+
+  - name: a windows vm outside the vms namespace without a sysprep secret fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        windows:
+          password: test-password
+        vms:
+          win11:
+            <<: *default-vm
+            os: windows
+            namespace: desktops
+    expectError: true
+
   - name: a vm with dedicated cpus adds the cpu-manager component
     values:
       platform: metal

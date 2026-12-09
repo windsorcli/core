@@ -43,10 +43,24 @@ requires:
         !any(concat(toPairs(cluster.controlplanes.nodes ?? {}), toPairs(cluster.workers.nodes ?? {})),
           (get(#, 1).hostname ?? get(#, 0)) == vm.node && get(get(#, 1).hugepages ?? {}, '1Gi') != nil))
     message: virtualization.vms memory.hugepages needs hugepages.1Gi on the VM's node.
+  - when: >-
+      any(values(virtualization.vms ?? {}), #.os == 'windows' && #.sysprep.secret == nil) &&
+        (virtualization.windows.password ?? '') == ''
+    message: "virtualization.vms os: windows needs virtualization.windows.password, or sysprep.secret on the VM."
+  - when: >-
+      any(values(virtualization.vms ?? {}), #.os == 'windows' && #.sysprep.secret == nil &&
+        (#.namespace ?? 'vms') != 'vms')
+    message: "virtualization.vms os: windows outside the vms namespace needs sysprep.secret."
 
 # Config
 # =============================================================================
 config:
+  # Driver CD that os: windows attaches.
+  - name: virtualization_images
+    value:
+      # artifact: type=image name=quay.io/kubevirt/virtio-container-disk
+      virtio: quay.io/kubevirt/virtio-container-disk:v1.10.0@sha256:5a5ba4aca319c670c803c47475a1350bdea7db7613f0602cf3cfd58fe3e53870
+
   # virtualization.kubevirt.host_devices as the KubeVirt pciHostDevices list, in one-line JSON.
   - name: virtualization_effective
     value:
@@ -58,8 +72,11 @@ config:
         ${replace(replace(toJSON(map(sort(keys(virtualization.vms ?? {})), let vm = virtualization.vms[#]; ({"name": #,
         "namespace": vm.namespace ?? 'vms', "node": vm.node, "cores": vm.cpu.cores,
         "dedicated": vm.cpu.dedicated ?? false, "memory": vm.memory.size, "hugepages": vm.memory.hugepages ?? '',
-        "preference": vm.preference ?? '', "diskSize": vm.disk.size, "storageClass": vm.disk.storage_class ?? '',
-        "cdroms": vm.cdroms ?? [], "hostDevices": vm.host_devices ?? [], "sysprepSecret": vm.sysprep.secret ?? ''}))), "\n", ""), "  ", "")}
+        "preference": vm.preference ?? (vm.os == 'windows' ? 'windows.11.virtio' : ''),
+        "diskSize": vm.disk.size, "storageClass": vm.disk.storage_class ?? '',
+        "cdroms": concat(vm.cdroms ?? [], vm.os == 'windows' ? [{"image": virtualization_images.virtio}] : []),
+        "hostDevices": vm.host_devices ?? [],
+        "sysprepSecret": vm.sysprep.secret ?? (vm.os == 'windows' ? 'windows-answers' : '')}))), "\n", ""), "  ", "")}
 
 # Flux
 # =============================================================================
@@ -99,3 +116,161 @@ flux:
             current: status.conditions.exists(e, e.type == 'Available' && e.status == 'True')
         timeout: 15m
         interval: 5m
+
+  # Answer file for each os: windows virtual machine without sysprep.secret.
+  - name: virtualization
+    when: >-
+      (virtualization.driver ?? 'kubevirt') == 'kubevirt' &&
+        any(values(virtualization.vms ?? {}), #.os == 'windows' && #.sysprep.secret == nil)
+    secrets:
+      windows-answers:
+        namespaces: [vms]
+        data:
+          autounattend.xml: |
+            <?xml version="1.0" encoding="utf-8"?>
+            <unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+              <settings pass="windowsPE">
+                <component name="Microsoft-Windows-International-Core-WinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                  <SetupUILanguage>
+                    <UILanguage>en-US</UILanguage>
+                  </SetupUILanguage>
+                  <InputLocale>en-US</InputLocale>
+                  <SystemLocale>en-US</SystemLocale>
+                  <UILanguage>en-US</UILanguage>
+                  <UserLocale>en-US</UserLocale>
+                </component>
+                <component name="Microsoft-Windows-PnpCustomizationsWinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                  <DriverPaths>
+                    <!-- The virtio CD can be drive D, E or F. -->
+                    <PathAndCredentials wcm:action="add" wcm:keyValue="1">
+                      <Path>D:\viostor\w11\amd64</Path>
+                    </PathAndCredentials>
+                    <PathAndCredentials wcm:action="add" wcm:keyValue="2">
+                      <Path>E:\viostor\w11\amd64</Path>
+                    </PathAndCredentials>
+                    <PathAndCredentials wcm:action="add" wcm:keyValue="3">
+                      <Path>F:\viostor\w11\amd64</Path>
+                    </PathAndCredentials>
+                    <PathAndCredentials wcm:action="add" wcm:keyValue="4">
+                      <Path>D:\NetKVM\w11\amd64</Path>
+                    </PathAndCredentials>
+                    <PathAndCredentials wcm:action="add" wcm:keyValue="5">
+                      <Path>E:\NetKVM\w11\amd64</Path>
+                    </PathAndCredentials>
+                    <PathAndCredentials wcm:action="add" wcm:keyValue="6">
+                      <Path>F:\NetKVM\w11\amd64</Path>
+                    </PathAndCredentials>
+                  </DriverPaths>
+                </component>
+                <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                  <DiskConfiguration>
+                    <Disk wcm:action="add">
+                      <DiskID>0</DiskID>
+                      <WillWipeDisk>true</WillWipeDisk>
+                      <CreatePartitions>
+                        <CreatePartition wcm:action="add">
+                          <Order>1</Order>
+                          <Type>EFI</Type>
+                          <Size>300</Size>
+                        </CreatePartition>
+                        <CreatePartition wcm:action="add">
+                          <Order>2</Order>
+                          <Type>MSR</Type>
+                          <Size>16</Size>
+                        </CreatePartition>
+                        <CreatePartition wcm:action="add">
+                          <Order>3</Order>
+                          <Type>Primary</Type>
+                          <Extend>true</Extend>
+                        </CreatePartition>
+                      </CreatePartitions>
+                      <ModifyPartitions>
+                        <ModifyPartition wcm:action="add">
+                          <Order>1</Order>
+                          <PartitionID>1</PartitionID>
+                          <Format>FAT32</Format>
+                          <Label>System</Label>
+                        </ModifyPartition>
+                        <ModifyPartition wcm:action="add">
+                          <Order>2</Order>
+                          <PartitionID>3</PartitionID>
+                          <Format>NTFS</Format>
+                          <Label>Windows</Label>
+                          <Letter>C</Letter>
+                        </ModifyPartition>
+                      </ModifyPartitions>
+                    </Disk>
+                  </DiskConfiguration>
+                  <ImageInstall>
+                    <OSImage>
+                      <InstallFrom>
+                        <MetaData wcm:action="add">
+                          <Key>/IMAGE/NAME</Key>
+                          <Value>Windows 11 Pro</Value>
+                        </MetaData>
+                      </InstallFrom>
+                      <InstallTo>
+                        <DiskID>0</DiskID>
+                        <PartitionID>3</PartitionID>
+                      </InstallTo>
+                    </OSImage>
+                  </ImageInstall>
+                  <UserData>
+                    <ProductKey>
+                      <Key>VK7JG-NPHTM-C97JM-9MPGT-3V66T</Key>
+                    </ProductKey>
+                    <AcceptEula>true</AcceptEula>
+                  </UserData>
+                </component>
+              </settings>
+              <settings pass="specialize">
+                <component name="Microsoft-Windows-Deployment" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                  <RunSynchronous>
+                    <RunSynchronousCommand wcm:action="add">
+                      <Order>1</Order>
+                      <Path>cmd /c (for %d in (D E F) do if exist %d:\virtio-win-guest-tools.exe %d:\virtio-win-guest-tools.exe /install /quiet /norestart) &amp; exit /b 0</Path>
+                    </RunSynchronousCommand>
+                  </RunSynchronous>
+                </component>
+                <component name="Microsoft-Windows-TerminalServices-LocalSessionManager" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                  <fDenyTSConnections>false</fDenyTSConnections>
+                </component>
+                <component name="Networking-MPSSVC-Svc" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                  <FirewallGroups>
+                    <FirewallGroup wcm:action="add" wcm:keyValue="RemoteDesktop">
+                      <Active>true</Active>
+                      <Group>@FirewallAPI.dll,-28752</Group>
+                      <Profile>all</Profile>
+                    </FirewallGroup>
+                  </FirewallGroups>
+                </component>
+              </settings>
+              <settings pass="oobeSystem">
+                <component name="Microsoft-Windows-International-Core" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                  <InputLocale>en-US</InputLocale>
+                  <SystemLocale>en-US</SystemLocale>
+                  <UILanguage>en-US</UILanguage>
+                  <UserLocale>en-US</UserLocale>
+                </component>
+                <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                  <OOBE>
+                    <HideEULAPage>true</HideEULAPage>
+                    <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
+                    <HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE>
+                    <ProtectYourPC>3</ProtectYourPC>
+                  </OOBE>
+                  <UserAccounts>
+                    <LocalAccounts>
+                      <LocalAccount wcm:action="add">
+                        <Name>localadmin</Name>
+                        <Group>Administrators</Group>
+                        <Password>
+                          <Value><![CDATA[${virtualization.windows.password}]]></Value>
+                          <PlainText>true</PlainText>
+                        </Password>
+                      </LocalAccount>
+                    </LocalAccounts>
+                  </UserAccounts>
+                </component>
+              </settings>
+            </unattend>
