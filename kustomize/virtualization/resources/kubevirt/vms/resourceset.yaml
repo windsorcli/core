@@ -35,7 +35,20 @@ spec:
         fluxcd.controlplane.io/prune: disabled
     spec:
       source:
+        <<- if hasKey inputs.diskSource "pvc" >>
+        <<- $claim := splitList "/" inputs.diskSource.pvc >>
+        pvc:
+          namespace: << ternary (first $claim) inputs.namespace (eq (len $claim) 2) | quote >>
+          name: << last $claim | quote >>
+        <<- else if hasKey inputs.diskSource "image" >>
+        registry:
+          url: << printf "docker://%s" inputs.diskSource.image | quote >>
+        <<- else if hasKey inputs.diskSource "url" >>
+        http:
+          url: << inputs.diskSource.url | quote >>
+        <<- else >>
         blank: {}
+        <<- end >>
       storage:
         accessModes:
           - ReadWriteOnce

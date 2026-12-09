@@ -106,7 +106,7 @@ flux:
           - kubevirt/vms
           - cdi
         substitutions:
-          kubevirt_vms: '[{"name": "demo", "namespace": "vms", "node": "worker-1", "cores": 2, "dedicated": false, "memory": "4Gi", "hugepages": "", "preference": "", "diskSize": "20Gi", "storageClass": "", "cdroms": [], "hostDevices": []}]'
+          kubevirt_vms: '[{"name": "demo", "namespace": "vms", "node": "worker-1", "cores": 2, "dedicated": false, "memory": "4Gi", "hugepages": "", "preference": "", "diskSize": "20Gi", "storageClass": "", "diskSource": {}, "cdroms": [], "hostDevices": []}]'
 ```
 
 ## Operations
@@ -116,7 +116,8 @@ flux:
 - Cloud nodes need a size that exposes KVM: a nested-virtualization size on Azure or GCP, or a `.metal` instance type on AWS.
 - Live migration needs a `ReadWriteMany` volume for each disk. VM disks use the default StorageClass unless the claim names another, so a VM on `ReadWriteOnce` disks restarts to move between nodes.
 - If a DataVolume stays in `WaitForFirstConsumer`, start a VM that uses it. CDI imports into a `WaitForFirstConsumer` StorageClass only after a pod consumes the claim.
-- If a VM's disk size or storage class changes, CDI rejects the DataVolume update and the `vms` ResourceSet fails. Restore the old value.
+- If a VM's disk size, storage class, or source changes, CDI rejects the DataVolume update and the `vms` ResourceSet fails. Restore the old value.
+- If a root disk with a source stays pending, run `kubectl describe datavolume <name>-root`. CDI waits for the source claim to exist and be unused, and refuses a disk smaller than the source.
 - virt-operator schedules only on control-plane nodes.
 
 ## Security
@@ -130,7 +131,7 @@ flux:
 | Name | Required when | Effect |
 |---|---|---|
 | `kubevirt_pci_host_devices` | `kubevirt/host-devices` is enabled | JSON list of the PCI devices that VMs can request. |
-| `kubevirt_vms` | `kubevirt/vms` is enabled | JSON list of VMs. Each entry MUST set every field in the recipe, with `""` or `[]` for an unused one. |
+| `kubevirt_vms` | `kubevirt/vms` is enabled | JSON list of VMs. Each entry MUST set every field in the recipe, with `""`, `[]`, or `{}` for an unused one. |
 
 ## Components
 
@@ -180,7 +181,7 @@ Turns on the `CPUManager` feature gate. virt-handler then labels the nodes whose
 
 _Enabled when `virtualization.vms` has an entry._
 
-A Flux Operator `ResourceSet` that creates a namespace, a blank `<name>-root` DataVolume, and a `VirtualMachine` with `runStrategy: Manual` for each VM. Removing a VM deletes its `VirtualMachine` and keeps its root disk and namespace.
+A Flux Operator `ResourceSet` that creates a namespace, a `<name>-root` DataVolume (blank, or filled from `diskSource`), and a `VirtualMachine` with `runStrategy: Manual` for each VM. Removing a VM deletes its `VirtualMachine` and keeps its root disk and namespace.
 
 ### `resources/kubevirt/prometheus`
 
