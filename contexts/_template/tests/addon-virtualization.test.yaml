@@ -226,7 +226,7 @@ cases:
                 - kubevirt/prometheus
                 - cdi
               substitutions:
-                kubevirt_vms: '[{"cdroms": [{"pvc": "win11-iso"}],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","preference": "","storageClass": "","sysprepSecret": ""}]'
+                kubevirt_vms: '[{"cdroms": [{"pvc": "win11-iso"}],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [],"preference": "","serviceAnnotations": {},"storageClass": "","sysprepSecret": ""}]'
 
   - name: a vm sysprep secret reaches the vms list
     values:
@@ -258,7 +258,7 @@ cases:
                 - kubevirt/prometheus
                 - cdi
               substitutions:
-                kubevirt_vms: '[{"cdroms": [],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","preference": "","storageClass": "","sysprepSecret": "win11-answers"}]'
+                kubevirt_vms: '[{"cdroms": [],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [],"preference": "","serviceAnnotations": {},"storageClass": "","sysprepSecret": "win11-answers"}]'
 
   - name: a sysprep entry without a secret fails composition
     values:
@@ -300,7 +300,7 @@ cases:
                 - kubevirt/prometheus
                 - cdi
               substitutions:
-                kubevirt_vms: '[{"cdroms": [{"image": "quay.io/kubevirt/virtio-container-disk:v1.10.0@sha256:5a5ba4aca319c670c803c47475a1350bdea7db7613f0602cf3cfd58fe3e53870"}],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","preference": "windows.11.virtio","storageClass": "","sysprepSecret": "windows-answers"}]'
+                kubevirt_vms: '[{"cdroms": [{"image": "quay.io/kubevirt/virtio-container-disk:v1.10.0@sha256:5a5ba4aca319c670c803c47475a1350bdea7db7613f0602cf3cfd58fe3e53870"}],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [],"preference": "windows.11.virtio","serviceAnnotations": {},"storageClass": "","sysprepSecret": "windows-answers"}]'
           secrets:
             windows-answers:
               namespaces: [vms]
@@ -331,7 +331,7 @@ cases:
                 - kubevirt/prometheus
                 - cdi
               substitutions:
-                kubevirt_vms: '[{"cdroms": [{"image": "quay.io/kubevirt/virtio-container-disk:v1.10.0@sha256:5a5ba4aca319c670c803c47475a1350bdea7db7613f0602cf3cfd58fe3e53870"}],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","preference": "windows.2k22.virtio","storageClass": "","sysprepSecret": "win11-answers"}]'
+                kubevirt_vms: '[{"cdroms": [{"image": "quay.io/kubevirt/virtio-container-disk:v1.10.0@sha256:5a5ba4aca319c670c803c47475a1350bdea7db7613f0602cf3cfd58fe3e53870"}],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [],"preference": "windows.2k22.virtio","serviceAnnotations": {},"storageClass": "","sysprepSecret": "win11-answers"}]'
     exclude:
       flux:
         - name: virtualization
@@ -577,3 +577,308 @@ cases:
                 - kubevirt/vms
                 - kubevirt/prometheus
                 - cdi
+
+  - name: an exposed vm pins its address through the cilium annotation
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            expose:
+              ip: 10.5.1.30
+              ports:
+                - port: 3389
+                - port: 3389
+                  protocol: UDP
+    expect:
+      flux:
+        - name: virtualization
+          resources:
+            - substitutions:
+                kubevirt_vms: '[{"cdroms": [],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [{"port": 3389,"protocol": "TCP"},{"port": 3389,"protocol": "UDP"}],"preference": "","serviceAnnotations": {"lbipam.cilium.io/ips": "10.5.1.30"},"storageClass": "","sysprepSecret": ""}]'
+
+  - name: an exposed vm pins its address through the metallb annotation
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: 
+        cidr_block: 10.5.0.0/16
+        loadbalancer_driver: metallb
+        loadbalancer_mode: arp
+        loadbalancer_ips:
+          start: "10.5.1.20"
+          end: "10.5.1.100"
+      cluster: 
+        driver: talos
+        cni:
+          driver: flannel
+        controlplanes:
+          nodes:
+            controlplane-1:
+              endpoint: 10.5.0.10:50000
+              node: 10.5.0.10
+              hostname: controlplane-1
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            expose:
+              ip: 10.5.1.30
+              ports:
+                - port: 3389
+                - port: 3389
+                  protocol: UDP
+    expect:
+      flux:
+        - name: virtualization
+          resources:
+            - substitutions:
+                kubevirt_vms: '[{"cdroms": [],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [{"port": 3389,"protocol": "TCP"},{"port": 3389,"protocol": "UDP"}],"preference": "","serviceAnnotations": {"metallb.io/loadBalancerIPs": "10.5.1.30"},"storageClass": "","sysprepSecret": ""}]'
+
+  - name: an exposed vm pins its address through the kube-vip annotation
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: 
+        driver: talos
+        cni:
+          driver: flannel
+        controlplanes:
+          nodes:
+            controlplane-1:
+              endpoint: 10.5.0.10:50000
+              node: 10.5.0.10
+              hostname: controlplane-1
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            expose:
+              ip: 10.5.1.30
+              ports:
+                - port: 3389
+                - port: 3389
+                  protocol: UDP
+    expect:
+      flux:
+        - name: virtualization
+          resources:
+            - substitutions:
+                kubevirt_vms: '[{"cdroms": [],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [{"port": 3389,"protocol": "TCP"},{"port": 3389,"protocol": "UDP"}],"preference": "","serviceAnnotations": {"kube-vip.io/loadbalancerIPs": "10.5.1.30"},"storageClass": "","sysprepSecret": ""}]'
+
+  - name: an exposed vm without an ip sets no annotation
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            expose:
+              ports:
+                - port: 3389
+                - port: 3389
+                  protocol: UDP
+    expect:
+      flux:
+        - name: virtualization
+          resources:
+            - substitutions:
+                kubevirt_vms: '[{"cdroms": [],"cores": 4,"dedicated": false,"diskSize": "64Gi","hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [{"port": 3389,"protocol": "TCP"},{"port": 3389,"protocol": "UDP"}],"preference": "","serviceAnnotations": {},"storageClass": "","sysprepSecret": ""}]'
+
+  - name: expose on a cloud platform fails composition
+    values:
+      platform: azure
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            expose:
+              ports:
+                - port: 3389
+    expectError: true
+
+  - name: expose with no load balancer driver fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: 
+        cidr_block: 10.5.0.0/16
+        loadbalancer_driver: none
+        loadbalancer_mode: arp
+        loadbalancer_ips:
+          start: "10.5.1.20"
+          end: "10.5.1.100"
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            expose:
+              ports:
+                - port: 3389
+    expectError: true
+
+  - name: expose with kube-vip and both gateways on NodePort fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+        external:
+          service_type: NodePort
+        internal:
+          service_type: NodePort
+      network: *default-network
+      cluster: 
+        driver: talos
+        cni:
+          driver: flannel
+        controlplanes:
+          nodes:
+            controlplane-1:
+              endpoint: 10.5.0.10:50000
+              node: 10.5.0.10
+              hostname: controlplane-1
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            expose:
+              ports:
+                - port: 3389
+    expectError: true
+
+  - name: expose without a load balancer range fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: 
+        cidr_block: 10.5.0.0/16
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            expose:
+              ports:
+                - port: 3389
+    expectError: true
+
+  - name: an expose ip outside the load balancer range fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            expose:
+              ip: 10.5.1.200
+              ports:
+                - port: 3389
+    expectError: true
+
+  - name: two vms with one expose ip fail composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            expose:
+              ip: 10.5.1.30
+              ports:
+                - port: 3389
+          linux:
+            <<: *default-vm
+            expose:
+              ip: 10.5.1.30
+              ports:
+                - port: 3389
+    expectError: true
+
+  - name: a repeated expose port fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            expose:
+              ports:
+                - port: 3389
+                - port: 3389
+                  protocol: TCP
+    expectError: true
+
+  - name: an exposed vm named with a leading digit fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          11win:
+            <<: *default-vm
+            expose:
+              ports:
+                - port: 3389
+    expectError: true
+
+  - name: expose without ports fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            expose:
+              ip: 10.5.1.30
+    expectError: true
