@@ -57,6 +57,8 @@ NAMESPACES = {"tuya", "lutron", "home", "auto"}
 
 
 def resolve(claims, namespaces=NAMESPACES):
+    if not isinstance(namespaces, dict):
+        namespaces = dict.fromkeys(namespaces, "2026-01-01T00:00:00Z")
     return driver.resolve(claims, namespaces, SHARED)
 
 
@@ -83,12 +85,64 @@ class ResolveTest(unittest.TestCase):
         _, results, _ = resolve([claim("auto", "x" * 60)])
         self.assertEqual(results[("auto", "x" * 60)][0], "InvalidName")
 
-    def test_gives_a_username_to_the_oldest_claim(self):
-        older = claim("a-b", "c", created="2026-01-01T00:00:00Z")
-        newer = claim("a", "b-c", created="2026-02-01T00:00:00Z")
-        _, results, _ = resolve([newer, older], {"a", "a-b"})
+    def test_refuses_the_younger_namespace_of_a_nested_pair(self):
+        older = claim("a-b", "c")
+        newer = claim("a", "b-c")
+        users, results, owned = resolve([newer, older], {"a": "2026-02-01T00:00:00Z", "a-b": "2026-01-01T00:00:00Z"})
         self.assertEqual(results[("a-b", "c")][0], "Applied")
-        self.assertEqual(results[("a", "b-c")], ("UsernameTaken", "username a-b-c belongs to MQTTUser a-b/c"))
+        self.assertEqual(
+            results[("a", "b-c")],
+            ("NamespaceNested", "namespace a is nested with the older namespace a-b"),
+        )
+        self.assertEqual([u["username"] for u in users], ["a-b-c"])
+        self.assertEqual(set(owned), {"a-b-c"})
+
+    def test_breaks_a_namespace_age_tie_by_name(self):
+        _, results, _ = resolve([claim("a", "x"), claim("a-b", "x")], {"a", "a-b"})
+        self.assertEqual(results[("a", "x")][0], "Applied")
+        self.assertEqual(results[("a-b", "x")][0], "NamespaceNested")
+
+    def test_names_the_oldest_namespace_of_a_nested_chain(self):
+        namespaces = {"a": "2026-01-01T00:00:00Z", "a-b": "2026-02-01T00:00:00Z", "a-b-c": "2026-03-01T00:00:00Z"}
+        _, results, _ = resolve([claim(n, "x") for n in namespaces], namespaces)
+        self.assertEqual(results[("a", "x")][0], "Applied")
+        self.assertIn("older namespace a", results[("a-b", "x")][1])
+        self.assertIn("older namespace a", results[("a-b-c", "x")][1])
+
+    def test_does_not_nest_a_name_without_a_dash_boundary(self):
+        users, _, _ = resolve([claim("auto", "x"), claim("automations", "x")], {"auto", "automations"})
+        self.assertEqual(len(users), 2)
+
+    def test_keeps_the_acls_of_other_users_when_a_pair_is_nested(self):
+        before, _, _ = resolve(CLAIMS)
+        nested = {n: "2026-01-01T00:00:00Z" for n in NAMESPACES} | {"auto-x": "2026-06-01T00:00:00Z"}
+        after, results, _ = resolve(CLAIMS + [claim("auto-x", "y")], nested)
+        self.assertEqual(results[("auto-x", "y")][0], "NamespaceNested")
+        self.assertEqual(driver.render_acl(after), driver.render_acl(before))
+
+    def test_reserves_a_root_for_the_namespace_of_the_same_name(self):
+        thief = claim("home", "thief", created="2025-01-01T00:00:00Z", topicRoots=["auto"])
+        users, results, _ = resolve(CLAIMS + [thief])
+        self.assertEqual(results[("home", "thief")], ("RootReserved", "root auto is reserved by namespace auto"))
+        self.assertNotIn("home-thief", [u["username"] for u in users])
+
+    def test_reserves_a_root_that_starts_with_the_namespace_and_a_dash(self):
+        thief = claim("home", "thief", topicRoots=["auto-pico"])
+        owner = claim("auto", "pico", created="2026-03-01T00:00:00Z", topicRoots=["auto-pico"])
+        _, results, _ = resolve(CLAIMS + [thief, owner])
+        self.assertEqual(results[("home", "thief")][0], "RootReserved")
+        self.assertEqual(results[("auto", "pico")][0], "Applied")
+
+    def test_gives_a_reserved_root_to_the_oldest_user_in_its_namespace(self):
+        first = claim("auto", "a", topicRoots=["auto-r"])
+        second = claim("auto", "b", created="2026-02-01T00:00:00Z", topicRoots=["auto-r"])
+        _, results, _ = resolve([second, first], {"auto"})
+        self.assertEqual(results[("auto", "a")][0], "Applied")
+        self.assertEqual(results[("auto", "b")], ("RootTaken", "root auto-r belongs to MQTTUser auto/a"))
+
+    def test_does_not_reserve_a_root_for_an_unlabeled_namespace(self):
+        users, _, _ = resolve([claim("home", "x", topicRoots=["unlabeled"])])
+        self.assertEqual(len(users), 1)
 
     def test_gives_a_root_to_the_oldest_claim(self):
         thief = claim("auto", "thief", created="2026-03-01T00:00:00Z", topicRoots=["tuya2mqtt"])
@@ -328,7 +382,7 @@ class FakeApi:
     def list(self, path, params=None):
         if path == driver.USERS_PATH:
             return self.claims
-        return [{"metadata": {"name": n}} for n in sorted(self.namespaces)]
+        return [{"metadata": {"name": n, "creationTimestamp": "2026-01-01T00:00:00Z"}} for n in sorted(self.namespaces)]
 
     def request(self, method, path, body=None, content_type="application/json"):
         if method == "GET":

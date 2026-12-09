@@ -171,8 +171,23 @@ are below.
 | `exports.borrowers` | Entries of `namespace`, `subscribe`, and `publish`: filters under this user's roots that users in the namespace can borrow. |
 | `consumer` | `true` also grants the exports of every ready user. Default `false`. |
 
-When two claims want the same user name or topic root, the oldest claim owns
-it and the other reports `Ready=False`.
+When two claims want the same topic root, the oldest claim owns it and the
+other reports `Ready=False` with the reason `RootTaken`.
+
+#### Namespace names
+
+Two labeled namespaces are nested when the name of one starts with the name of
+the other and a `-`, such as `automations` and `automations-pico`. The driver
+applies no user in the younger namespace of a nested pair. The age is the
+`creationTimestamp` of the namespace, and the name breaks a tie. Each
+`MQTTUser` there reports `Ready=False`, the reason `NamespaceNested`, and a
+message that names the older namespace. Remove the label
+`mqtt.windsorcli.dev/clients` from one of the two namespaces to clear it.
+
+A labeled namespace `M` owns each topic root that is `M` or starts with `M-`.
+Only a user in `M` can claim such a root. A user in another namespace that
+claims it reports `Ready=False` and the reason `RootReserved`. The oldest
+claim still decides between two users in `M`. The other users stay in force.
 
 ### Borrow exported filters
 
@@ -230,7 +245,7 @@ value. The driver mints a new password and rewrites the Secret.
 
 ## Operations
 
-- `kubectl get mqttusers -A` lists each user with its `Ready` status and reason. The reasons are `NamespaceNotLabeled`, `InvalidName`, `UsernameTaken`, `InvalidAuth`, `InvalidRoot`, `RootTaken`, `InvalidFilter`, `FilterNotExported`, `SecretConflict`, and `CertificatePending`.
+- `kubectl get mqttusers -A` lists each user with its `Ready` status and reason. The reasons are `NamespaceNotLabeled`, `NamespaceNested`, `InvalidName`, `UsernameTaken`, `InvalidAuth`, `InvalidRoot`, `RootReserved`, `RootTaken`, `InvalidFilter`, `FilterNotExported`, `SecretConflict`, and `CertificatePending`.
 - A filter that starts with `$`, consists only of `+` levels followed by a final `#`, or places a wildcard inside a level is `InvalidFilter`. The other users stay in force.
 - `SecretConflict` means a Secret named `mqtt-user-<name>` exists without the driver's label. Delete or rename it.
 - If the pod stays in `Init`, the driver has not reached the Kubernetes API. Its log names the failing request.
