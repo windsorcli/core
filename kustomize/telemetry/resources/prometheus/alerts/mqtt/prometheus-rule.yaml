@@ -1,0 +1,19 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: mqtt-alerts
+  namespace: system-telemetry
+spec:
+  groups:
+    - name: mqtt.rules
+      rules:
+        - alert: MqttBrokerDown
+          expr: |
+            kube_deployment_status_replicas_available{namespace="system-mqtt",deployment="mosquitto"} < 1
+            or absent(kube_deployment_status_replicas_available{namespace="system-mqtt",deployment="mosquitto"})
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: MQTT broker down
+            description: "Deployment {{ $labels.namespace }}/{{ $labels.deployment }} has had no available replica for 5 minutes."

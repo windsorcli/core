@@ -448,6 +448,7 @@ config:
         - "${(identity.driver ?? 'keycloak') == 'keycloak' && identity.enabled == true ? 'prometheus/alerts/identity' : ''}"
         - "${database.postgres.enabled == true ? 'prometheus/alerts/database' : ''}"
         - "${database.postgres.cloud.enabled == true && (database_effective.cloud_driver == 'rds' || database_effective.cloud_driver == 'azuredb') ? 'prometheus/alerts/postgres-exporter' : ''}"
+        - "${mqtt.enabled == true ? 'prometheus/alerts/mqtt' : ''}"
 
   - name: telemetry
     when: telemetry.logs.enabled == false

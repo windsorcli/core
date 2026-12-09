@@ -567,6 +567,38 @@ cases:
                 - fluentbit/systemd
                 - fluentbit/fluentd
 
+  - name: telemetry alerts include the broker rule when mqtt is enabled
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      mqtt:
+        enabled: true
+    expect:
+      flux:
+        - name: telemetry
+          resources:
+            - components:
+                - prometheus/alerts/mqtt
+
+  - name: telemetry alerts exclude the broker rule when mqtt is disabled
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      mqtt:
+        enabled: false
+    exclude:
+      flux:
+        - name: telemetry
+          resources:
+            - components:
+                - prometheus/alerts/mqtt
+
   # Default severity (both) falls into the "2 or more selected" branch --
   # the alternation regex, not a single value.
   - name: telemetry slack notification with default severity routes the alternation

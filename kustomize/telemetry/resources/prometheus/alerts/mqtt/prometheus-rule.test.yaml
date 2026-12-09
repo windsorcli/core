@@ -1,0 +1,53 @@
+rule_files:
+  - .rendered-rule.yml
+
+evaluation_interval: 1m
+
+tests:
+  # No available replica
+  - interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="system-mqtt",deployment="mosquitto"}'
+        values: '0+0x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: MqttBrokerDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: MqttBrokerDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: system-mqtt
+              deployment: mosquitto
+            exp_annotations:
+              summary: MQTT broker down
+              description: Deployment system-mqtt/mosquitto has had no available replica for 5 minutes.
+
+  # Series absent
+  - interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: MqttBrokerDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: MqttBrokerDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: system-mqtt
+              deployment: mosquitto
+            exp_annotations:
+              summary: MQTT broker down
+              description: Deployment system-mqtt/mosquitto has had no available replica for 5 minutes.
+
+  # One available replica
+  - interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="system-mqtt",deployment="mosquitto"}'
+        values: '1+0x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MqttBrokerDown
+        exp_alerts: []
