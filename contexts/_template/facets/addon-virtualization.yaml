@@ -43,6 +43,35 @@ requires:
         !any(concat(toPairs(cluster.controlplanes.nodes ?? {}), toPairs(cluster.workers.nodes ?? {})),
           (get(#, 1).hostname ?? get(#, 0)) == vm.node && get(get(#, 1).hugepages ?? {}, '1Gi') != nil))
     message: virtualization.vms memory.hugepages needs hugepages.1Gi on the VM's node.
+  - when: >-
+      any(values(virtualization.vms ?? {}), #.expose != nil) &&
+        (platform in ['aws', 'azure', 'gcp', 'hetzner'] || workstation.runtime == 'docker-desktop' ||
+          !(load_balancer.driver == 'cilium' || load_balancer.enabled == true))
+    message: >-
+      virtualization.vms expose needs a LAN load balancer. It is not available on platform aws, azure, gcp or hetzner,
+      with workstation.runtime docker-desktop, or with network.loadbalancer_driver none. With kube-vip or metallb, one
+      gateway service_type must be LoadBalancer.
+  - when: >-
+      any(values(virtualization.vms ?? {}), #.expose != nil) &&
+        ((network.loadbalancer_ips.start ?? '') == '' || (network.loadbalancer_ips.end ?? '') == '')
+    message: virtualization.vms expose needs network.loadbalancer_ips.start and network.loadbalancer_ips.end.
+  - when: >-
+      (network.loadbalancer_ips.start ?? '') != '' && (network.loadbalancer_ips.end ?? '') != '' &&
+        any(values(virtualization.vms ?? {}), (#.expose.ip ?? '') != '' &&
+          (let ip = reduce(split(#.expose.ip, '.'), #acc * 256 + int(#), 0);
+            ip < reduce(split(network.loadbalancer_ips.start, '.'), #acc * 256 + int(#), 0) ||
+            ip > reduce(split(network.loadbalancer_ips.end, '.'), #acc * 256 + int(#), 0)))
+    message: virtualization.vms expose.ip must be inside network.loadbalancer_ips.
+  - when: >-
+      let ips = filter(map(values(virtualization.vms ?? {}), #.expose.ip ?? ''), # != ''); len(ips) != len(uniq(ips))
+    message: Each virtualization.vms expose.ip must be unique.
+  - when: >-
+      any(values(virtualization.vms ?? {}), let ports = map(#.expose.ports ?? [], string(#.port) + '/' +
+        (#.protocol ?? 'TCP')); len(ports) != len(uniq(ports)))
+    message: A virtualization.vms expose.ports entry is listed twice.
+  - when: >-
+      any(toPairs(virtualization.vms ?? {}), get(#, 1).expose != nil && !(get(#, 0) matches '^[a-z]'))
+    message: A virtualization.vms name must start with a letter to set expose.
 
 # Config
 # =============================================================================
@@ -59,7 +88,11 @@ config:
         "namespace": vm.namespace ?? 'vms', "node": vm.node, "cores": vm.cpu.cores,
         "dedicated": vm.cpu.dedicated ?? false, "memory": vm.memory.size, "hugepages": vm.memory.hugepages ?? '',
         "preference": vm.preference ?? '', "diskSize": vm.disk.size, "storageClass": vm.disk.storage_class ?? '',
-        "cdroms": vm.cdroms ?? [], "hostDevices": vm.host_devices ?? []}))), "\n", ""), "  ", "")}
+        "cdroms": vm.cdroms ?? [], "hostDevices": vm.host_devices ?? [],
+        "ports": map(vm.expose.ports ?? [], ({"port": #.port, "protocol": #.protocol ?? 'TCP'})),
+        "serviceAnnotations": (vm.expose.ip ?? '') == '' ? {} : fromPairs([[
+        load_balancer.driver == 'cilium' ? 'lbipam.cilium.io/ips' : load_balancer.driver == 'metallb' ?
+        'metallb.io/loadBalancerIPs' : 'kube-vip.io/loadbalancerIPs', vm.expose.ip]])}))), "\n", ""), "  ", "")}
 
 # Flux
 # =============================================================================
