@@ -2395,10 +2395,28 @@ properties:
                 size:
                   type: string
                   pattern: '^[0-9]+(Mi|Gi|Ti)$'
-                  description: Size of the blank root disk.
+                  description: Size of the root disk. At least the size of the source, when one is set.
                 storage_class:
                   type: string
                   description: StorageClass of the root disk. Defaults to the cluster default.
+                source:
+                  type: object
+                  description: Fills the root disk when it is created. Without it the disk is blank.
+                  minProperties: 1
+                  maxProperties: 1
+                  properties:
+                    pvc:
+                      type: string
+                      pattern: '^([a-z0-9][a-z0-9-]*/)?[a-z0-9][a-z0-9.-]*$'
+                      description: Claim to clone, as name (in the VM namespace) or namespace/name.
+                    image:
+                      type: string
+                      description: Container disk image to import.
+                    url:
+                      type: string
+                      pattern: '^https?://'
+                      description: Disk image to import over HTTP.
+                  additionalProperties: false
               additionalProperties: false
             cdroms:
               type: array

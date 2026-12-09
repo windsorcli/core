@@ -102,7 +102,7 @@ config:
         "namespace": vm.namespace ?? 'vms', "node": vm.node, "cores": vm.cpu.cores,
         "dedicated": vm.cpu.dedicated ?? false, "memory": vm.memory.size, "hugepages": vm.memory.hugepages ?? '',
         "preference": vm.preference ?? (vm.os == 'windows' ? 'windows.11.virtio' : ''),
-        "diskSize": vm.disk.size, "storageClass": vm.disk.storage_class ?? '',
+        "diskSize": vm.disk.size, "storageClass": vm.disk.storage_class ?? '', "diskSource": vm.disk.source ?? {},
         "cdroms": concat(vm.cdroms ?? [], vm.os == 'windows' ? [{"image": virtualization_images.virtio}] : []),
         "hostDevices": vm.host_devices ?? [],
         "sysprepSecret": vm.sysprep.secret ?? (vm.os == 'windows' ? 'windows-answers' : ''),

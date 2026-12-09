@@ -36,12 +36,12 @@ virtualization:
         - pvc: win11-iso
 ```
 
-Core creates a VirtualMachine named `win11` and an empty root disk named `win11-root` in the `vms` namespace. Set `namespace` on the entry to use another one, except a system namespace. The root disk boots first, followed by each entry of `cdroms` in order, so an empty disk falls through to the installer.
+Core creates a VirtualMachine named `win11` and a root disk named `win11-root` in the `vms` namespace. The disk is empty unless [`disk.source`](#fill-the-root-disk-from-a-source) fills it. Set `namespace` on the entry to use another one, except a system namespace. The root disk boots first, followed by each entry of `cdroms` in order, so an empty disk falls through to the installer.
 
 A `cdroms` entry is either `image`, a container disk pulled from a registry, or `pvc`, a claim that already exists in the VM's namespace. A *preference* is a named set of KubeVirt guest settings, such as the firmware and device models, and `preference` selects one for the entry. The root disk uses the default StorageClass unless `disk.storage_class` names another.
 
 > [!IMPORTANT]
-> Choose `disk.size` and `disk.storage_class` before the first apply. CDI rejects a change to either on an existing disk.
+> Choose `disk.size`, `disk.storage_class`, and `disk.source` before the first apply. CDI rejects a change to any of them on an existing disk.
 
 ### Upload an installer
 
@@ -147,6 +147,103 @@ Connect your Remote Desktop client to that address. An unattended install with `
 
 > [!WARNING]
 > Any device that can reach the address can try to sign in to the guest. Give the guest account a strong password, and do not forward the port from your router.
+
+## Fill the root disk from a source
+
+Installing an operating system by hand for every virtual machine takes time, and the result differs from one install to the next. `disk.source` fills the root disk from an existing one when Core creates it. The following example declares a second machine that starts as a copy of the claim `win11-golden`.
+
+```yaml
+virtualization:
+  vms:
+    win11-b:
+      node: worker-1
+      preference: windows.11.virtio
+      cpu:
+        cores: 8
+      memory:
+        size: 16Gi
+      disk:
+        size: 256Gi
+        source:
+          pvc: win11-golden
+```
+
+`source` takes exactly one of three keys:
+
+- `pvc` clones a claim, written as `name` in the VM's namespace or as `namespace/name`.
+- `image` imports a container disk from a registry that needs no credentials.
+- `url` imports a disk image over HTTP or HTTPS, also without credentials.
+
+`disk.size` must be at least the size of the source. For `image` and `url`, that is the virtual size of the disk image, which can be much larger than the file. A claim in another namespace can be cloned, but that namespace has to exist before you apply, or the apply fails for every virtual machine. The clone needs no extra RBAC, since Flux Operator creates the disk with cluster-wide permissions.
+
+The copy takes a while, and the virtual machine cannot boot until it finishes. On a StorageClass that binds on first use, it begins when you start the machine. CDI also waits while the source claim is missing or in use by a running pod. The DataVolume shows where it is.
+
+```bash
+windsor exec -- kubectl describe datavolume win11-b-root --namespace vms
+```
+
+### Make a reusable Windows image
+
+A *golden image* is a disk that you install once and copy for each new machine. For Windows, run *Sysprep* on it first, which removes the identity of the installed machine so that every copy sets up its own.
+
+Finish the installation, including the virtio drivers. Turn off BitLocker or device encryption and wait for decryption to finish, because Sysprep refuses an encrypted disk. Then run the following in the guest, which generalizes Windows and shuts it down.
+
+```powershell
+C:\Windows\System32\Sysprep\sysprep.exe /generalize /oobe /shutdown
+```
+
+Leave the virtual machine stopped until the copy is done, since booting it sets Windows up again. Save the following as `win11-golden.yaml`. It copies the root disk of `win11` into a claim that no virtual machine owns, and `storage` must be at least the size of that disk.
+
+```yaml
+apiVersion: cdi.kubevirt.io/v1beta1
+kind: DataVolume
+metadata:
+  name: win11-golden
+  namespace: vms
+  annotations:
+    cdi.kubevirt.io/storage.bind.immediate.requested: "true"
+spec:
+  source:
+    pvc:
+      namespace: vms
+      name: win11-root
+  storage:
+    accessModes: [ReadWriteOnce]
+    resources:
+      requests:
+        storage: 256Gi
+```
+
+```bash
+windsor exec -- kubectl apply -f win11-golden.yaml
+```
+
+```bash
+windsor exec -- kubectl wait datavolume win11-golden --namespace vms --for=condition=Ready --timeout=60m
+```
+
+New virtual machines can now set `source.pvc: win11-golden`, and each boots into Windows' first-run setup. The image exists only in the cluster, so rebuilding the cluster loses it.
+
+### Replace the disk of an existing machine
+
+Core fills a root disk once. If you add, change, or remove `disk.source` on a virtual machine whose disk exists, CDI rejects the update and the disk keeps its contents. The `vms` ResourceSet then fails, which holds back changes to every virtual machine until you restore the old value. The same applies when you add a removed machine back with a different source.
+
+To rebuild a machine from a source, delete its disk after you set the new value.
+
+> [!WARNING]
+> Deleting the root disk destroys everything on it. Check that the source is `Ready` and copy off what you need first.
+
+Set `disk.source`, apply, and stop the virtual machine. Delete the disk.
+
+```bash
+windsor exec -- kubectl delete datavolume win11-root --namespace vms
+```
+
+Then ask Flux to create it again, and start the machine.
+
+```bash
+windsor exec -- kubectl -n system-virtualization annotate resourceset vms reconcile.fluxcd.io/requestedAt="$(date +%s)" --overwrite
+```
 
 ## Pass PCI devices through
 
