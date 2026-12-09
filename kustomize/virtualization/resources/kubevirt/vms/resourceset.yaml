@@ -100,6 +100,11 @@ spec:
                   bootOrder: << add . 2 >>
                   cdrom: {}
                 <<- end >>
+                <<- if inputs.sysprepSecret >>
+                - name: sysprep
+                  cdrom:
+                    bus: sata
+                <<- end >>
               interfaces:
                 - name: default
                   masquerade: {}
@@ -128,6 +133,12 @@ spec:
                 claimName: << .pvc | quote >>
               <<- end >>
               <<- end >>
+            <<- end >>
+            <<- if inputs.sysprepSecret >>
+            - name: sysprep
+              sysprep:
+                secret:
+                  name: << inputs.sysprepSecret | quote >>
             <<- end >>
     <<- if inputs.ports >>
     ---

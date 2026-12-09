@@ -15,15 +15,17 @@ This installs KubeVirt and the *Containerized Data Importer* (CDI), which fills 
 
 ## Declare a virtual machine
 
-Each entry under `virtualization.vms` is one virtual machine, and its key is the name. The following example declares `win11` on the node `worker-1`, with an installer image on a second drive.
+Each entry under `virtualization.vms` is one virtual machine, and its key is the name. The following example declares a Windows 11 machine, `win11`, on the node `worker-1`.
 
 ```yaml
 virtualization:
   enabled: true
+  windows:
+    password: ${secret("MyVault", "windows", "password")}
   vms:
     win11:
+      os: windows
       node: worker-1
-      preference: windows.11.virtio
       cpu:
         cores: 8
       memory:
@@ -31,13 +33,12 @@ virtualization:
       disk:
         size: 256Gi
       cdroms:
-        - image: quay.io/kubevirt/virtio-container-disk:v1.10.0
         - pvc: win11-iso
 ```
 
-Core creates a VirtualMachine named `win11` and a root disk named `win11-root` in the `vms` namespace. The disk is empty unless [`disk.source`](#fill-the-root-disk-from-a-source) fills it. Set `namespace` on the entry to use another one, except a system namespace. `preference` names a KubeVirt cluster preference, which supplies guest settings such as the firmware and device models. The root disk boots first, followed by each entry of `cdroms` in order, so an empty disk falls through to the installer.
+Core creates a VirtualMachine named `win11` and a root disk named `win11-root` in the `vms` namespace. The disk is empty unless [`disk.source`](#fill-the-root-disk-from-a-source) fills it. Set `namespace` on the entry to use another one, except a system namespace. The root disk boots first, followed by each entry of `cdroms` in order, so an empty disk falls through to the installer.
 
-A `cdroms` entry is either `image`, a container disk pulled from a registry, or `pvc`, a claim that already exists in the VM's namespace. The example's `image` holds the virtio drivers that Windows Setup needs to see the disk and the network. The root disk uses the default StorageClass unless `disk.storage_class` names another.
+A `cdroms` entry is either `image`, a container disk pulled from a registry, or `pvc`, a claim that already exists in the VM's namespace. A *preference* is a named set of KubeVirt guest settings, such as the firmware and device models, and `preference` selects one for the entry. The root disk uses the default StorageClass unless `disk.storage_class` names another.
 
 > [!IMPORTANT]
 > Choose `disk.size`, `disk.storage_class`, and `disk.source` before the first apply. CDI rejects a change to any of them on an existing disk.
@@ -58,6 +59,51 @@ windsor exec -- virtctl image-upload pvc win11-iso --namespace vms --size 8Gi \
 ```
 
 `--size` must be at least the size of the file. `--force-bind` provisions the claim before any VM uses it, so pick a StorageClass whose volumes the VM's node can reach.
+
+### Install Windows unattended
+
+`os: windows` installs Windows 11 Pro without clicks. The entry gets the `windows.11.virtio` preference, a CD of virtio drivers, and an *answer file* that Windows Setup reads its choices from. The file loads the storage and network drivers, erases the root disk and installs Windows on it, creates the administrator `localadmin`, turns on Remote Desktop with its firewall rules, and installs the virtio guest tools. The language and keyboard are `en-US`, and Windows stays unactivated until you enter your own key.
+
+Every `os: windows` machine shares the password in `virtualization.windows.password`, which accepts a `${secret(...)}` reference. The password MUST NOT contain `]]>`. Windsor writes the answer file into the Secret `windows-answers` in the `vms` namespace, so these machines stay in that namespace.
+
+For a different edition, language, or account, write your own `autounattend.xml`, starting from [the built-in one](../../contexts/_template/facets/addon-virtualization.yaml). Create a Secret that holds it under that key, in the VM's namespace.
+
+```bash
+windsor exec -- kubectl -n vms create secret generic win11-answers --from-file=autounattend.xml
+```
+
+Then name the Secret on the entry, which replaces the generated file.
+
+```yaml
+virtualization:
+  vms:
+    win11:
+      sysprep:
+        secret: win11-answers
+```
+
+A *generalized* disk, one prepared with `sysprep /generalize`, reads the same kind of Secret on its first boot. Its answer file keeps the `specialize` and `oobeSystem` passes.
+
+#### Skip the boot prompt
+
+The Windows installer ISO waits at "Press any key to boot from CD or DVD" before an answer file is read. You can press a key in `virtctl vnc` right after you start the virtual machine, or upload an ISO that boots without the prompt. To build one, mount the installer on a Windows machine (drive `E:` here) and run these in the Deployment and Imaging Tools Environment of the [Windows ADK](https://learn.microsoft.com/en-us/windows-hardware/get-started/adk-install).
+
+```bat
+xcopy E:\ C:\win11 /E /H /I
+```
+
+```bat
+oscdimg -m -o -u2 -udfver102 -bootdata:1#pEF,e,bC:\win11\efi\microsoft\boot\efisys_noprompt.bin C:\win11 C:\win11-noprompt.iso
+```
+
+The new ISO boots through UEFI only, which `windows.11.virtio` uses.
+
+#### Detach the installer
+
+When Windows reaches the desktop, replace `os: windows` with `preference: windows.11.virtio` and remove the installer's `cdroms` entry. Then stop and start the virtual machine. The driver and answer CDs go with `os`. `windsor apply --prune` then deletes `windows-answers` if no other machine uses it. Delete a Secret you created yourself.
+
+> [!CAUTION]
+> The built-in answer file erases the root disk each time Setup runs it. With an installer that boots without a prompt still attached, a root disk that fails to boot is erased and reinstalled. Anyone signed in to the guest can also read the password from the answer CD.
 
 ### Start and stop
 
@@ -97,7 +143,7 @@ Core creates a LoadBalancer Service named `win11` in the VM's namespace. Its add
 windsor exec -- kubectl -n vms get svc win11
 ```
 
-Connect your Remote Desktop client to that address. Windows accepts the connection after you turn on Remote Desktop in the guest's system settings, which needs a Pro, Enterprise, or Education edition. Core creates no DNS record for the address, so add one to your own DNS server if you want a name.
+Connect your Remote Desktop client to that address. An unattended install with `os: windows` leaves Remote Desktop on. On a guest you installed another way, turn it on in the system settings, which needs a Pro, Enterprise, or Education edition. Core creates no DNS record for the address, so add one to your own DNS server if you want a name.
 
 > [!WARNING]
 > Any device that can reach the address can try to sign in to the guest. Give the guest account a strong password, and do not forward the port from your router.
@@ -316,6 +362,8 @@ Windsor rejects these combinations when it validates the configuration:
 - A `virtualization.kubevirt.host_devices` `selector` that no node lists in `devices.vfio`.
 - On platform `metal`, a virtual machine `node` that is not a declared node's hostname.
 - A virtual machine `namespace` that starts with `kube-` or `system-`.
+- `os: windows` without `virtualization.windows.password`, unless the entry sets `sysprep.secret`.
+- `os: windows` outside the `vms` namespace, unless the entry sets `sysprep.secret`.
 - `expose` on platform `aws`, `azure`, `gcp`, or `hetzner`, with `workstation.runtime: docker-desktop`, or with `network.loadbalancer_driver: none`.
 - `expose` with kube-vip or MetalLB when both gateways use `service_type: NodePort`.
 - `expose` without `network.loadbalancer_ips`, or with an `ip` outside that range.
