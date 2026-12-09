@@ -133,7 +133,23 @@ def claim_age(claim):
     return (claim["metadata"].get("creationTimestamp", ""),) + claim_key(claim)
 
 
-def parse_user(claim, username, root_owner, shared_roots):
+def namespace_age(namespaces, name):
+    return namespaces[name], name
+
+
+def nested_elder(namespaces, name):
+    """Returns the oldest labeled namespace that is nested with name and older than it, or None."""
+    elders = [
+        other
+        for other in namespaces
+        if other != name
+        and (name.startswith(other + "-") or other.startswith(name + "-"))
+        and namespace_age(namespaces, other) < namespace_age(namespaces, name)
+    ]
+    return min(elders, key=lambda n: namespace_age(namespaces, n), default=None)
+
+
+def parse_user(claim, username, root_owner, shared_roots, root_reserver):
     """Returns (user, None) for a claim that passes every rule, or (None, (reason, message))."""
     key = claim_key(claim)
     spec = claim.get("spec") or {}
@@ -143,6 +159,8 @@ def parse_user(claim, username, root_owner, shared_roots):
             return None, ("InvalidRoot", "root %r does not match %s" % (root, ROOT_PATTERN.pattern))
         if root in shared_roots:
             return None, ("InvalidRoot", "root %s is shared" % root)
+        if root_reserver(root) not in (None, key[0]):
+            return None, ("RootReserved", "root %s is reserved by namespace %s" % (root, root_reserver(root)))
         if root_owner[root] != key:
             return None, ("RootTaken", "root %s belongs to MQTTUser %s/%s" % ((root,) + root_owner[root]))
     usable = set(roots) | set(shared_roots)
@@ -196,14 +214,26 @@ def parse_user(claim, username, root_owner, shared_roots):
 
 
 def resolve(claims, namespaces, shared_roots):
-    """Returns the valid users, a (reason, message) per claim key, and the auth of each owned username."""
+    """Returns the valid users, a (reason, message) per claim key, and the auth of each owned username.
+
+    The namespaces map each labeled namespace to its creationTimestamp.
+    """
     results, owned, candidates = {}, {}, []
     username_owner, root_owner = {}, {}
+    nested = {n: e for n in namespaces if (e := nested_elder(namespaces, n))}
+    reservers = [n for n in namespaces if n not in nested]
+
+    def root_reserver(root):
+        return next((n for n in reservers if root == n or root.startswith(n + "-")), None)
+
     for claim in sorted(claims, key=claim_age):
         key = claim_key(claim)
         username = "%s-%s" % key
         if key[0] not in namespaces:
             results[key] = ("NamespaceNotLabeled", "namespace %s lacks the label %s=true" % (key[0], CLIENTS_LABEL))
+            continue
+        if key[0] in nested:
+            results[key] = ("NamespaceNested", "namespace %s is nested with the older namespace %s" % (key[0], nested[key[0]]))
             continue
         if not USERNAME_PATTERN.match(username):
             results[key] = ("InvalidName", "username %s does not match %s" % (username, USERNAME_PATTERN.pattern))
@@ -215,12 +245,12 @@ def resolve(claims, namespaces, shared_roots):
         spec = claim.get("spec") or {}
         owned[username] = spec.get("auth") or "password"
         for root in spec.get("topicRoots") or []:
-            if root not in shared_roots:
+            if root not in shared_roots and root_reserver(root) in (None, key[0]):
                 root_owner.setdefault(root, key)
         candidates.append((claim, username))
     users = []
     for claim, username in candidates:
-        user, failure = parse_user(claim, username, root_owner, shared_roots)
+        user, failure = parse_user(claim, username, root_owner, shared_roots, root_reserver)
         if user:
             users.append(user)
             results[user["key"]] = ("Applied", "")
@@ -532,7 +562,11 @@ class Driver:
     def sync(self):
         claims = self.api.list(USERS_PATH)
         labeled = self.api.list(NAMESPACES_PATH, {"labelSelector": CLIENTS_LABEL + "=true"})
-        users, results, owned = resolve(claims, {n["metadata"]["name"] for n in labeled}, self.shared_roots)
+        users, results, owned = resolve(
+            claims,
+            {n["metadata"]["name"]: n["metadata"].get("creationTimestamp", "") for n in labeled},
+            self.shared_roots,
+        )
         store, store_secret = self.load_store()
         kept = {u: h for u, h in store.items() if owned.get(u) == "password"}
         rotations, pending = {}, []
