@@ -17,8 +17,9 @@ for CI, and it never overwrites a body that already exists.
   similar after work is committed.
 - The project's gates (lint + tests) have passed locally and the branch
   has commits ahead of `main`.
-- Skip if `git status -s` shows uncommitted changes that should be in the
-  PR -- ask the user to commit or stash first.
+- If `git status -s` shows uncommitted changes that belong in the PR,
+  commit them first. Commit and push without asking, then run
+  `gh pr ready` when done.
 
 ## Inputs to gather
 1. `git rev-parse --abbrev-ref HEAD` — branch name.
@@ -73,7 +74,7 @@ prose of their own that must not be clobbered.
 Does a PR exist for this branch?
 ├── No  → gh pr create with generated title and an empty body, then print URL.
 └── Yes → Leave the body alone (CI owns the summary; a human may have added
-          prose). Print URL only.
+          prose). Run gh pr ready if it is a draft, then print URL.
 ```
 
 After the PR exists, **always check CI status** (see below). The point
@@ -98,6 +99,7 @@ if [ -z "$PR_NUM" ]; then
   PR_NUM=$(gh pr view --json number --jq .number)
 else
   echo "PR #$PR_NUM already exists; leaving its body to CI."
+  [ "$(gh pr view --json isDraft --jq .isDraft)" = "true" ] && gh pr ready
 fi
 gh pr view --json url --jq .url
 ```
