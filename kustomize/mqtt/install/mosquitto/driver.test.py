@@ -101,9 +101,9 @@ class ResolveTest(unittest.TestCase):
         self.assertEqual(results[("auto", "ha")], ("InvalidRoot", "root homeassistant is shared"))
 
     def test_rejects_a_filter_outside_the_usable_roots(self):
-        for topic in ("lutron2mqtt/#", "+/state", "#"):
+        for topic, reason in (("lutron2mqtt/#", "FilterNotExported"), ("+/state", "FilterNotExported"), ("#", "InvalidFilter")):
             _, results, _ = resolve([claim("auto", "x", topicRoots=["automations"], subscribe=[topic])])
-            self.assertEqual(results[("auto", "x")][0], "InvalidFilter", topic)
+            self.assertEqual(results[("auto", "x")][0], reason, topic)
 
     def test_rejects_an_export_under_a_shared_root(self):
         _, results, _ = resolve(
@@ -117,6 +117,82 @@ class ResolveTest(unittest.TestCase):
         rotated["status"] = {"rotation": "1"}
         users, _, _ = resolve([rotated])
         self.assertEqual((users[0]["rotate"], users[0]["rotation"]), ("2", "1"))
+
+
+class CoversTest(unittest.TestCase):
+    def test_compares_level_by_level(self):
+        for export, covered, uncovered in (
+            (
+                "a/+/set",
+                ("a/b/set", "a/+/set", "a//set"),
+                ("a/b", "a/#", "a/b/#", "a/b/set/x", "a/b/set/#", "a/b/Set", "a/b/+"),
+            ),
+            ("a/#", ("a", "a/#", "a/+", "a/b/c", "a/+/#"), ("b", "+/b")),
+            ("a/b", ("a/b",), ("a/+", "a", "a/b/c", "a/b/#")),
+            ("a/+/#", ("a/b", "a/+", "a/b/c/#"), ("a", "a/#")),
+        ):
+            for topic in covered:
+                self.assertTrue(driver.covers(export, topic), (export, topic))
+            for topic in uncovered:
+                self.assertFalse(driver.covers(export, topic), (export, topic))
+
+
+class BorrowTest(unittest.TestCase):
+    def borrower(self, **spec):
+        return resolve(CLAIMS + [claim("auto", "x", **spec)])
+
+    def test_accepts_filters_that_an_export_covers(self):
+        users, results, _ = self.borrower(subscribe=["tuya2mqtt/porch/state"], publish=["tuya2mqtt/+/light/set"])
+        self.assertEqual(results[("auto", "x")], ("Applied", ""))
+        self.assertIn(
+            "user auto-x\ntopic read tuya2mqtt/porch/state\ntopic write tuya2mqtt/+/light/set\n",
+            driver.render_acl(users),
+        )
+
+    def test_rejects_a_filter_that_no_export_covers(self):
+        users, results, _ = self.borrower(publish=["tuya2mqtt/porch/#"])
+        self.assertEqual(
+            results[("auto", "x")],
+            ("FilterNotExported", 'publish: filter "tuya2mqtt/porch/#" is not covered by an export'),
+        )
+        self.assertNotIn("auto-x", [u["username"] for u in users])
+
+    def test_requires_an_export_in_the_same_direction(self):
+        _, results, _ = self.borrower(publish=["tuya2mqtt/porch/state"])
+        self.assertEqual(results[("auto", "x")][0], "FilterNotExported")
+
+    def test_does_not_combine_exports(self):
+        owner = claim("auto", "o", topicRoots=["o"], exports={"subscribe": ["o/a", "o/b"]})
+        _, results, _ = resolve([owner, claim("auto", "x", subscribe=["o/+"])])
+        self.assertEqual(results[("auto", "x")][0], "FilterNotExported")
+
+    def test_rejects_a_borrow_by_a_consumer(self):
+        _, results, _ = self.borrower(consumer=True, subscribe=["tuya2mqtt/porch/state"])
+        self.assertEqual(results[("auto", "x")][0], "InvalidFilter")
+
+    def test_reports_a_broken_filter_before_an_uncovered_one(self):
+        _, results, _ = self.borrower(subscribe=["tuya2mqtt/porch/state"], publish=["nobody/a", "$SYS/a"])
+        self.assertEqual(results[("auto", "x")][0], "InvalidFilter")
+
+    def test_ignores_the_exports_of_a_user_that_is_not_applied(self):
+        claims = copy.deepcopy(CLAIMS)
+        claims[0]["spec"]["publish"].append("#")
+        _, results, _ = resolve(claims + [claim("auto", "x", subscribe=["tuya2mqtt/porch/state"])])
+        self.assertEqual(results[("auto", "x")][0], "FilterNotExported")
+
+    def test_drops_a_chain_of_borrowers(self):
+        first = claim("auto", "a", topicRoots=["a"], subscribe=["missing/x"], exports={"subscribe": ["a/#"]})
+        second = claim("auto", "b", topicRoots=["b"], subscribe=["a/x"], exports={"subscribe": ["b/#"]})
+        third = claim("auto", "c", subscribe=["b/x"])
+        users, results, _ = resolve([third, second, first])
+        self.assertEqual(users, [])
+        self.assertEqual({r[0] for r in results.values()}, {"FilterNotExported"})
+
+    def test_accepts_users_that_borrow_from_each_other(self):
+        first = claim("auto", "a", topicRoots=["a"], subscribe=["b/x"], exports={"subscribe": ["a/#"]})
+        second = claim("auto", "b", topicRoots=["b"], subscribe=["a/x"], exports={"subscribe": ["b/#"]})
+        users, _, _ = resolve([first, second])
+        self.assertEqual(len(users), 2)
 
 
 class ParseSharedRootsTest(unittest.TestCase):
@@ -322,6 +398,40 @@ class SyncTest(unittest.TestCase):
         store = self.api.objects["/api/v1/namespaces/system-mqtt/secrets/mosquitto-passwd"]["data"]
         self.assertEqual(list(store), ["lutron-bridge"])
         self.assertEqual(list(self.passwd()), ["lutron-bridge"])
+
+    def add_borrower(self, **spec):
+        self.api.namespaces = self.api.namespaces | {"auto"}
+        self.api.claims.append(claim("auto", "x", subscribe=["tuya2mqtt/porch/state"], **spec))
+
+    def reason(self, index):
+        return self.api.claims[index]["status"]["conditions"][0]["reason"]
+
+    def acl(self):
+        with open(os.path.join(self.tmp.name, "acl")) as f:
+            return f.read()
+
+    def test_follows_an_export_that_is_removed_and_restored(self):
+        self.add_borrower()
+        self.driver.sync()
+        self.assertEqual(self.reason(2), "Applied")
+        password = self.api.password("auto", "mqtt-user-x")
+        exports = self.api.claims[0]["spec"].pop("exports")
+        self.driver.sync()
+        self.assertEqual(self.reason(2), "FilterNotExported")
+        self.assertNotIn("auto-x", self.passwd())
+        self.assertNotIn("user auto-x", self.acl())
+        self.api.claims[0]["spec"]["exports"] = exports
+        self.driver.sync()
+        self.assertEqual(self.reason(2), "Applied")
+        self.assert_password_matches("auto-x", password)
+
+    def test_drops_a_borrower_of_a_user_with_a_foreign_secret(self):
+        self.add_borrower(auth="certificate")
+        self.api.objects["/api/v1/namespaces/tuya/secrets/mqtt-user-bridge"] = {"metadata": {"labels": {}}}
+        self.driver.sync()
+        self.driver.sync()
+        self.assertEqual(self.reason(2), "FilterNotExported")
+        self.assertNotIn("user auto-x", self.acl())
 
     def test_waits_for_the_issued_certificate(self):
         self.api.claims[0]["spec"]["auth"] = "certificate"

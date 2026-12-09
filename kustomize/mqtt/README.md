@@ -158,14 +158,50 @@ are below.
 |---|---|
 | `auth` | `password` (default) or `certificate`. Immutable. |
 | `topicRoots` | First topic levels this user owns. Each root has one owner in the cluster. |
-| `subscribe` | Filters the user can read. The first level MUST be one of its own roots or a shared root. |
+| `subscribe` | Filters the user can read. The first level MUST be one of its own roots or a shared root, unless the filter is [borrowed](#borrow-exported-filters). |
 | `publish` | Filters the user can write, under the same rule as `subscribe`. |
-| `exports.subscribe` | Filters under this user's roots that each consumer can read. |
-| `exports.publish` | Filters under this user's roots that each consumer can write. |
+| `exports.subscribe` | Filters under this user's roots that each consumer can read and other users can borrow. |
+| `exports.publish` | Filters under this user's roots that each consumer can write and other users can borrow. |
 | `consumer` | `true` also grants the exports of every ready user. Default `false`. |
 
 When two claims want the same user name or topic root, the oldest claim owns
 it and the other reports `Ready=False`.
+
+### Borrow exported filters
+
+A user with `consumer: false` may list part of another user's exports in its
+own `subscribe` and `publish`. This client reads one device of the `tuya`
+bridge above and sends it commands:
+
+```yaml
+apiVersion: mqtt.windsorcli.dev/v1alpha1
+kind: MQTTUser
+metadata:
+  name: porch-light
+  namespace: automations
+spec:
+  subscribe:
+    - tuya2mqtt/porch/light/state
+  publish:
+    - tuya2mqtt/porch/light/set
+```
+
+One export of a ready user MUST cover the whole filter: `exports.subscribe`
+for `subscribe`, `exports.publish` for `publish`. An export covers a filter
+when it matches every topic that the filter matches. For the export
+`tuya2mqtt/+/+/set`:
+
+| Borrowed filter | Covered |
+|---|---|
+| `tuya2mqtt/porch/light/set` | Yes |
+| `tuya2mqtt/+/light/set` | Yes |
+| `tuya2mqtt/porch/#` | No, `#` matches more levels than `+/set` |
+| `tuya2mqtt/porch/light` | No, the filter stops a level short |
+
+A user with an uncovered filter reports `FilterNotExported` and gets no
+access. Removing an export or its owner does the same to each borrower, which
+becomes ready again when the export returns. A consumer cannot borrow, because
+it already gets every export.
 
 ### Read the credentials
 
@@ -185,7 +221,7 @@ value. The driver mints a new password and rewrites the Secret.
 
 ## Operations
 
-- `kubectl get mqttusers -A` lists each user with its `Ready` status and reason. The reasons are `NamespaceNotLabeled`, `InvalidName`, `UsernameTaken`, `InvalidAuth`, `InvalidRoot`, `RootTaken`, `InvalidFilter`, `SecretConflict`, and `CertificatePending`.
+- `kubectl get mqttusers -A` lists each user with its `Ready` status and reason. The reasons are `NamespaceNotLabeled`, `InvalidName`, `UsernameTaken`, `InvalidAuth`, `InvalidRoot`, `RootTaken`, `InvalidFilter`, `FilterNotExported`, `SecretConflict`, and `CertificatePending`.
 - A filter that starts with `$`, consists only of `+` levels followed by a final `#`, or places a wildcard inside a level is `InvalidFilter`. The other users stay in force.
 - `SecretConflict` means a Secret named `mqtt-user-<name>` exists without the driver's label. Delete or rename it.
 - If the pod stays in `Init`, the driver has not reached the Kubernetes API. Its log names the failing request.

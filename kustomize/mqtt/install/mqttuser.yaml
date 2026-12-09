@@ -67,20 +67,20 @@ spec:
                 subscribe:
                   type: array
                   maxItems: 64
-                  description: Filters the user can read, under its own roots or a shared root.
+                  description: Filters the user can read, under its own roots, a shared root, or another user's export.
                   items:
                     type: string
                     maxLength: 1024
                 publish:
                   type: array
                   maxItems: 64
-                  description: Filters the user can write, under its own roots or a shared root.
+                  description: Filters the user can write, under its own roots, a shared root, or another user's export.
                   items:
                     type: string
                     maxLength: 1024
                 exports:
                   type: object
-                  description: Filters under this user's roots that every consumer gets.
+                  description: Filters under this user's roots that consumers get and other users may borrow.
                   properties:
                     subscribe:
                       type: array
