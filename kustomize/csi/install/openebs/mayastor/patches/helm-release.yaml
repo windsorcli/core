@@ -31,6 +31,7 @@ spec:
       nodeSelector:
         kubernetes.io/arch: ${mayastor_arch:-amd64}
       io_engine:
+        priorityClassName: system-node-critical
         # va needs IOMMU/VFIO; pa skips it for nested virtualization.
         envcontext: iova-mode=${mayastor_iova_mode:-va}
         nodeSelector:
@@ -64,7 +65,13 @@ spec:
             name: alpine-sh
             # artifact: type=image name=docker.io/openebs/alpine-sh
             tag: 4.6.0@sha256:640c187dccdaa305ce96deba8b57387aeab15e3456deff2efc0470e38f355369
+      agents:
+        ha:
+          node:
+            priorityClassName: system-node-critical
       csi:
+        node:
+          priorityClassName: system-node-critical
         image:
           registry: registry.k8s.io
           repo: sig-storage
