@@ -67,20 +67,20 @@ spec:
                 subscribe:
                   type: array
                   maxItems: 64
-                  description: Filters the user can read, under its own roots, a shared root, or another user's export.
+                  description: Filters the user can read, under its own roots, a shared root, or a grant to its namespace.
                   items:
                     type: string
                     maxLength: 1024
                 publish:
                   type: array
                   maxItems: 64
-                  description: Filters the user can write, under its own roots, a shared root, or another user's export.
+                  description: Filters the user can write, under its own roots, a shared root, or a grant to its namespace.
                   items:
                     type: string
                     maxLength: 1024
                 exports:
                   type: object
-                  description: Filters under this user's roots that consumers get and other users may borrow.
+                  description: Filters under this user's roots that consumers get and named namespaces may borrow.
                   properties:
                     subscribe:
                       type: array
@@ -94,6 +94,31 @@ spec:
                       items:
                         type: string
                         maxLength: 1024
+                    borrowers:
+                      type: array
+                      maxItems: 64
+                      description: Filters that users in each named namespace may borrow. One entry per namespace.
+                      items:
+                        type: object
+                        required:
+                          - namespace
+                        properties:
+                          namespace:
+                            type: string
+                            minLength: 1
+                            maxLength: 63
+                          subscribe:
+                            type: array
+                            maxItems: 64
+                            items:
+                              type: string
+                              maxLength: 1024
+                          publish:
+                            type: array
+                            maxItems: 64
+                            items:
+                              type: string
+                              maxLength: 1024
                 consumer:
                   type: boolean
                   default: false

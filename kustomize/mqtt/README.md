@@ -149,6 +149,12 @@ spec:
       - tuya2mqtt/#
     publish:
       - tuya2mqtt/+/+/set
+    borrowers:
+      - namespace: automations
+        subscribe:
+          - tuya2mqtt/+/+/state
+        publish:
+          - tuya2mqtt/+/+/set
 ```
 
 The broker user name is `<namespace>-<name>`, here `tuya-bridge`. The fields
@@ -160,8 +166,9 @@ are below.
 | `topicRoots` | First topic levels this user owns. Each root has one owner in the cluster. |
 | `subscribe` | Filters the user can read. The first level MUST be one of its own roots or a shared root, unless the filter is [borrowed](#borrow-exported-filters). |
 | `publish` | Filters the user can write, under the same rule as `subscribe`. |
-| `exports.subscribe` | Filters under this user's roots that each consumer can read and other users can borrow. |
-| `exports.publish` | Filters under this user's roots that each consumer can write and other users can borrow. |
+| `exports.subscribe` | Filters under this user's roots that each consumer can read. |
+| `exports.publish` | Filters under this user's roots that each consumer can write. |
+| `exports.borrowers` | Entries of `namespace`, `subscribe`, and `publish`: filters under this user's roots that users in the namespace can borrow. |
 | `consumer` | `true` also grants the exports of every ready user. Default `false`. |
 
 When two claims want the same user name or topic root, the oldest claim owns
@@ -169,9 +176,10 @@ it and the other reports `Ready=False`.
 
 ### Borrow exported filters
 
-A user with `consumer: false` may list part of another user's exports in its
-own `subscribe` and `publish`. This client reads one device of the `tuya`
-bridge above and sends it commands:
+A user with `consumer: false` MAY list filters under another user's roots in
+its own `subscribe` and `publish`, when that user's `exports.borrowers` has an
+entry for its namespace. This client reads one device of the `tuya` bridge
+above and sends it commands:
 
 ```yaml
 apiVersion: mqtt.windsorcli.dev/v1alpha1
@@ -186,10 +194,9 @@ spec:
     - tuya2mqtt/porch/light/set
 ```
 
-One export of a ready user MUST cover the whole filter: `exports.subscribe`
-for `subscribe`, `exports.publish` for `publish`. An export covers a filter
-when it matches every topic that the filter matches. For the export
-`tuya2mqtt/+/+/set`:
+One filter in a ready user's entry for the namespace MUST cover the whole
+borrowed filter, in the same direction. It covers the filter when it matches
+every topic that the filter matches. For the entry filter `tuya2mqtt/+/+/set`:
 
 | Borrowed filter | Covered |
 |---|---|
@@ -199,9 +206,11 @@ when it matches every topic that the filter matches. For the export
 | `tuya2mqtt/porch/light` | No, the filter stops a level short |
 
 A user with an uncovered filter reports `FilterNotExported` and gets no
-access. Removing an export or its owner does the same to each borrower, which
-becomes ready again when the export returns. A consumer cannot borrow, because
-it already gets every export.
+access. Removing an entry or its owner does the same to each borrower, which
+becomes ready again when the entry returns. With no entry for a namespace, none
+of its users can borrow, whatever `exports.subscribe` and `exports.publish`
+list. Two entries for one namespace are `InvalidFilter` for the owner. A
+consumer cannot borrow, because it already gets every export.
 
 ### Read the credentials
 
