@@ -361,6 +361,17 @@ config:
             modules:
               - name: nvme_tcp
 
+  # Graceful node shutdown on Mayastor clusters: 60s for ordinary pods, then 30s for critical pods.
+  - name: talos_common
+    when: talos_common.storage_driver == 'mayastor'
+    value:
+      common_patch:
+        machine:
+          kubelet:
+            extraConfig:
+              shutdownGracePeriod: 90s
+              shutdownGracePeriodCriticalPods: 30s
+
   # Image Factory official overlays by board, from factory.talos.dev/version/<talos version>/overlays/official.
   # The keys MUST match the talosBoard enum in schema.yaml.
   - name: metal_overlays
