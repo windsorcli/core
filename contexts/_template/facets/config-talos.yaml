@@ -317,6 +317,17 @@ config:
             modules:
               - name: nvme_tcp
 
+  # Graceful node shutdown on Mayastor clusters: 60s for ordinary pods, then 30s for critical pods.
+  - name: talos_common
+    when: talos_common.storage_driver == 'mayastor'
+    value:
+      common_patch:
+        machine:
+          kubelet:
+            extraConfig:
+              shutdownGracePeriod: 90s
+              shutdownGracePeriodCriticalPods: 30s
+
   # Mounted devices take the pod's runAsUser and runAsGroup.
   - name: talos_common
     when: devices.enabled == true
