@@ -639,7 +639,7 @@ cases:
                   data:
                     url: https://hooks.slack.com/services/T000/B000/XXXXXXXX
               substitutions:
-                slack_channel: '"{{ if eq .GroupLabels.severity \"warning\" }}#test-alerts{{ end }}{{ if eq .GroupLabels.severity \"critical\" }}#test-alerts{{ end }}"'
+                slack_channel: '"{{ if eq .GroupLabels.severity \"warning\" }}#test-alerts{{ else if eq .GroupLabels.severity \"critical\" }}#test-alerts{{ end }}"'
                 severity_regex: warning|critical
                 slack_routes: '[{"matchers": [{"matchType": "=~","name": "severity","value": "warning|critical"}],"receiver": "slack","repeatInterval": "4h"}]'
 
@@ -702,9 +702,39 @@ cases:
                   data:
                     url: https://hooks.slack.com/services/T000/B000/XXXXXXXX
               substitutions:
-                slack_channel: '"{{ if eq .GroupLabels.severity \"critical\" }}#alerts-crit{{ end }}{{ if eq .GroupLabels.severity \"warning\" }}#alerts-warn{{ end }}"'
+                slack_channel: '"{{ if eq .GroupLabels.severity \"critical\" }}#alerts-crit{{ else if eq .GroupLabels.severity \"warning\" }}#alerts-warn{{ end }}"'
                 severity_regex: critical|warning
                 slack_routes: '[{"matchers": [{"matchType": "=~","name": "severity","value": "critical"}],"receiver": "slack","repeatInterval": "4h"},{"matchers": [{"matchType": "=~","name": "severity","value": "warning"}],"receiver": "slack","repeatInterval": "24h"}]'
+
+  # A severity listed in two routes posts to the first route's channel only.
+  - name: telemetry slack notification with overlapping route severities uses the first channel
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      telemetry:
+        alerts:
+          slack:
+            webhook_url: https://hooks.slack.com/services/T000/B000/XXXXXXXX
+            routes:
+              - severity: [warning, critical]
+                channel: "#alerts-a"
+              - severity: [critical]
+                channel: "#alerts-b"
+    expect:
+      flux:
+        - name: telemetry
+          resources:
+            - components:
+                - prometheus/notifications/slack
+              secrets:
+                alertmanager-notification-slack:
+                  data:
+                    url: https://hooks.slack.com/services/T000/B000/XXXXXXXX
+              substitutions:
+                slack_channel: '"{{ if eq .GroupLabels.severity \"warning\" }}#alerts-a{{ else if eq .GroupLabels.severity \"critical\" }}#alerts-a{{ else if eq .GroupLabels.severity \"critical\" }}#alerts-b{{ end }}"'
 
   # Grafana links use the Grafana route on the private domain.
   - name: telemetry alert grafana links use the private domain when both domains are set

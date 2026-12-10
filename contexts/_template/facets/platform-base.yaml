@@ -640,10 +640,11 @@ flux:
     when: (telemetry.metrics.enabled ?? true) && (telemetry.alerts.slack.webhook_url ?? '') != ''
     resources:
       - substitutions:
-          # Channel template selecting the channel of the route that matches the group's severity.
+          # Channel template whose first matching severity across slack_routes_effective selects the channel.
           slack_channel: >-
-            ${toJSON(join(flatten(map(slack_routes_effective, let route = #; map(route.severity,
-              '{{ if eq .GroupLabels.severity "' + # + '" }}' + route.channel + '{{ end }}'))), ''))}
+            ${toJSON(
+              join(map(flatten(map(slack_routes_effective, let route = #; map(route.severity, ({"severity": #, "channel": route.channel})))),
+                (#index == 0 ? '{{ if' : '{{ else if') + ' eq .GroupLabels.severity "' + #.severity + '" }}' + #.channel), '') + '{{ end }}')}
           # Union of the severities across slack_routes_effective.
           severity_regex: "${join(uniq(flatten(map(slack_routes_effective, #.severity))), '|')}"
           # One sub-route per slack_routes_effective entry, as single-line JSON.
