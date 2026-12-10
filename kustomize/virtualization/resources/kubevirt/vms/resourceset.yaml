@@ -189,6 +189,17 @@ spec:
       - apiGroups: [kubevirt.io]
         resources: [virtualmachineinstances]
         verbs: [get, list]
+      - apiGroups: [""]
+        resources: [persistentvolumeclaims]
+        resourceNames: [<< printf "%s-root" inputs.name | quote >>]
+        verbs: [get]
+      - apiGroups: [""]
+        resources: [configmaps]
+        resourceNames: [<< printf "%s-boot-key" inputs.name | quote >>]
+        verbs: [get, patch]
+      - apiGroups: [""]
+        resources: [configmaps]
+        verbs: [create]
     ---
     apiVersion: rbac.authorization.k8s.io/v1
     kind: RoleBinding
@@ -234,12 +245,17 @@ spec:
                 - |
                   ns=<< inputs.namespace | quote >>
                   vm=<< inputs.name | quote >>
+                  disk() { kubectl -n $ns get pvc $vm-root -o jsonpath='{.metadata.uid}' 2>/dev/null; }
+                  mark() { kubectl -n $ns create configmap $vm-boot-key --from-literal=disk="$(disk)" --dry-run=client -o yaml | kubectl apply -f -; }
+                  # Exits when the ConfigMap $vm-boot-key holds the root disk UID.
+                  uid=$(disk)
+                  if [ -n "$uid" ] && [ "$(kubectl -n $ns get configmap $vm-boot-key -o jsonpath='{.data.disk}' 2>/dev/null)" = "$uid" ]; then exit 0; fi
                   # Wait for the VMI to run, which follows the DataVolume imports.
                   until [ "$(kubectl -n $ns get vmi $vm -o jsonpath='{.status.phase}' 2>/dev/null)" = Running ]; do sleep 5; done
                   ts=$(kubectl -n $ns get vmi $vm -o jsonpath='{.status.phaseTransitionTimestamps[?(@.phase=="Running")].phaseTransitionTimestamp}')
                   age=$(( $(date +%s) - $(date -u -d "$(echo $ts | tr T ' ' | tr -d Z)" +%s) ))
                   # A VMI that has run for 2 minutes is past the installer prompt.
-                  if [ $age -ge 120 ]; then exit 0; fi
+                  if [ $age -ge 120 ]; then mark; exit; fi
                   dom="$ns"_"$vm"
                   launcher() {
                     pod=$(kubectl -n $ns get pod -l kubevirt.io=virt-launcher,kubevirt.io/domain=$vm -o name | head -1)
@@ -252,7 +268,8 @@ spec:
                     if launcher send-key "$dom" KEY_SPACE >/dev/null 2>&1; then sent=1; fi
                     sleep 1
                   done
-                  [ $sent = 1 ]
+                  [ $sent = 1 ] || exit 1
+                  mark
               env:
                 - name: HOME
                   value: /tmp
