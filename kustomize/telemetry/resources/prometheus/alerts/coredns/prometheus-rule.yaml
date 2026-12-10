@@ -82,15 +82,17 @@ spec:
             summary: CoreDNS Corefile reload failed (pod {{ $labels.pod }})
             description: "CoreDNS failed to apply a Corefile/config reload. It is still running the previous configuration.\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
 
-        # Guarded by a minimum request rate so idle pods don't produce a
-        # meaningless ratio. A sustained collapse in hit rate on real
-        # traffic often means a random-subdomain query flood (cache
-        # thrashing) rather than routine underutilization.
+        # Cache hits over cache hits plus forwarded queries, which excludes cluster.local.
         - alert: CoreDNSCacheHitRatioLow
-          expr: (sum without (type) (rate(coredns_cache_hits_total[10m])) / rate(coredns_cache_requests_total[10m])) < 0.10 and rate(coredns_cache_requests_total[10m]) > 0.1
+          expr: |
+            sum by (pod) (rate(coredns_cache_hits_total[10m]))
+              / (sum by (pod) (rate(coredns_cache_hits_total[10m])) + sum by (pod) (rate(coredns_forward_requests_total[10m])))
+            < 0.10
+            and
+            (sum by (pod) (rate(coredns_cache_hits_total[10m])) + sum by (pod) (rate(coredns_forward_requests_total[10m]))) > 0.1
           for: 30m
           labels:
             severity: warning
           annotations:
             summary: CoreDNS cache hit ratio low (pod {{ $labels.pod }})
-            description: "Cache hit ratio has been below 10% for 30m despite meaningful query volume. Possible cache thrashing or a random-subdomain query flood.\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
+            description: "External-name cache hit ratio has been below 10% for 30m despite meaningful query volume. Possible cache thrashing or a random-subdomain query flood.\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
