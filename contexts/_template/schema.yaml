@@ -1020,6 +1020,15 @@ properties:
                 description: Alert severities routed to Slack.
             additionalProperties: false
             description: Route alerts to Slack. Set webhook_url (sensitive) to the incoming webhook.
+          heartbeat:
+            type: object
+            properties:
+              url:
+                type: string
+                sensitive: true
+                description: Heartbeat webhook URL. Set via a secret() reference; windsor materializes it into the alertmanager-notification-heartbeat Secret. Providing it enables the Watchdog route.
+            additionalProperties: false
+            description: Send the always-firing Watchdog alert every minute to an external dead man's switch, such as healthchecks.io. Set url (sensitive) to the ping endpoint.
         additionalProperties: false
     additionalProperties: false
 

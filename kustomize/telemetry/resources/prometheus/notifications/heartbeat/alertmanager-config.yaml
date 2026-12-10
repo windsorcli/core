@@ -1,0 +1,24 @@
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: heartbeat-notifications
+  namespace: system-telemetry
+spec:
+  route:
+    receiver: heartbeat
+    groupBy: ["alertname"]
+    groupWait: 0s
+    groupInterval: 1m
+    repeatInterval: 1m
+    matchers:
+      - name: alertname
+        matchType: "="
+        value: Watchdog
+  receivers:
+    - name: heartbeat
+      webhookConfigs:
+        - urlSecret:
+            name: alertmanager-notification-heartbeat
+            key: url
+          sendResolved: false
