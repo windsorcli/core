@@ -433,6 +433,24 @@ config:
         # fluentd by default. none runs fluent-bit with no aggregator.
         driver: "${telemetry.logs.driver ?? 'fluentd'}"
 
+  # Slack routes: telemetry.alerts.slack.routes, else one route from the flat severity and channel fields.
+  - name: slack_alerts_effective
+    value:
+      routes: >-
+        ${len(telemetry.alerts.slack.routes ?? []) > 0
+          ? map(telemetry.alerts.slack.routes, fromPairs([
+              ["severity", #.severity],
+              ["channel", #.channel ?? (telemetry.alerts.slack.channel ?? '#alerts')],
+              ["repeat_interval", #.repeat_interval ?? '4h']
+            ]))
+          : [fromPairs([
+              ["severity", len(telemetry.alerts.slack.severity ?? ['warning', 'critical']) >= 2
+                ? 'warning|critical'
+                : (telemetry.alerts.slack.severity ?? ['warning', 'critical'])[0]],
+              ["channel", telemetry.alerts.slack.channel ?? '#alerts'],
+              ["repeat_interval", '4h']
+            ])]}
+
   # Prometheus alert rule components. addon-observability reuses this list.
   - name: telemetry
     when: (telemetry.alerts.enabled ?? true) && (telemetry.metrics.enabled ?? true)
@@ -616,6 +634,7 @@ flux:
           - "${telemetry.metrics.enabled ? 'prometheus/flux' : ''}"
           - "${telemetry.alert_components ?? []}"
           - "${(telemetry.metrics.enabled ?? true) && (telemetry.alerts.slack.webhook_url ?? '') != '' ? 'prometheus/notifications/slack' : ''}"
+          - "${(telemetry.metrics.enabled ?? true) && (telemetry.alerts.heartbeat.url ?? '') != '' ? 'prometheus/notifications/heartbeat' : ''}"
           - "${telemetry.logs.enabled ? 'fluentbit' : ''}"
           - "${telemetry.logs.enabled ? 'fluentbit/containerd' : ''}"
           - "${telemetry.logs.enabled ? 'fluentbit/kubernetes' : ''}"
@@ -630,13 +649,22 @@ flux:
     when: (telemetry.metrics.enabled ?? true) && (telemetry.alerts.slack.webhook_url ?? '') != ''
     resources:
       - substitutions:
-          # Quoted, since kustomize strips the quotes and a bare # channel parses as a YAML comment.
-          slack_channel: "\"${telemetry.alerts.slack.channel ?? '#alerts'}\""
-          # warning|critical for both severities, else the one listed.
+          # Quoted, since a bare # channel parses as a YAML comment. Several routes select the channel by severity label.
+          slack_channel: >-
+            ${len(telemetry.alerts.slack.routes ?? []) > 0
+              ? "'" + join(map(slack_alerts_effective.routes, `{{ if eq .CommonLabels.severity "` + #.severity + `" }}` + #.channel + `{{ end }}`), '') + "'"
+              : '"' + (telemetry.alerts.slack.channel ?? '#alerts') + '"'}
+          # Severities of all routes, matched by the parent route.
           severity_regex: >-
-            ${len(telemetry.alerts.slack.severity ?? ['warning', 'critical']) >= 2
-              ? 'warning|critical'
-              : (telemetry.alerts.slack.severity ?? ['warning', 'critical'])[0]}
+            ${join(map(slack_alerts_effective.routes, #.severity), '|')}
+          # One JSON route per entry, grouped by severity so each group has one channel.
+          slack_routes: >-
+            ${replace(replace(toJSON(map(slack_alerts_effective.routes, fromPairs([
+              ["receiver", "slack"],
+              ["groupBy", ["alertname", "namespace", "severity"]],
+              ["matchers", [fromPairs([["name", "severity"], ["matchType", "=~"], ["value", #.severity]])]],
+              ["repeatInterval", #.repeat_interval]
+            ]))), "\n", ""), "  ", "")}
           # telemetry.alerts.grafana_url, else the Grafana route URL, else empty.
           grafana_base_url: "${telemetry.alerts.grafana_url ?? grafana_effective.url ?? ''}"
 
@@ -646,6 +674,13 @@ flux:
       alertmanager-notification-slack:
         data:
           url: ${telemetry.alerts.slack.webhook_url}
+
+  - name: telemetry
+    when: (telemetry.alerts.heartbeat.url ?? '') != ''
+    secrets:
+      alertmanager-notification-heartbeat:
+        data:
+          url: ${telemetry.alerts.heartbeat.url}
 
   - name: pki
     # cert-manager's ServiceMonitor requires Prometheus.

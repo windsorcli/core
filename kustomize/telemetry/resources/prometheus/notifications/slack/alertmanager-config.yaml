@@ -7,14 +7,15 @@ metadata:
 spec:
   route:
     receiver: slack
-    groupBy: ["alertname", "namespace"]
-    groupWait: 30s
-    groupInterval: 5m
-    repeatInterval: 4h
     matchers:
+      - name: alertname
+        matchType: "!="
+        value: Watchdog
       - name: severity
         matchType: =~
         value: ${severity_regex}
+    # One entry per telemetry.alerts.slack.routes item, or one for the flat slack fields.
+    routes: ${slack_routes}
   receivers:
     - name: slack
       slackConfigs:

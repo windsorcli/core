@@ -1017,9 +1017,38 @@ properties:
                 items:
                   type: string
                   enum: [warning, critical]
-                description: Alert severities routed to Slack.
+                description: Alert severities routed to Slack. Ignored when routes is set.
+              routes:
+                type: array
+                minItems: 1
+                items:
+                  type: object
+                  properties:
+                    severity:
+                      type: string
+                      enum: [warning, critical]
+                      description: Alert severity this route matches.
+                    channel:
+                      type: string
+                      description: Slack channel for this route. Defaults to the channel field.
+                    repeat_interval:
+                      type: string
+                      default: 4h
+                      description: Interval between repeat notifications for this route.
+                  required: [severity]
+                  additionalProperties: false
+                description: One Slack route per severity. Replaces the severity field and uses the same webhook.
             additionalProperties: false
             description: Route alerts to Slack. Set webhook_url (sensitive) to the incoming webhook.
+          heartbeat:
+            type: object
+            properties:
+              url:
+                type: string
+                sensitive: true
+                description: Heartbeat webhook URL, for example a healthchecks.io ping URL. Set via a secret() reference. Providing it routes the Watchdog alert to this URL every minute.
+            additionalProperties: false
+            description: Send the always-firing Watchdog alert to an external service that alerts when the pings stop.
         additionalProperties: false
     additionalProperties: false
 
