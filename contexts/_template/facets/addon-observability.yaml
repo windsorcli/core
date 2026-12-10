@@ -138,7 +138,7 @@ flux:
           grafana_domain: "${gateway_endpoints.private.domain}"
           grafana_gateway_name: "${gateway_endpoints.private.name}"
 
-  # Log storage, one entry per observability.logs_driver. Elasticsearch without a private gateway route falls back to the stdout output from platform-base.
+  # Log storage, one entry per observability.logs_driver. Fluentd uses the stdout output from platform-base when logs_driver is elasticsearch, which adds no fluentd output.
 
   # stdout writes logs to container stdout. The dev default.
   - name: observability
