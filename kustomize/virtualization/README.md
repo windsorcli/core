@@ -106,7 +106,7 @@ flux:
           - kubevirt/vms
           - cdi
         substitutions:
-          kubevirt_vms: '[{"name": "demo", "namespace": "vms", "node": "worker-1", "cores": 2, "dedicated": false, "memory": "4Gi", "hugepages": "", "preference": "", "diskSize": "20Gi", "storageClass": "", "diskSource": {}, "cdroms": [], "hostDevices": [], "ports": [], "serviceAnnotations": {}, "sysprepSecret": ""}]'
+          kubevirt_vms: '[{"name": "demo", "namespace": "vms", "node": "worker-1", "cores": 2, "dedicated": false, "memory": "4Gi", "hugepages": "", "preference": "", "diskSize": "20Gi", "storageClass": "", "diskSource": {}, "runStrategy": "Always", "bootKey": false, "cdroms": [], "hostDevices": [], "ports": [], "serviceAnnotations": {}, "sysprepSecret": ""}]'
 ```
 
 ## Operations
@@ -183,7 +183,7 @@ Turns on the `CPUManager` feature gate. virt-handler then labels the nodes whose
 
 _Enabled when `virtualization.vms` has an entry._
 
-A Flux Operator `ResourceSet` that creates a namespace, a `<name>-root` DataVolume (blank, or filled from `diskSource`), and a `VirtualMachine` with `runStrategy: Manual` for each VM. A VM with `ports` also gets a `LoadBalancer` Service named after it, which selects the VM's pod. A VM with a `sysprepSecret` also gets a CD-ROM built from that Secret, which holds a Windows answer file. For a VM with `os: windows` and no `sysprep.secret`, Windsor writes the file into the Secret `windows-answers` in `vms`. Removing a VM deletes its `VirtualMachine` and keeps its root disk and namespace.
+A Flux Operator `ResourceSet` that creates a namespace, a `<name>-root` DataVolume (blank, or filled from `diskSource`), a `<name>-cdrom-<n>` DataVolume for each `cdroms` entry with a `url`, and a `VirtualMachine` with the VM's `runStrategy` (default `Always`) for each VM. A VM with `ports` also gets a `LoadBalancer` Service named after it, which selects the VM's pod. A VM with a `sysprepSecret` also gets a CD-ROM built from that Secret, which holds a Windows answer file. For a VM with `os: windows` and no `sysprep.secret`, Windsor writes the file into the Secret `windows-answers` in `vms`. A VM with `os: windows`, a blank root disk and a start-on-apply `runStrategy` also gets a `<name>-boot-key` Job, with a ServiceAccount, Role and RoleBinding, that sends the space bar to the guest for 90 seconds to pass the installer's boot prompt. The Job then records the root disk's UID in a `<name>-boot-key` ConfigMap, and later runs exit while that ConfigMap matches the disk. Removing a VM deletes its `VirtualMachine` and keeps its root disk and namespace.
 
 ### `resources/kubevirt/prometheus`
 
