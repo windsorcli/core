@@ -261,13 +261,13 @@ tests:
         alertname: CoreDNSCorefileReloadFailed
         exp_alerts: []
 
-  # CoreDNSCacheHitRatioLow: 1 hit per 100 cache requests is a 1% hit
-  # ratio, well under the 10% threshold, at meaningful request volume.
+  # CoreDNSCacheHitRatioLow: 1 hit per 100 forwarded queries is a ~1% hit
+  # ratio over external names, under the 10% threshold, at meaningful volume.
   - interval: 30s
     input_series:
       - series: 'coredns_cache_hits_total{instance="10.244.0.3:9153",pod="coredns-1",type="success"}'
         values: '0+1x80'
-      - series: 'coredns_cache_requests_total{instance="10.244.0.3:9153",pod="coredns-1"}'
+      - series: 'coredns_forward_requests_total{instance="10.244.0.3:9153",pod="coredns-1",to="1.1.1.1:53"}'
         values: '0+100x80'
     alert_rule_test:
       - eval_time: 10m
@@ -278,17 +278,28 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
-              instance: 10.244.0.3:9153
               pod: coredns-1
             exp_annotations:
               summary: 'CoreDNS cache hit ratio low (pod coredns-1)'
-              description: "Cache hit ratio has been below 10% for 30m despite meaningful query volume. Possible cache thrashing or a random-subdomain query flood.\n  VALUE = 0.01\n  LABELS = map[instance:10.244.0.3:9153 pod:coredns-1]"
+              description: "External-name cache hit ratio has been below 10% for 30m despite meaningful query volume. Possible cache thrashing or a random-subdomain query flood.\n  VALUE = 0.009900990099009903\n  LABELS = map[pod:coredns-1]"
 
   # Negative: healthy 90% hit ratio.
   - interval: 30s
     input_series:
       - series: 'coredns_cache_hits_total{instance="10.244.0.3:9153",pod="coredns-1",type="success"}'
         values: '0+90x80'
+      - series: 'coredns_forward_requests_total{instance="10.244.0.3:9153",pod="coredns-1",to="1.1.1.1:53"}'
+        values: '0+10x80'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: CoreDNSCacheHitRatioLow
+        exp_alerts: []
+
+  # Negative: cluster.local traffic counts as cache requests but never reaches the cache or the forwarder.
+  - interval: 30s
+    input_series:
+      - series: 'coredns_cache_hits_total{instance="10.244.0.3:9153",pod="coredns-1",type="success"}'
+        values: '0+1x80'
       - series: 'coredns_cache_requests_total{instance="10.244.0.3:9153",pod="coredns-1"}'
         values: '0+100x80'
     alert_rule_test:
@@ -302,7 +313,7 @@ tests:
     input_series:
       - series: 'coredns_cache_hits_total{instance="10.244.0.3:9153",pod="coredns-1",type="success"}'
         values: '0+0x80'
-      - series: 'coredns_cache_requests_total{instance="10.244.0.3:9153",pod="coredns-1"}'
+      - series: 'coredns_forward_requests_total{instance="10.244.0.3:9153",pod="coredns-1",to="1.1.1.1:53"}'
         values: '0+1x80'
     alert_rule_test:
       - eval_time: 35m

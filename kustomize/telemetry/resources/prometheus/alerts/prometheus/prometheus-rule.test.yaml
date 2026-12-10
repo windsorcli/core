@@ -70,6 +70,20 @@ tests:
         alertname: PrometheusTimeseriesCardinality
         exp_alerts: []
 
+  # The cardinality selector skips histogram _bucket series.
+  - interval: 1m
+    input_series:
+      - series: 'demo_metric{instance="node1"}'
+        values: '1'
+      - series: 'demo_duration_seconds_bucket{instance="node1",le="0.1"}'
+        values: '1'
+    promql_expr_test:
+      - expr: count by (__name__) ({__name__=~".+", __name__!~".+_bucket"})
+        eval_time: 0m
+        exp_samples:
+          - labels: 'demo_metric'
+            value: 1
+
   - interval: 30s
     input_series:
       - series: 'prometheus_tsdb_checkpoint_creations_failed_total{instance="node1"}'

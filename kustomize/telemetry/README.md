@@ -133,7 +133,7 @@ install tier's `prometheus` and `prometheus/flux` components stay.
 
 _Enabled when `telemetry.metrics.enabled: true`._
 
-Helm release of `kube-prometheus-stack` (chart) in `system-telemetry`. Provides Prometheus, Alertmanager, node-exporter, kube-state-metrics. Grafana sub-chart is disabled (Grafana lives in the observability add-on). Chart CRD install is skipped; the prometheus-operator CRDs are vendored under `kustomize/crds/` and applied ahead of the controller via the facet `crds:` section.
+Helm release of `kube-prometheus-stack` (chart) in `system-telemetry`. Provides Prometheus, Alertmanager, node-exporter, kube-state-metrics. Grafana sub-chart is disabled (Grafana lives in the observability add-on). Chart CRD install is skipped; the prometheus-operator CRDs are vendored under `kustomize/crds/` and applied ahead of the controller via the facet `crds:` section. Prometheus drops `CDIDefaultStorageClassDegraded`, `CDIStorageProfilesIncomplete`, and `CPUThrottlingHigh` for the Mayastor `io-engine` container in `system-csi` before they reach Alertmanager. kube-state-metrics exports the `kubevirt.io/schedulable` node label.
 
 | Variant | Enabled when | Effect |
 |---|---|---|
