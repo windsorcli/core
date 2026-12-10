@@ -192,6 +192,7 @@ cases:
           resources:
             - components:
                 - fluentd/filters/otel
+                - fluentd/outputs/stdout
                 - fluentd/prometheus
 
   # Edge case: elasticsearch logs driver; addon overrides the telemetry system's install tier (filebeat). Addon wins.

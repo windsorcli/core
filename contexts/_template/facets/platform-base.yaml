@@ -726,6 +726,8 @@ flux:
         interval: 5m
         components:
           - fluentd/filters/otel
+          # stdout output unless observability.logs_driver is stdout or quickwit with observability.enabled, which add their own.
+          - "${(observability.enabled ?? false) == true && ((observability.logs_driver ?? 'quickwit') == 'stdout' || (observability.logs_driver ?? 'quickwit') == 'quickwit') ? '' : 'fluentd/outputs/stdout'}"
           - "${telemetry.metrics.enabled ? 'fluentd/prometheus' : ''}"
           - "${log_level != 'trace' ? 'fluentd/filters/log-level/' + (log_level ?? 'info') : ''}"
 
