@@ -1046,9 +1046,9 @@ properties:
               url:
                 type: string
                 sensitive: true
-                description: Heartbeat webhook URL, for example a healthchecks.io ping URL. Set via a secret() reference. Providing it routes the Watchdog alert to this URL every minute.
+                description: Heartbeat webhook URL. Set via a secret() reference; windsor materializes it into the alertmanager-notification-heartbeat Secret. Providing it enables the Watchdog route.
             additionalProperties: false
-            description: Send the always-firing Watchdog alert to an external service that alerts when the pings stop.
+            description: Send the always-firing Watchdog alert every minute to an external dead man's switch, such as healthchecks.io. Set url (sensitive) to the ping endpoint.
         additionalProperties: false
     additionalProperties: false
 

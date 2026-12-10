@@ -701,29 +701,6 @@ cases:
                 severity_regex: critical|warning
                 slack_routes: '[{"groupBy": ["alertname","namespace","severity"],"matchers": [{"matchType": "=~","name": "severity","value": "critical"}],"receiver": "slack","repeatInterval": "1h"},{"groupBy": ["alertname","namespace","severity"],"matchers": [{"matchType": "=~","name": "severity","value": "warning"}],"receiver": "slack","repeatInterval": "4h"}]'
 
-  # Heartbeat routes Watchdog to the webhook secret.
-  - name: telemetry heartbeat routes the Watchdog alert to the url
-    values:
-      platform: metal
-      gateway:
-        enabled: false
-      network: *default-network
-      cluster: *default-cluster
-      telemetry:
-        alerts:
-          heartbeat:
-            url: https://hc-ping.com/00000000-0000-0000-0000-000000000000
-    expect:
-      flux:
-        - name: telemetry
-          resources:
-            - components:
-                - prometheus/notifications/heartbeat
-              secrets:
-                alertmanager-notification-heartbeat:
-                  data:
-                    url: https://hc-ping.com/00000000-0000-0000-0000-000000000000
-
   # Both set: Slack and heartbeat components together.
   - name: telemetry heartbeat and slack routes coexist
     values:
@@ -745,21 +722,6 @@ cases:
             - components:
                 - prometheus/notifications/slack
                 - prometheus/notifications/heartbeat
-
-  # No heartbeat url, no heartbeat component.
-  - name: telemetry heartbeat is absent without a url
-    values:
-      platform: metal
-      gateway:
-        enabled: false
-      network: *default-network
-      cluster: *default-cluster
-    expect:
-      flux:
-        - name: telemetry
-          resources:
-            - components:
-                - prometheus
 
   # Grafana links use the Grafana route on the private domain.
   - name: telemetry alert grafana links use the private domain when both domains are set
@@ -838,6 +800,50 @@ cases:
                 - prometheus/notifications/slack
               substitutions:
                 grafana_base_url: https://grafana.example.com:8443
+
+  # heartbeat.url adds the Watchdog route component and its Secret.
+  - name: telemetry heartbeat url routes Watchdog to a webhook
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      telemetry:
+        alerts:
+          heartbeat:
+            url: https://hc-ping.com/00000000-0000-0000-0000-000000000000
+    expect:
+      flux:
+        - name: telemetry
+          resources:
+            - components:
+                - prometheus/notifications/heartbeat
+              secrets:
+                alertmanager-notification-heartbeat:
+                  data:
+                    url: https://hc-ping.com/00000000-0000-0000-0000-000000000000
+
+  # No heartbeat.url (the default) excludes the component.
+  - name: telemetry without a heartbeat url excludes the Watchdog route
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: telemetry
+          resources:
+            - components:
+                - prometheus
+    exclude:
+      flux:
+        - name: telemetry
+          resources:
+            - components:
+                - prometheus/notifications/heartbeat
 
   # No webhook_url (the default) excludes the component entirely, even with
   # metrics on -- confirms the notification component isn't unconditional.
