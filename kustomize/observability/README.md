@@ -22,7 +22,7 @@ metrics and shipping logs to fluentd's input.
 
 Everything runs in `system-observability`. fluentd is the universal log
 shipper; `logs_driver` selects which output component and back-end Helm
-release run alongside it. With no driver set, fluentd ships to stdout.
+release run alongside it. With the observability addon disabled, fluentd ships to stdout.
 
 ### Grafana dashboards only (no log store)
 
@@ -207,7 +207,7 @@ Patches the fluentd DaemonSet to expose Prometheus metrics and adds a ServiceMon
 
 ### `fluentd/outputs/stdout`
 
-_Enabled when `observability.logs_driver == 'stdout'`._
+_Enabled when `observability.logs_driver == 'stdout'`, or when `telemetry.logs.driver == 'fluentd'` and no other output is active._
 
 Routes fluentd records to container stdout. No external store. Dev / smoke-test default.
 
