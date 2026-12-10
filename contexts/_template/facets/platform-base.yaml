@@ -625,6 +625,7 @@ flux:
           - "${telemetry.metrics.enabled ? 'prometheus/flux' : ''}"
           - "${telemetry.alert_components ?? []}"
           - "${(telemetry.metrics.enabled ?? true) && (telemetry.alerts.slack.webhook_url ?? '') != '' ? 'prometheus/notifications/slack' : ''}"
+          - "${(telemetry.metrics.enabled ?? true) && (telemetry.alerts.heartbeat.url ?? '') != '' ? 'prometheus/notifications/heartbeat' : ''}"
           - "${telemetry.logs.enabled ? 'fluentbit' : ''}"
           - "${telemetry.logs.enabled ? 'fluentbit/containerd' : ''}"
           - "${telemetry.logs.enabled ? 'fluentbit/kubernetes' : ''}"
@@ -661,6 +662,13 @@ flux:
       alertmanager-notification-slack:
         data:
           url: ${telemetry.alerts.slack.webhook_url}
+
+  - name: telemetry
+    when: (telemetry.alerts.heartbeat.url ?? '') != ''
+    secrets:
+      alertmanager-notification-heartbeat:
+        data:
+          url: ${telemetry.alerts.heartbeat.url}
 
   - name: pki
     # cert-manager's ServiceMonitor requires Prometheus.

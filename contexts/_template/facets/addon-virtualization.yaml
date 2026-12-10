@@ -80,6 +80,9 @@ requires:
   - when: >-
       any(toPairs(virtualization.vms ?? {}), get(#, 1).expose != nil && !(get(#, 0) matches '^[a-z]'))
     message: A virtualization.vms name must start with a letter to set expose.
+  - when: >-
+      any(values(virtualization.vms ?? {}), any(#.cdroms ?? [], #.url != nil && (#.size ?? '') == ''))
+    message: A virtualization.vms cdroms entry with url needs size.
 
 # Config
 # =============================================================================
@@ -102,6 +105,8 @@ config:
         "namespace": vm.namespace ?? 'vms', "node": vm.node, "cores": vm.cpu.cores,
         "dedicated": vm.cpu.dedicated ?? false, "memory": vm.memory.size, "hugepages": vm.memory.hugepages ?? '',
         "preference": vm.preference ?? (vm.os == 'windows' ? 'windows.11.virtio' : ''),
+        "runStrategy": vm.run_strategy ?? 'Always',
+        "bootKey": vm.os == 'windows' && vm.disk.source == nil && (vm.run_strategy ?? 'Always') in ['Always', 'RerunOnFailure'],
         "diskSize": vm.disk.size, "storageClass": vm.disk.storage_class ?? '', "diskSource": vm.disk.source ?? {},
         "cdroms": concat(vm.cdroms ?? [], vm.os == 'windows' ? [{"image": virtualization_images.virtio}] : []),
         "hostDevices": vm.host_devices ?? [],
