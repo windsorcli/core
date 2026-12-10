@@ -88,3 +88,38 @@ tests:
       - eval_time: 65m
         alertname: X509CertificateExpiring
         exp_alerts: []
+
+  # A 3-day certificate in system-virtualization is ignored by the expiry rules.
+  - interval: 1m
+    input_series:
+      - series: 'x509_cert_not_after{secret_namespace="system-virtualization",secret_name="kubevirt-ca",secret_key="tls.crt",subject_CN="kubevirt.io"}'
+        values: '259200+0x120'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: X509CertificateExpiring
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: X509CertificateExpiringSoon
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: X509VirtualizationCertificateExpired
+        exp_alerts: []
+
+  # An expired certificate in system-virtualization alerts.
+  - interval: 1m
+    input_series:
+      - series: 'x509_cert_not_after{secret_namespace="system-virtualization",secret_name="kubevirt-ca",secret_key="tls.crt",subject_CN="kubevirt.io"}'
+        values: '-60+0x120'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: X509VirtualizationCertificateExpired
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              secret_namespace: system-virtualization
+              secret_name: kubevirt-ca
+              secret_key: tls.crt
+              subject_CN: kubevirt.io
+            exp_annotations:
+              summary: 'Certificate expired (secret system-virtualization/kubevirt-ca)'
+              description: "Certificate kubevirt.io in key tls.crt of Secret system-virtualization/kubevirt-ca has expired and was not rotated.\n  VALUE = -1h 6m 0s\n  LABELS = map[secret_key:tls.crt secret_name:kubevirt-ca secret_namespace:system-virtualization subject_CN:kubevirt.io]"

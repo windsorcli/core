@@ -1025,19 +1025,22 @@ properties:
                   type: object
                   properties:
                     severity:
-                      type: string
-                      enum: [warning, critical]
-                      description: Alert severity this route matches.
+                      type: array
+                      default: [warning, critical]
+                      minItems: 1
+                      items:
+                        type: string
+                        enum: [warning, critical]
+                      description: Alert severities this route matches.
                     channel:
                       type: string
                       description: Slack channel for this route. Defaults to the channel field.
                     repeat_interval:
                       type: string
                       default: 4h
-                      description: Interval between repeat notifications for this route.
-                  required: [severity]
+                      description: Interval before a firing alert in this route is re-sent.
                   additionalProperties: false
-                description: One Slack route per severity. Replaces the severity field and uses the same webhook.
+                description: Per-severity Slack routes. Replaces the channel and severity fields as the single default route.
             additionalProperties: false
             description: Route alerts to Slack. Set webhook_url (sensitive) to the incoming webhook.
           heartbeat:

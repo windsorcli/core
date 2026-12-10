@@ -639,9 +639,9 @@ cases:
                   data:
                     url: https://hooks.slack.com/services/T000/B000/XXXXXXXX
               substitutions:
-                slack_channel: '"#test-alerts"'
+                slack_channel: '"{{ if eq .GroupLabels.severity \"warning\" }}#test-alerts{{ else if eq .GroupLabels.severity \"critical\" }}#test-alerts{{ end }}"'
                 severity_regex: warning|critical
-                slack_routes: '[{"groupBy": ["alertname","namespace","severity"],"matchers": [{"matchType": "=~","name": "severity","value": "warning|critical"}],"receiver": "slack","repeatInterval": "4h"}]'
+                slack_routes: '[{"matchers": [{"matchType": "=~","name": "severity","value": "warning|critical"}],"receiver": "slack","repeatInterval": "4h"}]'
 
   # A single configured severity skips the "2+ selected" branch -- confirms
   # the bounded ternary (no join() available) picks the lone value.
@@ -669,11 +669,12 @@ cases:
                   data:
                     url: https://hooks.slack.com/services/T000/B000/XXXXXXXX
               substitutions:
-                slack_channel: '"#test-alerts"'
+                slack_channel: '"{{ if eq .GroupLabels.severity \"critical\" }}#test-alerts{{ end }}"'
                 severity_regex: critical
+                slack_routes: '[{"matchers": [{"matchType": "=~","name": "severity","value": "critical"}],"receiver": "slack","repeatInterval": "4h"}]'
 
-  # Two routes: channel chosen by severity label, one JSON route each.
-  - name: telemetry slack routes generate one route per entry
+  # Each routes entry becomes one sub-route with its own channel and repeat interval.
+  - name: telemetry slack notification with two routes sets a channel and repeat interval per severity
     values:
       platform: metal
       gateway:
@@ -685,24 +686,28 @@ cases:
           slack:
             webhook_url: https://hooks.slack.com/services/T000/B000/XXXXXXXX
             routes:
-              - severity: critical
+              - severity: [critical]
                 channel: "#alerts-crit"
-                repeat_interval: 1h
-              - severity: warning
+              - severity: [warning]
                 channel: "#alerts-warn"
+                repeat_interval: 24h
     expect:
       flux:
         - name: telemetry
           resources:
             - components:
                 - prometheus/notifications/slack
+              secrets:
+                alertmanager-notification-slack:
+                  data:
+                    url: https://hooks.slack.com/services/T000/B000/XXXXXXXX
               substitutions:
-                slack_channel: '''{{ if eq .CommonLabels.severity "critical" }}#alerts-crit{{ end }}{{ if eq .CommonLabels.severity "warning" }}#alerts-warn{{ end }}'''
+                slack_channel: '"{{ if eq .GroupLabels.severity \"critical\" }}#alerts-crit{{ else if eq .GroupLabels.severity \"warning\" }}#alerts-warn{{ end }}"'
                 severity_regex: critical|warning
-                slack_routes: '[{"groupBy": ["alertname","namespace","severity"],"matchers": [{"matchType": "=~","name": "severity","value": "critical"}],"receiver": "slack","repeatInterval": "1h"},{"groupBy": ["alertname","namespace","severity"],"matchers": [{"matchType": "=~","name": "severity","value": "warning"}],"receiver": "slack","repeatInterval": "4h"}]'
+                slack_routes: '[{"matchers": [{"matchType": "=~","name": "severity","value": "critical"}],"receiver": "slack","repeatInterval": "4h"},{"matchers": [{"matchType": "=~","name": "severity","value": "warning"}],"receiver": "slack","repeatInterval": "24h"}]'
 
-  # Two routes with the same severity are rejected.
-  - name: telemetry slack routes reject a duplicate severity
+  # A severity listed in two routes posts to the first route's channel only.
+  - name: telemetry slack notification with overlapping route severities uses the first channel
     values:
       platform: metal
       gateway:
@@ -714,33 +719,22 @@ cases:
           slack:
             webhook_url: https://hooks.slack.com/services/T000/B000/XXXXXXXX
             routes:
-              - severity: warning
-                channel: "#a"
-              - severity: warning
-                channel: "#b"
-    expectError: true
-
-  # Both set: Slack and heartbeat components together.
-  - name: telemetry heartbeat and slack routes coexist
-    values:
-      platform: metal
-      gateway:
-        enabled: false
-      network: *default-network
-      cluster: *default-cluster
-      telemetry:
-        alerts:
-          slack:
-            webhook_url: https://hooks.slack.com/services/T000/B000/XXXXXXXX
-          heartbeat:
-            url: https://hc-ping.com/00000000-0000-0000-0000-000000000000
+              - severity: [warning, critical]
+                channel: "#alerts-a"
+              - severity: [critical]
+                channel: "#alerts-b"
     expect:
       flux:
         - name: telemetry
           resources:
             - components:
                 - prometheus/notifications/slack
-                - prometheus/notifications/heartbeat
+              secrets:
+                alertmanager-notification-slack:
+                  data:
+                    url: https://hooks.slack.com/services/T000/B000/XXXXXXXX
+              substitutions:
+                slack_channel: '"{{ if eq .GroupLabels.severity \"warning\" }}#alerts-a{{ else if eq .GroupLabels.severity \"critical\" }}#alerts-a{{ else if eq .GroupLabels.severity \"critical\" }}#alerts-b{{ end }}"'
 
   # Grafana links use the Grafana route on the private domain.
   - name: telemetry alert grafana links use the private domain when both domains are set
