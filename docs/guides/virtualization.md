@@ -33,32 +33,33 @@ virtualization:
       disk:
         size: 256Gi
       cdroms:
-        - pvc: win11-iso
+        - url: https://example.com/win11.iso
+          size: 8Gi
 ```
 
 Core creates a VirtualMachine named `win11` and a root disk named `win11-root` in the `vms` namespace. The disk is empty unless [`disk.source`](#fill-the-root-disk-from-a-source) fills it. Set `namespace` on the entry to use another one, except a system namespace. The root disk boots first, followed by each entry of `cdroms` in order, so an empty disk falls through to the installer.
 
-A `cdroms` entry is either `image`, a container disk pulled from a registry, or `pvc`, a claim that already exists in the VM's namespace. A *preference* is a named set of KubeVirt guest settings, such as the firmware and device models, and `preference` selects one for the entry. The root disk uses the default StorageClass unless `disk.storage_class` names another.
+A `cdroms` entry is `image`, a container disk pulled from a registry, `pvc`, a claim that already exists in the VM's namespace, or `url`, a disk image that CDI imports over HTTP into a volume named `<name>-cdrom-<n>` of the given `size`. A *preference* is a named set of KubeVirt guest settings, such as the firmware and device models, and `preference` selects one for the entry. The root disk uses the default StorageClass unless `disk.storage_class` names another.
 
 > [!IMPORTANT]
 > Choose `disk.size`, `disk.storage_class`, and `disk.source` before the first apply. CDI rejects a change to any of them on an existing disk.
 
-### Upload an installer
+### Import an installer
 
-The `win11-iso` claim holds the Windows installer, which you download and upload yourself. The namespace appears when Core applies the virtual machine. Open a tunnel to the CDI upload proxy, and leave it running.
+A `url` entry makes Core create a DataVolume that downloads the file and attaches it as a CD-ROM, so no upload step is needed. `size` must be at least the size of the file. Microsoft's consumer download links expire, so Core sets no default. Host the ISO yourself and set `url` to it.
+
+To use a claim you uploaded, name it with `pvc` instead. Open a tunnel to the CDI upload proxy, leave it running, and upload from a second terminal.
 
 ```bash
 windsor exec -- kubectl -n system-virtualization port-forward svc/cdi-uploadproxy 8443:443
 ```
-
-In a second terminal, upload the file.
 
 ```bash
 windsor exec -- virtctl image-upload pvc win11-iso --namespace vms --size 8Gi \
   --image-path ./win11.iso --uploadproxy-url https://127.0.0.1:8443 --insecure --force-bind
 ```
 
-`--size` must be at least the size of the file. `--force-bind` provisions the claim before any VM uses it, so pick a StorageClass whose volumes the VM's node can reach.
+`--force-bind` provisions the claim before any VM uses it, so pick a StorageClass whose volumes the VM's node can reach.
 
 ### Install Windows unattended
 
@@ -86,7 +87,9 @@ A *generalized* disk, one prepared with `sysprep /generalize`, reads the same ki
 
 #### Skip the boot prompt
 
-The Windows installer ISO waits at "Press any key to boot from CD or DVD" before an answer file is read. You can press a key in `virtctl vnc` right after you start the virtual machine, or upload an ISO that boots without the prompt. To build one, mount the installer on a Windows machine (drive `E:` here) and run these in the Deployment and Imaging Tools Environment of the [Windows ADK](https://learn.microsoft.com/en-us/windows-hardware/get-started/adk-install).
+The Windows installer ISO waits at "Press any key to boot from CD or DVD" before an answer file is read. For an `os: windows` machine with an empty root disk and a `run_strategy` of `Always` or `RerunOnFailure`, Core adds a Job named `<name>-boot-key`. When the machine starts, the Job presses the space bar in the guest once a second for 90 seconds, through `virsh send-key` in the virt-launcher pod. Its ServiceAccount can read pods and run `exec` in the machine's namespace. The Job does nothing for a machine that has run for more than 2 minutes, and a machine with `disk.source` has no Job.
+
+With `run_strategy: Manual` or `Halted`, press a key in `virtctl vnc` right after you start the machine, or import an ISO that boots without the prompt. To build one, mount the installer on a Windows machine (drive `E:` here) and run these in the Deployment and Imaging Tools Environment of the [Windows ADK](https://learn.microsoft.com/en-us/windows-hardware/get-started/adk-install).
 
 ```bat
 xcopy E:\ C:\win11 /E /H /I
@@ -100,14 +103,21 @@ The new ISO boots through UEFI only, which `windows.11.virtio` uses.
 
 #### Detach the installer
 
-When Windows reaches the desktop, replace `os: windows` with `preference: windows.11.virtio` and remove the installer's `cdroms` entry. Then stop and start the virtual machine. The driver and answer CDs go with `os`. `windsor apply --prune` then deletes `windows-answers` if no other machine uses it. Delete a Secret you created yourself.
+When Windows reaches the desktop, replace `os: windows` with `preference: windows.11.virtio` and remove the installer's `cdroms` entry. Then restart the virtual machine with `virtctl restart`. The driver and answer CDs go with `os`. `windsor apply --prune` then deletes `windows-answers` if no other machine uses it. Delete a Secret you created yourself.
 
 > [!CAUTION]
 > The built-in answer file erases the root disk each time Setup runs it. With an installer that boots without a prompt still attached, a root disk that fails to boot is erased and reinstalled. Anyone signed in to the guest can also read the password from the answer CD.
 
 ### Start and stop
 
-Core declares each virtual machine with the `Manual` run strategy, so it runs when you start it.
+Core declares each virtual machine with the `Always` run strategy, so it starts when applied and restarts when it stops. `run_strategy` takes any KubeVirt value. Set `Manual` to start and stop it yourself, or `Halted` to keep it stopped. With `Always`, a `virtctl stop` lasts only until the next reconcile.
+
+```yaml
+virtualization:
+  vms:
+    win11:
+      run_strategy: Manual
+```
 
 ```bash
 windsor exec -- virtctl start win11 --namespace vms

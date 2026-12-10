@@ -58,6 +58,31 @@ spec:
         resources:
           requests:
             storage: << inputs.diskSize | quote >>
+    <<- range $i, $cdrom := inputs.cdroms >>
+    <<- if hasKey $cdrom "url" >>
+    ---
+    apiVersion: cdi.kubevirt.io/v1beta1
+    kind: DataVolume
+    metadata:
+      name: << printf "%s-cdrom-%d" inputs.name $i | quote >>
+      namespace: << inputs.namespace | quote >>
+      annotations:
+        fluxcd.controlplane.io/prune: disabled
+    spec:
+      source:
+        http:
+          url: << $cdrom.url | quote >>
+      storage:
+        accessModes:
+          - ReadWriteOnce
+        <<- if inputs.storageClass >>
+        storageClassName: << inputs.storageClass | quote >>
+        <<- end >>
+        resources:
+          requests:
+            storage: << $cdrom.size | quote >>
+    <<- end >>
+    <<- end >>
     ---
     apiVersion: kubevirt.io/v1
     kind: VirtualMachine
@@ -65,7 +90,7 @@ spec:
       name: << inputs.name | quote >>
       namespace: << inputs.namespace | quote >>
     spec:
-      runStrategy: Manual
+      runStrategy: << inputs.runStrategy | quote >>
       <<- if inputs.preference >>
       preference:
         kind: VirtualMachineClusterPreference
@@ -122,16 +147,17 @@ spec:
             - name: root
               dataVolume:
                 name: << printf "%s-root" inputs.name | quote >>
-            <<- range until (len inputs.cdroms) >>
-            - name: cdrom-<< . >>
-              <<- with index inputs.cdroms . >>
-              <<- if hasKey . "image" >>
+            <<- range $i, $cdrom := inputs.cdroms >>
+            - name: cdrom-<< $i >>
+              <<- if hasKey $cdrom "image" >>
               containerDisk:
-                image: << .image | quote >>
+                image: << $cdrom.image | quote >>
+              <<- else if hasKey $cdrom "url" >>
+              dataVolume:
+                name: << printf "%s-cdrom-%d" inputs.name $i | quote >>
               <<- else >>
               persistentVolumeClaim:
-                claimName: << .pvc | quote >>
-              <<- end >>
+                claimName: << $cdrom.pvc | quote >>
               <<- end >>
             <<- end >>
             <<- if inputs.sysprepSecret >>
@@ -140,6 +166,114 @@ spec:
                 secret:
                   name: << inputs.sysprepSecret | quote >>
             <<- end >>
+    <<- if inputs.bootKey >>
+    ---
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: << printf "%s-boot-key" inputs.name | quote >>
+      namespace: << inputs.namespace | quote >>
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: << printf "%s-boot-key" inputs.name | quote >>
+      namespace: << inputs.namespace | quote >>
+    rules:
+      - apiGroups: [""]
+        resources: [pods]
+        verbs: [get, list]
+      - apiGroups: [""]
+        resources: [pods/exec]
+        verbs: [create]
+      - apiGroups: [kubevirt.io]
+        resources: [virtualmachineinstances]
+        verbs: [get, list]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: << printf "%s-boot-key" inputs.name | quote >>
+      namespace: << inputs.namespace | quote >>
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: << printf "%s-boot-key" inputs.name | quote >>
+    subjects:
+      - kind: ServiceAccount
+        name: << printf "%s-boot-key" inputs.name | quote >>
+        namespace: << inputs.namespace | quote >>
+    ---
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: << printf "%s-boot-key" inputs.name | quote >>
+      namespace: << inputs.namespace | quote >>
+      annotations:
+        fluxcd.controlplane.io/force: enabled
+        fluxcd.controlplane.io/recreateOnFailure: enabled
+    spec:
+      backoffLimit: 3
+      activeDeadlineSeconds: 14400
+      template:
+        spec:
+          serviceAccountName: << printf "%s-boot-key" inputs.name | quote >>
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: boot-key
+              # artifact: type=image name=ghcr.io/windsorcli/utils
+              image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+              command:
+                - sh
+                - -c
+                - |
+                  ns=<< inputs.namespace | quote >>
+                  vm=<< inputs.name | quote >>
+                  # Wait for the VMI to run, which follows the DataVolume imports.
+                  until [ "$(kubectl -n $ns get vmi $vm -o jsonpath='{.status.phase}' 2>/dev/null)" = Running ]; do sleep 5; done
+                  ts=$(kubectl -n $ns get vmi $vm -o jsonpath='{.status.phaseTransitionTimestamps[?(@.phase=="Running")].phaseTransitionTimestamp}')
+                  age=$(( $(date +%s) - $(date -u -d "$(echo $ts | tr T ' ' | tr -d Z)" +%s) ))
+                  # A VMI that has run for 2 minutes is past the installer prompt.
+                  if [ $age -ge 120 ]; then exit 0; fi
+                  dom="$ns"_"$vm"
+                  launcher() {
+                    pod=$(kubectl -n $ns get pod -l kubevirt.io=virt-launcher,kubevirt.io/domain=$vm -o name | head -1)
+                    kubectl -n $ns exec $pod -c compute -- virsh -c 'qemu+unix:///session?socket=/var/run/libvirt/virtqemud-sock' "$@"
+                  }
+                  # The prompt times out after a few seconds, so a Job that starts late resets the guest first.
+                  if [ $age -gt 15 ]; then launcher reset "$dom"; fi
+                  sent=0
+                  for i in $(seq 90); do
+                    if launcher send-key "$dom" KEY_SPACE >/dev/null 2>&1; then sent=1; fi
+                    sleep 1
+                  done
+                  [ $sent = 1 ]
+              env:
+                - name: HOME
+                  value: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 64Mi
+                limits:
+                  memory: 128Mi
+          volumes:
+            - name: tmp
+              emptyDir: {}
+    <<- end >>
     <<- if inputs.ports >>
     ---
     apiVersion: v1
