@@ -38,6 +38,9 @@ spec:
         repository: kube-state-metrics/kube-state-metrics
         # artifact: type=image name=registry.k8s.io/kube-state-metrics/kube-state-metrics
         tag: v2.20.0@sha256:42cfe3723a5f058171c627537fb57a3ea0f26e4380fa18555a95cb1a1b4cfc5b
+      # Exports the node label the KubeVirt alert rules read.
+      metricLabelsAllowlist:
+        - nodes=[kubevirt.io/schedulable]
     prometheusOperator:
       priorityClassName: windsorcli-platform-critical
       image:
@@ -72,6 +75,16 @@ spec:
         serviceMonitorSelectorNilUsesHelmValues: false
         podMonitorSelectorNilUsesHelmValues: false
         probeSelectorNilUsesHelmValues: false
+        # Drops alerts that fire on a healthy cluster before they reach Alertmanager.
+        additionalAlertRelabelConfigs:
+          # CDI alerts for storage classes without ReadWriteMany or smart clone.
+          - source_labels: [alertname]
+            regex: CDIDefaultStorageClassDegraded|CDIStorageProfilesIncomplete
+            action: drop
+          # The Mayastor io-engine runs at its full CPU limit.
+          - source_labels: [alertname, namespace, container]
+            regex: CPUThrottlingHigh;system-csi;io-engine
+            action: drop
         serviceMonitorNamespaceSelector: { }
         serviceMonitorSelector: { }
         podMonitorNamespaceSelector: { }

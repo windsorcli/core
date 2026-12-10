@@ -23,8 +23,9 @@ spec:
             summary: Prometheus template text expansion failures (instance {{ $labels.instance }})
             description: "Prometheus encountered {{ $value }} template text expansion failures\n  LABELS = {{ $labels }}"
 
+        # Excludes histogram _bucket series.
         - alert: PrometheusTimeseriesCardinality
-          expr: label_replace(count by (__name__) ({__name__=~".+"}), "name", "$1", "__name__", "(.+)") > 10000
+          expr: label_replace(count by (__name__) ({__name__=~".+", __name__!~".+_bucket"}), "name", "$1", "__name__", "(.+)") > 10000
           labels:
             severity: warning
           annotations:
