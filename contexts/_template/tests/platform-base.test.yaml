@@ -639,8 +639,9 @@ cases:
                   data:
                     url: https://hooks.slack.com/services/T000/B000/XXXXXXXX
               substitutions:
-                slack_channel: '"#test-alerts"'
+                slack_channel: '"{{ if eq .GroupLabels.severity \"warning\" }}#test-alerts{{ end }}{{ if eq .GroupLabels.severity \"critical\" }}#test-alerts{{ end }}"'
                 severity_regex: warning|critical
+                slack_routes: '[{"matchers": [{"matchType": "=~","name": "severity","value": "warning|critical"}],"receiver": "slack","repeatInterval": "4h"}]'
 
   # A single configured severity skips the "2+ selected" branch -- confirms
   # the bounded ternary (no join() available) picks the lone value.
@@ -668,8 +669,42 @@ cases:
                   data:
                     url: https://hooks.slack.com/services/T000/B000/XXXXXXXX
               substitutions:
-                slack_channel: '"#test-alerts"'
+                slack_channel: '"{{ if eq .GroupLabels.severity \"critical\" }}#test-alerts{{ end }}"'
                 severity_regex: critical
+                slack_routes: '[{"matchers": [{"matchType": "=~","name": "severity","value": "critical"}],"receiver": "slack","repeatInterval": "4h"}]'
+
+  # Each routes entry becomes one sub-route with its own channel and repeat interval.
+  - name: telemetry slack notification with two routes sets a channel and repeat interval per severity
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      telemetry:
+        alerts:
+          slack:
+            webhook_url: https://hooks.slack.com/services/T000/B000/XXXXXXXX
+            routes:
+              - severity: [critical]
+                channel: "#alerts-crit"
+              - severity: [warning]
+                channel: "#alerts-warn"
+                repeat_interval: 24h
+    expect:
+      flux:
+        - name: telemetry
+          resources:
+            - components:
+                - prometheus/notifications/slack
+              secrets:
+                alertmanager-notification-slack:
+                  data:
+                    url: https://hooks.slack.com/services/T000/B000/XXXXXXXX
+              substitutions:
+                slack_channel: '"{{ if eq .GroupLabels.severity \"critical\" }}#alerts-crit{{ end }}{{ if eq .GroupLabels.severity \"warning\" }}#alerts-warn{{ end }}"'
+                severity_regex: critical|warning
+                slack_routes: '[{"matchers": [{"matchType": "=~","name": "severity","value": "critical"}],"receiver": "slack","repeatInterval": "4h"},{"matchers": [{"matchType": "=~","name": "severity","value": "warning"}],"receiver": "slack","repeatInterval": "24h"}]'
 
   # Grafana links use the Grafana route on the private domain.
   - name: telemetry alert grafana links use the private domain when both domains are set

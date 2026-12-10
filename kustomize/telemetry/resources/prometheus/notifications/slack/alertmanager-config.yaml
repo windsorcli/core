@@ -7,7 +7,7 @@ metadata:
 spec:
   route:
     receiver: slack
-    groupBy: ["alertname", "namespace"]
+    groupBy: ["alertname", "namespace", "severity"]
     groupWait: 30s
     groupInterval: 5m
     repeatInterval: 4h
@@ -15,6 +15,7 @@ spec:
       - name: severity
         matchType: =~
         value: ${severity_regex}
+    routes: ${slack_routes}
   receivers:
     - name: slack
       slackConfigs:

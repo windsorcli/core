@@ -325,6 +325,15 @@ config:
       domain: "${gateway_external_effective.enabled == true ? (dns.public_domain ?? '') : ''}"
       zone_only: "${(gateway.external.enabled ?? true) == false && (dns.public_domain ?? '') != ''}"
 
+  # Slack routes from telemetry.alerts.slack.routes, else one route from the flat severity and channel fields.
+  - name: slack_routes_effective
+    value: >-
+      ${map(telemetry.alerts.slack.routes ?? [{}], ({
+        "severity": get(#, 'severity') ?? telemetry.alerts.slack.severity ?? ['warning', 'critical'],
+        "channel": get(#, 'channel') ?? telemetry.alerts.slack.channel ?? '#alerts',
+        "repeat_interval": get(#, 'repeat_interval') ?? '4h'
+      }))}
+
   # CoreDNS serves the public zone on platforms without a cloud DNS zone.
   - name: dns_private_effective
     value:
@@ -630,13 +639,19 @@ flux:
     when: (telemetry.metrics.enabled ?? true) && (telemetry.alerts.slack.webhook_url ?? '') != ''
     resources:
       - substitutions:
-          # Quoted, since kustomize strips the quotes and a bare # channel parses as a YAML comment.
-          slack_channel: "\"${telemetry.alerts.slack.channel ?? '#alerts'}\""
-          # warning|critical for both severities, else the one listed.
-          severity_regex: >-
-            ${len(telemetry.alerts.slack.severity ?? ['warning', 'critical']) >= 2
-              ? 'warning|critical'
-              : (telemetry.alerts.slack.severity ?? ['warning', 'critical'])[0]}
+          # Channel template selecting the channel of the route that matches the group's severity.
+          slack_channel: >-
+            ${toJSON(join(flatten(map(slack_routes_effective, let route = #; map(route.severity,
+              '{{ if eq .GroupLabels.severity "' + # + '" }}' + route.channel + '{{ end }}'))), ''))}
+          # Union of the severities across slack_routes_effective.
+          severity_regex: "${join(uniq(flatten(map(slack_routes_effective, #.severity))), '|')}"
+          # One sub-route per slack_routes_effective entry, as single-line JSON.
+          slack_routes: >-
+            ${replace(replace(toJSON(map(slack_routes_effective, ({
+              "receiver": "slack",
+              "matchers": [{"name": "severity", "matchType": "=~", "value": join(#.severity, '|')}],
+              "repeatInterval": #.repeat_interval
+            }))), "\n", ""), "  ", "")}
           # telemetry.alerts.grafana_url, else the Grafana route URL, else empty.
           grafana_base_url: "${telemetry.alerts.grafana_url ?? grafana_effective.url ?? ''}"
 
