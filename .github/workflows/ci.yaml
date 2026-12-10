@@ -23,6 +23,8 @@ permissions:
 env:
   WINDSOR_PROJECT_ROOT: ${{ github.workspace }}
   DOCKER_HOST: unix:///var/run/docker.sock
+  TF_REGISTRY_CLIENT_TIMEOUT: 60
+  TF_REGISTRY_DISCOVERY_RETRY: 5
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '-registry' || '' }}
