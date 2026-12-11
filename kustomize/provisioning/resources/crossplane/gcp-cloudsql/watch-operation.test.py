@@ -125,17 +125,44 @@ class BuildAdminUserTests(unittest.TestCase):
 
 
 class OperateCreatesOwnAdminIdentityTests(unittest.TestCase):
-    def test_mints_admin_secret_when_nothing_exists_yet(self):
-        req = {"ops.crossplane.io/watched-resource": _server(), "admin-user": None}
+    def test_creates_secret_and_user_in_one_run(self):
+        req = {
+            "ops.crossplane.io/watched-resource": _server(endpoint=""),
+            "admin-user": None,
+            "admin-secret": None,
+        }
         rsp = _FakeResponse()
 
         watch_operation.operate(req, rsp)
 
         secret = rsp.desired.resources["admin-secret"].resource
+        user = rsp.desired.resources["admin-user"].resource
         self.assertEqual(secret["metadata"]["name"], "demo-db-admin-credentials")
+        self.assertEqual(
+            user["spec"]["forProvider"]["passwordSecretRef"]["name"],
+            "demo-db-admin-credentials",
+        )
         self.assertIn("waiting", rsp.output)
 
-    def test_creates_admin_user_once_its_own_secret_exists(self):
+    def test_completes_the_whole_chain_in_one_run_once_the_endpoint_is_known(self):
+        req = {
+            "ops.crossplane.io/watched-resource": _server(),
+            "admin-user": None,
+            "admin-secret": None,
+        }
+        rsp = _FakeResponse()
+
+        watch_operation.operate(req, rsp)
+
+        secret = rsp.desired.resources["admin-secret"].resource
+        conn = rsp.desired.resources["connection-secret"].resource
+        self.assertIn("admin-user", rsp.desired.resources)
+        self.assertEqual(conn["stringData"]["password"], secret["stringData"]["password"])
+        self.assertEqual(conn["stringData"]["username"], "demo-db-admin")
+        self.assertEqual(conn["stringData"]["endpoint"], "10.0.0.5")
+        self.assertEqual(rsp.output, {"providerConfig": "demo-db"})
+
+    def test_reuses_the_password_of_an_existing_admin_secret(self):
         req = {
             "ops.crossplane.io/watched-resource": _server(),
             "admin-user": None,
@@ -147,11 +174,10 @@ class OperateCreatesOwnAdminIdentityTests(unittest.TestCase):
 
         watch_operation.operate(req, rsp)
 
-        user = rsp.desired.resources["admin-user"].resource
-        self.assertEqual(
-            user["spec"]["forProvider"]["passwordSecretRef"]["name"],
-            "demo-db-admin-credentials",
-        )
+        secret = rsp.desired.resources["admin-secret"].resource
+        conn = rsp.desired.resources["connection-secret"].resource
+        self.assertEqual(secret["stringData"]["password"], "generated-pw")
+        self.assertEqual(conn["stringData"]["password"], "generated-pw")
 
 
 class OperateDefersToExistingAdminUserTests(unittest.TestCase):
