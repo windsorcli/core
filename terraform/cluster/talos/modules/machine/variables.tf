@@ -92,7 +92,7 @@ variable "talos_version" {
 }
 
 variable "config_patches" {
-  description = "The configuration patches to apply to the machine."
+  description = "The configuration patches to apply to the machine. Applied on top of machine_configuration when it is set."
   type        = list(string)
   default     = []
 }
@@ -118,6 +118,13 @@ variable "kubeconfig_path" {
   description = "Path where the kubeconfig file should be written when bootstrap is true."
   type        = string
   default     = ""
+}
+
+variable "machine_configuration" {
+  description = "A pre-rendered machine configuration to apply in place of the one rendered from this module's inputs."
+  type        = string
+  sensitive   = true
+  default     = null
 }
 
 # Set true on platforms that deliver the machineconfig out-of-band (e.g. hyperv
