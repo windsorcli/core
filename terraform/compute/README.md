@@ -1,6 +1,6 @@
 ---
 title: Compute
-description: Talos compute substrate across Docker, Hyper-V, Incus, and Proxmox VE.
+description: Talos compute substrate across Docker, Hyper-V, Incus, Nutanix AHV, and Proxmox VE.
 stack_backing: Docker · Hyper-V · Incus · Proxmox · Hetzner · EC2
 ---
 
@@ -235,6 +235,7 @@ operator's workstation in cleartext.
 - [hcloud](hcloud/) — Provisions Talos Linux nodes on Hetzner Cloud.
 - [hyperv](hyperv/) — Talos VMs on Hyper-V (Windows host).
 - [incus](incus/) — Talos VMs on Incus.
+- [nutanix](nutanix/) — Talos VMs on Nutanix AHV.
 - [proxmox](proxmox/) — Talos VMs on Proxmox VE.
 - [vsphere](vsphere/) — Talos VMs on VMware vSphere.
 <!-- END_TERRAFORM_MODULES -->
