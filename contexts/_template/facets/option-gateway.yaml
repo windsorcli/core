@@ -61,10 +61,10 @@ requires:
       ((gateway.external.ip ?? '') != '' || (gateway.internal.ip ?? '') != '')
     message: The cloud load balancer assigns the gateway address; remove gateway.<name>.ip.
   - when: >-
-      gateway.enabled == true && platform in ['metal', 'vsphere', 'hyperv', 'incus', 'proxmox'] &&
+      gateway.enabled == true && platform in ['metal', 'vsphere', 'hyperv', 'incus', 'proxmox', 'nutanix'] &&
       ((gateway_endpoints.external_enabled == true && gateway_exposure.external == 'LoadBalancer' && (gateway.external.ip ?? '') == '') ||
       (gateway_endpoints.internal_enabled == true && gateway_exposure.internal == 'LoadBalancer' && (gateway.internal.ip ?? '') == ''))
-    message: On metal, vsphere, hyperv, incus, and proxmox, a LoadBalancer gateway needs gateway.<name>.ip.
+    message: On metal, vsphere, hyperv, incus, proxmox, and nutanix, a LoadBalancer gateway needs gateway.<name>.ip.
   - when: >-
       gateway.enabled == true &&
       (network.loadbalancer_ips.start ?? '') != '' && (network.loadbalancer_ips.end ?? '') != '' &&

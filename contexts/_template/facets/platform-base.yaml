@@ -40,12 +40,12 @@ requires:
     paths:
       - cluster.endpoint
     message: cluster.vip makes the host in cluster.endpoint the Talos VIP; set cluster.endpoint.
-  - when: cluster.vip == true && !(platform in ['incus', 'proxmox', 'vsphere', 'hyperv', 'metal'])
-    message: cluster.vip is supported on incus, proxmox, vsphere, hyperv, and metal.
+  - when: cluster.vip == true && !(platform in ['incus', 'proxmox', 'nutanix', 'vsphere', 'hyperv', 'metal'])
+    message: cluster.vip is supported on incus, proxmox, nutanix, vsphere, hyperv, and metal.
   - when: >-
-      !(platform in ['incus', 'proxmox', 'vsphere', 'hyperv', 'metal'])
+      !(platform in ['incus', 'proxmox', 'nutanix', 'vsphere', 'hyperv', 'metal'])
       && (cluster.workers.platform == 'metal' || any(values(cluster.workers.nodes ?? {}), #.platform == 'metal'))
-    message: platform metal on cluster.workers or its nodes is supported on incus, proxmox, vsphere, and hyperv.
+    message: platform metal on cluster.workers or its nodes is supported on incus, proxmox, nutanix, vsphere, and hyperv.
   - when: >-
       platform != 'metal'
       && (cluster.controlplanes.platform == 'metal' || any(values(cluster.controlplanes.nodes ?? {}), #.platform == 'metal'))
@@ -68,7 +68,7 @@ requires:
         #.cpu_manager.policy == 'static' && (#.cpu_manager.reserved ?? '') == '')
     message: cpu_manager.policy static needs cpu_manager.reserved.
   - when: >-
-      platform in ['incus', 'proxmox', 'vsphere', 'hyperv']
+      platform in ['incus', 'proxmox', 'nutanix', 'vsphere', 'hyperv']
       && any(values(cluster.workers.nodes ?? {}),
         (#.platform ?? cluster.workers.platform ?? '') == 'metal' && (#.node ?? #.endpoint ?? '') == '')
     message: Each metal worker in cluster.workers.nodes needs node or endpoint.
@@ -77,20 +77,20 @@ requires:
       || any(values(cluster.workers.nodes ?? {}), #.storage == false && len(#.storage_devices ?? []) > 0)
     message: storage_devices and storage false conflict; remove storage_devices from a worker that sets storage to false.
   - when: >-
-      cluster.storage.driver == 'mayastor' && platform in ['incus', 'proxmox', 'vsphere', 'hyperv']
+      cluster.storage.driver == 'mayastor' && platform in ['incus', 'proxmox', 'nutanix', 'vsphere', 'hyperv']
       && any(values(cluster.workers.nodes ?? {}),
         (#.platform ?? cluster.workers.platform ?? '') == 'metal' && (#.storage ?? cluster.workers.storage ?? true) != false
         && len(#.storage_devices ?? cluster.workers.storage_devices ?? []) == 0)
     message: With cluster.storage.driver mayastor, each metal worker needs storage_devices, or storage false.
   - when: >-
       cluster.storage.driver == 'mayastor' && (workstation.arch ?? 'amd64') != 'arm64'
-      && platform in ['incus', 'proxmox', 'vsphere', 'hyperv']
+      && platform in ['incus', 'proxmox', 'nutanix', 'vsphere', 'hyperv']
       && any(values(cluster.workers.nodes ?? {}),
         (#.platform ?? cluster.workers.platform ?? '') == 'metal' && (#.board ?? cluster.workers.board ?? '') != ''
         && (#.storage ?? cluster.workers.storage ?? true) != false)
     message: With cluster.storage.driver mayastor, each metal worker with a board needs storage false.
   - when: >-
-      platform in ['incus', 'proxmox', 'vsphere', 'hyperv']
+      platform in ['incus', 'proxmox', 'nutanix', 'vsphere', 'hyperv']
       && any(values(cluster.workers.nodes ?? {}),
         (#.platform ?? cluster.workers.platform ?? '') == 'metal'
         && len(#.storage_devices ?? cluster.workers.storage_devices ?? []) > 0
@@ -126,7 +126,7 @@ config:
 
   # Platforms that provision VMs and accept bare-metal workers beside them.
   - name: virtualized_platforms
-    value: ['incus', 'proxmox', 'vsphere', 'hyperv']
+    value: ['incus', 'proxmox', 'nutanix', 'vsphere', 'hyperv']
 
   # Names of the cluster.workers.nodes entries on platform metal, sorted. Empty off a virtualized platform.
   - name: cluster_metal_workers
@@ -202,7 +202,7 @@ config:
                   ?? (len(cluster.workers.nodes ?? {}) > 0
                         ? len(cluster.workers.nodes)
                         : (platform == 'hetzner' ? 1 : 0))) == 0
-                && !any(values(cluster.workers.nodes ?? {}), platform in ['incus', 'proxmox', 'vsphere', 'hyperv'] && (#.platform ?? cluster.workers.platform ?? '') == 'metal')
+                && !any(values(cluster.workers.nodes ?? {}), platform in ['incus', 'proxmox', 'nutanix', 'vsphere', 'hyperv'] && (#.platform ?? cluster.workers.platform ?? '') == 'metal')
                 && max(1, cluster.controlplanes.count ?? len(cluster.controlplanes.nodes ?? {})) == 1)}
 
   # flannel on Docker Desktop, where Cilium can't bootstrap through the localhost API tunnel.
@@ -243,14 +243,14 @@ config:
       driver: "${network.loadbalancer_driver ?? (cluster.cni.driver == 'cilium' ? 'cilium' : 'kube-vip')}"
       mode: loadbalancer
 
-  # kube-vip or MetalLB, on for metal, vsphere, hyperv, incus and proxmox, or when set by
+  # kube-vip or MetalLB, on for metal, vsphere, hyperv, incus, proxmox and nutanix, or when set by
   # network.loadbalancer_driver.
   - name: load_balancer
     value:
       enabled: >-
         ${(load_balancer.driver == 'kube-vip' || load_balancer.driver == 'metallb') &&
         ((network.loadbalancer_driver ?? '') != '' || platform == 'metal' || platform == 'vsphere' ||
-        platform == 'hyperv' || platform == 'incus' || platform == 'proxmox')}
+        platform == 'hyperv' || platform == 'incus' || platform == 'proxmox' || platform == 'nutanix')}
 
   # Off on Docker Desktop, which has no routable node network.
   - name: load_balancer
