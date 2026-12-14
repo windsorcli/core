@@ -53,6 +53,17 @@ variable "postgres_resource_group_id" {
   }
 }
 
+variable "postgres_subnet_id" {
+  type        = string
+  description = "ID of the subnet delegated to Microsoft.DBforPostgreSQL/flexibleServers. Required when resources includes postgres. Pipe network/azure-vnet's azuredb_subnet_id output."
+  default     = ""
+
+  validation {
+    condition     = var.operation == "destroy" || var.postgres_subnet_id != "" || !contains(var.resources, "postgres")
+    error_message = "postgres_subnet_id is required when resources includes postgres."
+  }
+}
+
 variable "resources" {
   type        = set(string)
   description = "Crossplane-managed Azure resource types to provision identity and RBAC for. Supported: postgres."

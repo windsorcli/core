@@ -28,6 +28,7 @@ locals {
   # A syntactically valid but non-existent Azure scope: azurerm's role
   # definition rejects an arbitrary placeholder string outright.
   postgres_resource_group_id = var.operation == "destroy" && var.postgres_resource_group_id == "" ? "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/destroy-placeholder" : var.postgres_resource_group_id
+  postgres_subnet_id         = var.operation == "destroy" && var.postgres_subnet_id == "" ? "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/destroy-placeholder/providers/Microsoft.Network/virtualNetworks/destroy-placeholder/subnets/destroy-placeholder" : var.postgres_subnet_id
 }
 
 # Per-resource-type ServiceAccount, namespace, RBAC scope, and action set.
@@ -42,10 +43,6 @@ locals {
         "Microsoft.DBforPostgreSQL/flexibleServers/*",
         "Microsoft.DBforPostgreSQL/flexibleServers/databases/*",
         "Microsoft.DBforPostgreSQL/flexibleServers/configurations/*",
-        # Attaching the delegated subnet and linking the private DNS zone
-        # both need an explicit join/action grant.
-        "Microsoft.Network/virtualNetworks/subnets/join/action",
-        "Microsoft.Network/virtualNetworks/subnets/read",
         "Microsoft.Network/privateDnsZones/join/action",
         "Microsoft.Network/privateDnsZones/read",
       ]
@@ -103,4 +100,29 @@ resource "azurerm_role_assignment" "this" {
   scope              = each.value.scope
   role_definition_id = azurerm_role_definition.this[each.key].role_definition_resource_id
   principal_id       = azurerm_user_assigned_identity.this[each.key].principal_id
+}
+
+# The delegated subnet lives in the network resource group, outside the postgres scope.
+resource "azurerm_role_definition" "postgres_subnet" {
+  count       = contains(var.resources, "postgres") ? 1 : 0
+  name        = "${local.cluster_name}-crossplane-postgres-subnet"
+  scope       = local.postgres_subnet_id
+  description = "Crossplane provider-azure-postgres subnet join for ${local.cluster_name}"
+
+  permissions {
+    actions = [
+      "Microsoft.Network/virtualNetworks/subnets/join/action",
+      "Microsoft.Network/virtualNetworks/subnets/read",
+    ]
+    not_actions = []
+  }
+
+  assignable_scopes = [local.postgres_subnet_id]
+}
+
+resource "azurerm_role_assignment" "postgres_subnet" {
+  count              = contains(var.resources, "postgres") ? 1 : 0
+  scope              = local.postgres_subnet_id
+  role_definition_id = azurerm_role_definition.postgres_subnet[0].role_definition_resource_id
+  principal_id       = azurerm_user_assigned_identity.this["postgres"].principal_id
 }
