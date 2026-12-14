@@ -748,6 +748,7 @@ cases:
             cluster_name: cluster-test
             oidc_issuer_url: https://eastus.oic.prod-aks.azure.com/tenant-id/oidc-id/
             postgres_resource_group_id: /subscriptions/sub/resourceGroups/cluster-test-postgres
+            postgres_subnet_id: /subscriptions/sub/resourceGroups/rg-net/providers/Microsoft.Network/virtualNetworks/vnet-test/subnets/azuredb-test
     exclude:
       flux:
         - name: database

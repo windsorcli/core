@@ -5,6 +5,7 @@ variables {
   resource_group_name        = "cluster-test-rg"
   oidc_issuer_url            = "https://eastus.oic.prod-aks.azure.com/tenant-id/oidc-id/"
   postgres_resource_group_id = "/subscriptions/sub/resourceGroups/test-postgres"
+  postgres_subnet_id         = "/subscriptions/sub/resourceGroups/rg-net/providers/Microsoft.Network/virtualNetworks/vnet-test/subnets/azuredb-test"
 }
 
 # Verifies no identities are created with an empty resource set.
@@ -47,8 +48,18 @@ run "postgres_selected" {
   }
 
   assert {
-    condition     = contains(azurerm_role_definition.this["postgres"].permissions[0].actions, "Microsoft.Network/virtualNetworks/subnets/join/action")
-    error_message = "Role definition should include the subnet join action, needed to attach the delegated subnet"
+    condition     = contains(azurerm_role_definition.this["postgres"].permissions[0].actions, "Microsoft.Network/privateDnsZones/join/action")
+    error_message = "Role definition should include the private DNS zone join action"
+  }
+
+  assert {
+    condition     = contains(azurerm_role_definition.postgres_subnet[0].permissions[0].actions, "Microsoft.Network/virtualNetworks/subnets/join/action")
+    error_message = "Subnet role definition should include the subnet join action, needed to attach the delegated subnet"
+  }
+
+  assert {
+    condition     = azurerm_role_assignment.postgres_subnet[0].scope == var.postgres_subnet_id
+    error_message = "Subnet role assignment should scope to the delegated subnet, which lives outside the postgres resource group"
   }
 
   assert {
@@ -108,6 +119,18 @@ run "postgres_without_resource_group_id_rejected" {
   expect_failures = [var.postgres_resource_group_id]
 }
 
+# Verifies postgres without a subnet ID is rejected.
+run "postgres_without_subnet_id_rejected" {
+  command = plan
+
+  variables {
+    resources          = ["postgres"]
+    postgres_subnet_id = ""
+  }
+
+  expect_failures = [var.postgres_subnet_id]
+}
+
 # Verifies a destroy operation relaxes all three sibling-input validations,
 # so a plan can still be produced once cluster/azure-aks or
 # database/azure-postgres is gone.
@@ -121,5 +144,6 @@ run "destroy_operation_relaxes_sibling_input_validation" {
     cluster_name               = null
     oidc_issuer_url            = null
     postgres_resource_group_id = ""
+    postgres_subnet_id         = ""
   }
 }
