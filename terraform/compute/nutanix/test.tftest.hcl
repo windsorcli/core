@@ -206,3 +206,17 @@ run "empty_cluster_name" {
 
   expect_failures = [var.cluster_name]
 }
+
+# Verifies a guest with no reported address fails the apply.
+run "missing_guest_address" {
+  command = plan
+
+  override_data {
+    target = data.nutanix_virtual_machine.guest["controlplane"]
+    values = {
+      nic_list = []
+    }
+  }
+
+  expect_failures = [terraform_data.guest_addresses]
+}

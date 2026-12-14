@@ -81,8 +81,8 @@ No modules.
 
 | Name | Description |
 |------|-------------|
-| <a name="output_controlplanes"></a> [controlplanes](#output\_controlplanes) | Controlplane VMs formatted for cluster/talos (hostname, endpoint, node, config\_patches). Empty until Prism Central reports a guest address |
+| <a name="output_controlplanes"></a> [controlplanes](#output\_controlplanes) | Controlplane VMs formatted for cluster/talos (hostname, endpoint, node, config\_patches). |
 | <a name="output_instances"></a> [instances](#output\_instances) | Flat list of all VMs. Generic shape (name, hostname, ipv4, ipv6, status, type, image, role, instance\_id) matching compute/proxmox and compute/hyperv |
 | <a name="output_network_name"></a> [network\_name](#output\_network\_name) | Subnet the VMs are attached to |
-| <a name="output_workers"></a> [workers](#output\_workers) | Worker VMs formatted for cluster/talos (hostname, endpoint, node, config\_patches). Empty until Prism Central reports a guest address |
+| <a name="output_workers"></a> [workers](#output\_workers) | Worker VMs formatted for cluster/talos (hostname, endpoint, node, config\_patches). |
 <!-- END_TF_DOCS -->

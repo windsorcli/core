@@ -139,6 +139,18 @@ data "nutanix_virtual_machine" "guest" {
   depends_on = [time_sleep.guest_ipv4]
 }
 
+# The apply fails when any guest has no IPv4 address after ip_wait_duration.
+resource "terraform_data" "guest_addresses" {
+  lifecycle {
+    postcondition {
+      condition     = alltrue([for k, ip in local.instance_ips : ip != null])
+      error_message = "Prism Central reported no IPv4 address for: ${join(", ", [for k, ip in local.instance_ips : k if ip == null])}. Increase ip_wait_duration or check the subnet DHCP."
+    }
+  }
+
+  depends_on = [data.nutanix_virtual_machine.guest]
+}
+
 locals {
   instance_ips = {
     for k, v in data.nutanix_virtual_machine.guest : k => try(
