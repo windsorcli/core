@@ -1,0 +1,128 @@
+# platform-nutanix.yaml facet tests
+# Tests the Nutanix AHV compute platform with Talos cluster infrastructure.
+
+x-defaults:
+  network: &default-network
+    cidr_block: 10.10.0.0/24
+    dhcp: true
+    loadbalancer_ips:
+      start: "10.10.0.110"
+      end: "10.10.0.120"
+
+  cluster: &default-cluster
+    driver: talos
+    controlplanes:
+      count: 1
+    workers:
+      count: 0
+
+  nutanix: &default-nutanix
+    cluster: pe-01
+    subnet: vm-net
+
+  terraform-outputs: &default-terraform-outputs
+    compute:
+      controlplanes:
+        - endpoint: 10.10.0.10:50000
+          node: 10.10.0.10
+          hostname: controlplane
+          instance_id: "vm-1"
+          config_patches: ""
+      workers: []
+
+cases:
+  - name: nutanix minimal config creates compute cluster and gitops steps
+    values:
+      platform: nutanix
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      nutanix: *default-nutanix
+    terraformOutputs: *default-terraform-outputs
+    expect:
+      terraform:
+        - name: compute
+          path: compute/nutanix
+          parallelism: 1
+          inputs:
+            cluster_name: pe-01
+            subnet_name: vm-net
+            nic_model: VIRTIO
+        - name: cluster
+          path: cluster/talos
+          dependsOn:
+            - compute
+            - pki
+          inputs:
+            platform: metal
+            cluster_endpoint: https://10.10.0.10:6443
+        - name: gitops
+          path: gitops/flux
+          dependsOn:
+            - cluster
+
+  - name: nutanix nic_model and image_url flow to compute
+    values:
+      platform: nutanix
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      nutanix:
+        <<: *default-nutanix
+        nic_model: E1000
+        image_url: https://mirror.example.com/metal-amd64.iso
+    terraformOutputs: *default-terraform-outputs
+    expect:
+      terraform:
+        - name: compute
+          path: compute/nutanix
+          inputs:
+            nic_model: E1000
+            image_url: https://mirror.example.com/metal-amd64.iso
+
+  - name: nutanix without dhcp fails composition
+    values:
+      platform: nutanix
+      gateway:
+        enabled: false
+      network:
+        cidr_block: 10.10.0.0/24
+      cluster: *default-cluster
+      nutanix: *default-nutanix
+    expectError: true
+
+  - name: nutanix without a cluster name fails composition
+    values:
+      platform: nutanix
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      nutanix:
+        subnet: vm-net
+    expectError: true
+
+  - name: nutanix without a subnet name fails composition
+    values:
+      platform: nutanix
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      nutanix:
+        cluster: pe-01
+    expectError: true
+
+  - name: nutanix unknown key fails validation
+    values:
+      platform: nutanix
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      nutanix:
+        <<: *default-nutanix
+        storage_container: default
+    expectError: true

@@ -15,7 +15,7 @@ extensions baked in.
 
 ## Metal workers
 
-On `incus`, `proxmox`, `vsphere`, and `hyperv`, an entry in `cluster.workers.nodes` with `platform: metal` is a physical machine that joins beside the VM workers. Windsor does not create it. Boot the machine into Talos, give it a reserved address, and set `node` or `endpoint` so Windsor can apply the machine config. Control planes are always VMs.
+On `incus`, `proxmox`, `vsphere`, `hyperv`, and `nutanix`, an entry in `cluster.workers.nodes` with `platform: metal` is a physical machine that joins beside the VM workers. Windsor does not create it. Boot the machine into Talos, give it a reserved address, and set `node` or `endpoint` so Windsor can apply the machine config. Control planes are always VMs.
 
 | `values.yaml` key | Meaning |
 |---|---|

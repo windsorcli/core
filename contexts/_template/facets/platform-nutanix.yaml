@@ -1,0 +1,195 @@
+kind: Facet
+apiVersion: blueprints.windsorcli.dev/v1alpha1
+metadata:
+  name: nutanix
+  description: Nutanix AHV compute platform infrastructure
+
+when: "platform == 'nutanix' && cluster.driver == 'talos'"
+
+# Requires
+# =============================================================================
+requires:
+  - paths:
+      - nutanix.cluster
+    message: Set nutanix.cluster to the name of a Prism Element cluster.
+  - paths:
+      - nutanix.subnet
+    message: Set nutanix.subnet to the name of an existing subnet.
+  - when: network.dhcp != true
+    message: Set network.dhcp to true; Talos boots from the ISO in maintenance mode and takes its address from the subnet's DHCP.
+  - when: (cluster.controlplanes.count ?? 1) > 1
+    paths:
+      - cluster.endpoint
+    message: Several DHCP control planes share the API address in cluster.endpoint; pick one outside the DHCP scope.
+
+# Config
+# =============================================================================
+config:
+
+  - name: nutanix_effective
+    value:
+      cluster: "${nutanix.cluster}"
+      subnet: "${nutanix.subnet}"
+      nic_model: "${nutanix.nic_model ?? 'VIRTIO'}"
+      image_url: ${nutanix.image_url ?? null}
+      name_suffix: "${(id ?? '') != '' ? '-' + id : ''}"
+      # Stock Image Factory schematic, with no extensions.
+      talos_schematic_id: "376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba"
+
+  # One VM per control plane.
+  - name: nutanix_controlplanes
+    value:
+      nodes: >-
+        ${map(1..int(cluster.controlplanes.count ?? 1), fromPairs([
+          ["name", int(cluster.controlplanes.count ?? 1) > 1 ? "controlplane-" + string(#) : "controlplane"],
+          ["mac_address", cluster_node_addresses.controlplanes[# - 1].mac_address]
+        ]))}
+
+  # One VM per worker.
+  - name: nutanix_workers
+    value:
+      nodes: >-
+        ${(cluster.workers.count ?? 0) == 0 ? [] : map(1..int(cluster.workers.count), fromPairs([
+          ["name", int(cluster.workers.count) > 1 ? "worker-" + string(#) : "worker"],
+          ["mac_address", cluster_node_addresses.workers[# - 1].mac_address]
+        ]))}
+
+  # Installs and upgrades use the metal installer for the stock schematic.
+  - name: talos_common
+    value:
+      talos_platform: metal
+      common_patch:
+        machine:
+          install:
+            image: "${'factory.talos.dev/installer/' + nutanix_effective.talos_schematic_id + ':v' + talos.talos_version}"
+
+  # https://<first compute control plane host>:6443, or empty before compute has outputs.
+  - name: cluster_endpoint_fallback
+    value:
+      endpoint: >-
+        ${
+          len(terraform_output("compute", "controlplanes") ?? []) > 0
+          && terraform_output("compute", "controlplanes")[0].endpoint != null
+            ? "https://" + split(terraform_output("compute", "controlplanes")[0].endpoint, ":")[0] + ":6443"
+            : ""
+        }
+
+  # Compute's nodes, reduced to the node and endpoint fields.
+  - name: talos_node_targets
+    value:
+      controlplanes: >-
+        ${map(
+          len(terraform_output("compute", "controlplanes") ?? []) > 0
+            ? terraform_output("compute", "controlplanes")
+            : [],
+          fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint")))}
+      # Metal workers keep their install_image, overlay and platform.
+      workers: >-
+        ${concat(
+          map(
+            len(terraform_output("compute", "workers") ?? []) > 0
+              ? terraform_output("compute", "workers")
+              : [],
+            fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint"))),
+          map(metal_workers.entries, fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint" || get(#, 0) == "install_image" || get(#, 0) == "overlay" || get(#, 0) == "platform"))))}
+
+  # dns.private_domain falls back to dns.domain, then <id>.local.
+  - name: dns
+    when: (dns.private_domain ?? '') == '' && (dns.domain ?? '') != ''
+    value:
+      private_domain: "${dns.domain}"
+  - name: dns
+    when: (dns.private_domain ?? '') == '' && (dns.domain ?? '') == ''
+    value:
+      private_domain: "${(id ?? 'windsor') + '.local'}"
+
+# Terraform
+# =============================================================================
+terraform:
+
+  # Talos metal VMs booted from the Talos ISO, in maintenance mode.
+  # Connects to Prism Central through the NUTANIX_* environment variables.
+  - name: compute
+    path: compute/nutanix
+    parallelism: 1
+    inputs:
+      cluster_name: "${nutanix_effective.cluster}"
+      subnet_name: "${nutanix_effective.subnet}"
+      nic_model: "${nutanix_effective.nic_model}"
+      talos_version: "${talos.talos_version}"
+      image_url: ${nutanix_effective.image_url}
+      name_suffix: "${nutanix_effective.name_suffix}"
+      # One compute instance per node.
+      instances: >-
+        ${concat(
+          map(nutanix_controlplanes.nodes, fromPairs([
+            ["name", get(#, "name")],
+            ["role", "controlplane"],
+            ["mac_address", get(#, "mac_address")],
+            ["cpu", cluster_resources_effective.controlplanes.cpu],
+            ["memory", cluster_resources_effective.controlplanes.memory],
+            ["root_disk_size", cluster.controlplanes.root_disk_size ?? 30],
+            ["notes", "Talos control plane node"]
+          ])),
+          map(nutanix_workers.nodes, fromPairs([
+            ["name", get(#, "name")],
+            ["role", "worker"],
+            ["mac_address", get(#, "mac_address")],
+            ["cpu", cluster_resources_effective.workers.cpu],
+            ["memory", cluster_resources_effective.workers.memory],
+            ["root_disk_size", cluster.workers.root_disk_size ?? 50],
+            ["notes", "Talos worker node"]
+          ]))
+        )}
+
+  # Talos generates the cluster identity and applies each machineconfig over the maintenance-mode API.
+  - name: cluster
+    path: cluster/talos
+    dependsOn:
+      - compute
+      - pki
+    parallelism: 1
+    inputs:
+      # cluster.endpoint, else the first control plane's DHCP address from compute.
+      cluster_endpoint: "${(cluster.endpoint ?? '') != '' ? cluster.endpoint : cluster_endpoint_fallback.endpoint}"
+      vip_interface: "${cluster.vip == true ? {deviceSelector: {physical: true}, dhcp: true} : null}"
+      cluster_name: talos
+      talos_version: ${talos.talos_version}
+      upgrade_nodes: ${len(talos_common.extensions ?? []) == 0}
+      platform: metal
+      talos_schematic_id: ${nutanix_effective.talos_schematic_id}
+      # Compute's control planes.
+      controlplanes: >-
+        ${map(
+          len(terraform_output("compute", "controlplanes") ?? []) > 0
+            ? terraform_output("compute", "controlplanes")
+            : [],
+          let n = #; let x = #index < len(talos_node_devices.controlplane_patches) ? talos_node_devices.controlplane_patches[#index] : '';
+          x == '' ? n : fromPairs(concat(filter(toPairs(n), get(#, 0) != 'config_patches'),
+            [['config_patches', join(filter([get(n, 'config_patches') ?? '', x], # != ''), '\n---\n')]])))}
+      # Compute's workers, then the metal workers.
+      workers: >-
+        ${concat(
+          map(
+            len(terraform_output("compute", "workers") ?? []) > 0
+              ? terraform_output("compute", "workers")
+              : [],
+            let n = #; let x = #index < len(metal_workers.vm_extra) ? metal_workers.vm_extra[#index] : '';
+            x == '' ? n : fromPairs(concat(filter(toPairs(n), get(#, 0) != 'config_patches'),
+              [['config_patches', join(filter([get(n, 'config_patches') ?? '', x], # != ''), '\n---\n')]]))),
+          metal_workers.entries)}
+      common_config_patches: ${talos_common.common_config_patches}
+      controlplane_config_patches: ${talos_common.controlplane_config_patches}
+      worker_config_patches: ${talos_common.worker_config_patches}
+      controlplane_volumes: ${talos_common.controlplane_volumes ?? []}
+      worker_volumes: ${talos_common.worker_volumes ?? []}
+
+  - name: gitops
+    path: gitops/flux
+    dependsOn:
+      - cluster
+    inputs:
+      # Half the smaller of control plane CPU and memory, clamped to 4-10.
+      concurrency: ${max(4, min(floor(cluster_resources_effective.controlplanes.cpu / 2), floor(cluster_resources_effective.controlplanes.memory / 2), 10))}
+    # Skipped on destroy, since deleting the cluster removes Flux.
+    destroy: false

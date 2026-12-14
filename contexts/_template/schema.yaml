@@ -448,6 +448,7 @@ properties:
       - hyperv
       - vsphere
       - proxmox
+      - nutanix
     default: none
     description: Infrastructure platform. Selects the platform facet (cluster driver defaults, policy, PKI, telemetry, ingress, storage).
 
@@ -708,6 +709,29 @@ properties:
           Required when the datacenter has more than one host; leave unset
           only for single-host datacenters.
     description: VMware vSphere infrastructure configuration
+
+  # Nutanix AHV configuration, read only when platform == 'nutanix'.
+  nutanix:
+    type: object
+    additionalProperties: false
+    properties:
+      cluster:
+        type: string
+        minLength: 1
+        description: Name of the Prism Element cluster that hosts the VMs. Required.
+      subnet:
+        type: string
+        minLength: 1
+        description: Name of the existing subnet the VM NICs attach to. network.cidr_block describes it. Required.
+      nic_model:
+        type: string
+        default: VIRTIO
+        description: NIC model of each VM.
+      image_url:
+        type: string
+        pattern: "^https?://"
+        description: URL Prism Central downloads the Talos metal ISO from. Unset uses the siderolabs release for talos.talos_version. The host MUST serve TLS 1.2.
+    description: Nutanix AHV infrastructure configuration
 
   # Proxmox VE configuration, read only when platform == 'proxmox'.
   proxmox:
