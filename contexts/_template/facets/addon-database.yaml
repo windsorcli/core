@@ -105,6 +105,7 @@ terraform:
       cluster_name: ${terraform_output('cluster', 'cluster_name')}
       oidc_issuer_url: ${terraform_output('cluster', 'cluster_oidc_issuer_url')}
       postgres_resource_group_id: ${terraform_output('database', 'resource_group_id')}
+      postgres_subnet_id: ${terraform_output('network', 'azuredb_subnet_id')}
       resources:
         - postgres
 
