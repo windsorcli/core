@@ -45,6 +45,7 @@ access sets `image_url` to a local mirror.
 | Name | Version |
 |------|---------|
 | <a name="provider_nutanix"></a> [nutanix](#provider\_nutanix) | 2.5.1 |
+| <a name="provider_terraform"></a> [terraform](#provider\_terraform) | n/a |
 | <a name="provider_time"></a> [time](#provider\_time) | 0.14.2 |
 
 ## Modules
@@ -57,6 +58,7 @@ No modules.
 |------|------|
 | [nutanix_image.talos](https://registry.terraform.io/providers/nutanix/nutanix/2.5.1/docs/resources/image) | resource |
 | [nutanix_virtual_machine.instances](https://registry.terraform.io/providers/nutanix/nutanix/2.5.1/docs/resources/virtual_machine) | resource |
+| [terraform_data.guest_addresses](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
 | [time_sleep.guest_ipv4](https://registry.terraform.io/providers/hashicorp/time/0.14.2/docs/resources/sleep) | resource |
 | [nutanix_cluster.this](https://registry.terraform.io/providers/nutanix/nutanix/2.5.1/docs/data-sources/cluster) | data source |
 | [nutanix_subnet.this](https://registry.terraform.io/providers/nutanix/nutanix/2.5.1/docs/data-sources/subnet) | data source |
@@ -81,8 +83,8 @@ No modules.
 
 | Name | Description |
 |------|-------------|
-| <a name="output_controlplanes"></a> [controlplanes](#output\_controlplanes) | Controlplane VMs formatted for cluster/talos (hostname, endpoint, node, config\_patches). |
+| <a name="output_controlplanes"></a> [controlplanes](#output\_controlplanes) | Controlplane VMs formatted for cluster/talos (hostname, endpoint, node, config\_patches) |
 | <a name="output_instances"></a> [instances](#output\_instances) | Flat list of all VMs. Generic shape (name, hostname, ipv4, ipv6, status, type, image, role, instance\_id) matching compute/proxmox and compute/hyperv |
 | <a name="output_network_name"></a> [network\_name](#output\_network\_name) | Subnet the VMs are attached to |
-| <a name="output_workers"></a> [workers](#output\_workers) | Worker VMs formatted for cluster/talos (hostname, endpoint, node, config\_patches). |
+| <a name="output_workers"></a> [workers](#output\_workers) | Worker VMs formatted for cluster/talos (hostname, endpoint, node, config\_patches) |
 <!-- END_TF_DOCS -->
