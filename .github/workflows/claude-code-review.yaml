@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: claude-review-${{ github.event_name }}-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # The review step only READS the diff and WRITES two files:
 #   /tmp/summary-block.md      — sticky summary body (required)
 #   /tmp/review-comments.json  — inline findings, JSON array (optional)
@@ -24,20 +28,42 @@ jobs:
       github.event.pull_request.user.type != 'Bot' &&
       !contains(github.event.pull_request.labels.*.name, 'dependencies') &&
       !github.event.pull_request.draft
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       pr_number: ${{ github.event.pull_request.number }}
-      head_sha: ${{ github.event.pull_request.head.sha }}
+      head_sha: ${{ steps.head.outputs.head_sha }}
     steps:
+      # Empty head_sha when the event payload predates the live head.
+      - name: Resolve live PR head
+        id: head
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          HEAD_SHA=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq .head.sha)
+          if [ "$HEAD_SHA" != "$EVENT_HEAD_SHA" ]; then
+            echo "::notice::Event head $EVENT_HEAD_SHA is stale (live head $HEAD_SHA). The newer event reviews it."
+            exit 0
+          fi
+          echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.head.outputs.head_sha != ''
         with:
+          ref: ${{ steps.head.outputs.head_sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Fetch base ref
+        if: steps.head.outputs.head_sha != ''
         run: git fetch --depth=1 origin ${{ github.base_ref }}
       - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        if: steps.head.outputs.head_sha != ''
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_HEAD_SHA: ${{ steps.head.outputs.head_sha }}
           BASE_REF: ${{ github.base_ref }}
           GH_REPO: ${{ github.repository }}
         with:
@@ -108,7 +134,7 @@ jobs:
             --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Write"
             --disallowedTools WebSearch,WebFetch
       - name: Upload review output
-        if: always()
+        if: always() && steps.head.outputs.head_sha != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: review-output
