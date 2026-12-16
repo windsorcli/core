@@ -174,7 +174,7 @@ flux:
           - "${observability.dashboards == 'grafana' ? 'grafana/dashboards/logs/quickwit' : ''}"
           - "${observability.dashboards == 'grafana' ? 'grafana/dashboards/quickwit' : ''}"
         substitutions:
-          logs_retention: "${observability.logs_retention ?? '30 days'}"
+          logs_retention: "${observability.logs_retention ?? '7 days'}"
 
   # Elasticsearch and Kibana, with Kibana on the private route target.
   - name: observability
