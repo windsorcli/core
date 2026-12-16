@@ -314,8 +314,34 @@ cases:
               interval: 5m
               components:
                 - fluentd/outputs/quickwit
+                - quickwit/retention
                 - grafana/dashboards/logs/quickwit
                 - grafana/dashboards/quickwit
+              substitutions:
+                logs_retention: 30 days
+
+  - name: quickwit driver passes logs_retention to the retention job
+    values:
+      platform: metal
+      dns:
+        domain: quickwit.example.com
+      gateway:
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+      observability:
+        enabled: true
+        logs_driver: quickwit
+        logs_retention: 7 days
+    expect:
+      flux:
+        - name: observability
+          resources:
+            - components:
+                - quickwit/retention
+              substitutions:
+                logs_retention: 7 days
 
   # Full: elasticsearch driver. Addon overrides the telemetry flux: system (filebeat) via strategy: replace.
   - name: full config with elasticsearch driver creates ELK stack with filebeat

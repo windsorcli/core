@@ -1105,6 +1105,11 @@ properties:
           - elasticsearch
         default: quickwit
         description: Log storage driver (stdout for console output, quickwit for local storage, elasticsearch for ELK stack)
+      logs_retention:
+        type: string
+        pattern: '^[1-9][0-9]* (hours?|days?|weeks?)$'
+        default: 30 days
+        description: Age at which the quickwit log store expires logs and traces, such as "14 days".
       admin_password:
         type: string
         description: Grafana admin password

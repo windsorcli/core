@@ -1,0 +1,62 @@
+# Sets the retention policy on the indexes that Quickwit creates at startup.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: quickwit-retention
+  namespace: system-observability
+spec:
+  schedule: "23 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: quickwit-retention
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: retention
+              # artifact: type=image name=ghcr.io/windsorcli/utils
+              image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  status=0
+                  for index in otel-logs-v0_9 otel-traces-v0_9; do
+                    if ! current=$(curl -fsS "$API/$index"); then status=1; continue; fi
+                    if printf '%s' "$current" | jq -e '.index_config.retention.period == env.PERIOD' >/dev/null; then continue; fi
+                    # PUT replaces the whole index config.
+                    printf '%s' "$current" |
+                      jq '.index_config | .retention = {period: env.PERIOD, schedule: "hourly"}' |
+                      curl -fsS -o /dev/null -X PUT -H 'Content-Type: application/json' -d @- "$API/$index" || status=1
+                  done
+                  exit $status
+              env:
+                - name: API
+                  value: http://quickwit-indexer.system-observability.svc.cluster.local:7280/api/v1/indexes
+                - name: PERIOD
+                  value: "${logs_retention}"
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 64Mi
