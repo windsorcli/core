@@ -1,0 +1,118 @@
+---
+# Copies the metastore files from a metastore pod without the volume to quickwit-indexes.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: quickwit-metastore-copy
+  namespace: system-observability
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: quickwit-metastore-copy
+  namespace: system-observability
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [quickwit-metastore]
+    verbs: [get]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+  # Grants exec on every pod in system-observability.
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [get, create]
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: quickwit-metastore-copy
+  namespace: system-observability
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: quickwit-metastore-copy
+subjects:
+  - kind: ServiceAccount
+    name: quickwit-metastore-copy
+    namespace: system-observability
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: quickwit-metastore-copy
+  namespace: system-observability
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
+spec:
+  backoffLimit: 100
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: quickwit-metastore-copy
+    spec:
+      serviceAccountName: quickwit-metastore-copy
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: copy
+          # artifact: type=image name=docker.io/openebs/kubectl
+          image: docker.io/openebs/kubectl:1.32.4@sha256:9524faf8e3cefb47fa28244a5d15f95ec21a73d963273798e593e61f80712333
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              copied=$(kubectl get configmap quickwit-metastore-copied --ignore-not-found -o name)
+              [ -z "$copied" ] || exit 0
+              metastore=$(kubectl get deployment quickwit-metastore --ignore-not-found -o name)
+              if [ -n "$metastore" ]; then
+                claims=$(kubectl get "$metastore" -o jsonpath='{.spec.template.spec.volumes[*].persistentVolumeClaim.claimName}')
+                case " $claims " in
+                  *" quickwit-indexes "*) ;;
+                  *)
+                    kubectl exec "$metastore" -- tar -C /quickwit/qwdata/indexes -cf - . > /tmp/metastore.tar
+                    kubectl exec -i quickwit-indexer-0 -- tar -C /quickwit/qwdata/indexes -xf - < /tmp/metastore.tar
+                    ;;
+                esac
+              fi
+              kubectl create -f - <<'MARKER'
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: quickwit-metastore-copied
+                labels:
+                  reconcile.fluxcd.io/watch: Enabled
+              data:
+                values.yaml: "{}"
+              MARKER
+          env:
+            - name: HOME
+              value: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+      volumes:
+        - name: tmp
+          emptyDir: {}

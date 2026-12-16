@@ -8,6 +8,10 @@ metadata:
   name: quickwit
   namespace: system-observability
 spec:
+  # Holds the upgrade until the quickwit-metastore-copy Job creates this ConfigMap.
+  valuesFrom:
+    - kind: ConfigMap
+      name: quickwit-metastore-copied
   values:
     environment:
       QW_METASTORE_URI: file:///quickwit/qwdata/indexes

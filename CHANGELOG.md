@@ -5,20 +5,24 @@ for everything else are generated from merged PRs.
 
 ## Unreleased
 
-### Copy the Quickwit metastore to its volume before you upgrade
+### The upgrade copies the Quickwit metastore to its volume
 
 This applies to contexts with `observability.logs_driver: quickwit`. The
-metastore kept its files on the pod's temporary disk, so the upgrade starts
-a metastore that cannot find earlier logs. Copy the files to the
-`quickwit-indexes` volume first:
+metastore kept its files on the pod's temporary disk. The
+`quickwit-metastore-copy` Job copies them to the `quickwit-indexes` volume,
+and Quickwit upgrades after the copy succeeds. Search cannot find logs that
+Quickwit indexes between the copy and the metastore restart.
+
+The Job's service account can exec into any pod in `system-observability`.
+The minor release after this one removes the Job. Upgrade through this release
+first, or search loses the logs indexed before the upgrade.
+
+If the Job cannot succeed, this command starts the upgrade without the copy,
+and search loses the earlier logs:
 
 ```sh
-kubectl -n system-observability exec deploy/quickwit-metastore -- tar -C /quickwit/qwdata/indexes -cf - . |
-  kubectl -n system-observability exec -i quickwit-indexer-0 -- tar -C /quickwit/qwdata/indexes -xf -
+kubectl -n system-observability create configmap quickwit-metastore-copied --from-literal=values.yaml='{}'
 ```
-
-Upgrade immediately after the copy. Search cannot find logs that Quickwit
-indexes between the copy and the metastore restart.
 
 The volume can also hold split files that no index lists, left by the
 janitor and by earlier metastore restarts. Quickwit does not remove them.
