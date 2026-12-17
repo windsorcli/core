@@ -24,7 +24,7 @@ packages:
   - name: docker/compose@v5.8.1
   - name: aws/aws-cli@2.43.4
   - name: helm/helm@v4.3.3
-  - name: fluxcd/flux2@v2.10.1
+  - name: fluxcd/flux2@v2.10.2
   - name: controlplaneio-fluxcd/flux-operator@v0.64.1
   - name: hashicorp/vault@v2.2.2
   - name: derailed/k9s@v0.60.0
