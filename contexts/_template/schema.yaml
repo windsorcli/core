@@ -1109,7 +1109,7 @@ properties:
         type: string
         pattern: '^[1-9][0-9]* (hours?|days?|weeks?)$'
         default: 7 days
-        description: Age at which the quickwit log store expires logs and traces, such as "14 days".
+        description: Age at which the quickwit log store expires logs, such as "14 days".
       admin_password:
         type: string
         description: Grafana admin password
