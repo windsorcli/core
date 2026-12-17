@@ -231,7 +231,7 @@ Helm release of the Quickwit chart in `system-observability`. Search-optimized l
 | `pvc` | `observability.logs_driver == 'quickwit'` | PVC for the quickwit indexer's staging data. Bound by `csi`'s default StorageClass. |
 | `prometheus` | `observability.logs_driver == 'quickwit'` | ServiceMonitor for quickwit metrics. |
 
-The `quickwit` component also includes a CronJob that sets a retention policy on `otel-logs-v0_9` and `otel-traces-v0_9`, the indexes Quickwit creates at startup without one. It runs at 23 minutes past each hour and updates an index only when its period differs from `observability.logs_retention` (default `7 days`). Quickwit evaluates the policy hourly and expires a split once all of its documents are older than the period. A new or changed period therefore takes up to two hours to apply, including on existing indexes.
+The `quickwit` component also includes a Job that sets a retention policy on `otel-logs-v0_9` and `otel-traces-v0_9`, the indexes Quickwit creates at startup without one. The Job waits for each index, then updates it when its period differs from `observability.logs_retention` (default `7 days`). Flux recreates the Job when the period changes. Quickwit evaluates the policy hourly and expires a split once all of its documents are older than the period, so a new period takes up to an hour to apply after the Job finishes.
 
 ### `elasticsearch`
 
