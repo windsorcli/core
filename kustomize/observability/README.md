@@ -98,14 +98,13 @@ flowchart LR
       - quickwit/pvc
       - quickwit/prometheus
       - grafana/quickwit
+    substitutions:
+      logs_retention: 7 days
   resources:
     - dependsOn: [telemetry-resources]
       components:
         - fluentd/outputs/quickwit
-        - quickwit/retention
         - grafana/dashboards/logs/quickwit
-      substitutions:
-        logs_retention: 7 days
 ```
 
 The production default: a search-optimized store backed by object
@@ -165,7 +164,7 @@ and Kibana is exposed through the cluster Gateway.
 | `date_interval_minute` | `grafana` is enabled | Grafana minute-granularity timestamp format. |
 | `date_interval_hour` | `grafana` is enabled | Grafana hour-granularity timestamp format. |
 | `date_interval_day` | `grafana` is enabled | Grafana day-granularity timestamp format. |
-| `logs_retention` | `quickwit/retention` is enabled | Age at which the Quickwit indexes expire splits. Sourced from `observability.logs_retention`; defaults to `7 days`. |
+| `logs_retention` | `quickwit` is enabled | Age at which the Quickwit indexes expire splits. Sourced from `observability.logs_retention`; defaults to `7 days`. |
 
 ## Components
 
@@ -232,11 +231,7 @@ Helm release of the Quickwit chart in `system-observability`. Search-optimized l
 | `pvc` | `observability.logs_driver == 'quickwit'` | PVC for the quickwit indexer's staging data. Bound by `csi`'s default StorageClass. |
 | `prometheus` | `observability.logs_driver == 'quickwit'` | ServiceMonitor for quickwit metrics. |
 
-### `quickwit/retention`
-
-_Enabled when `observability.logs_driver == 'quickwit'`._
-
-CronJob that sets a retention policy on `otel-logs-v0_9` and `otel-traces-v0_9`, the indexes Quickwit creates at startup without one. It runs at 23 minutes past each hour and updates an index only when its period differs from `observability.logs_retention` (default `7 days`). Quickwit evaluates the policy hourly and expires a split once all of its documents are older than the period. A new or changed period therefore takes up to two hours to apply, including on existing indexes.
+The `quickwit` component also includes a CronJob that sets a retention policy on `otel-logs-v0_9` and `otel-traces-v0_9`, the indexes Quickwit creates at startup without one. It runs at 23 minutes past each hour and updates an index only when its period differs from `observability.logs_retention` (default `7 days`). Quickwit evaluates the policy hourly and expires a split once all of its documents are older than the period. A new or changed period therefore takes up to two hours to apply, including on existing indexes.
 
 ### `elasticsearch`
 

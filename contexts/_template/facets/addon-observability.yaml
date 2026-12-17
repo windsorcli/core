@@ -163,6 +163,8 @@ flux:
         - quickwit/prometheus
         - "${observability.dashboards == 'grafana' ? 'grafana/quickwit' : ''}"
         - "${chart_registry != '' ? 'quickwit/chart-registry' : ''}"
+      substitutions:
+        logs_retention: "${observability.logs_retention ?? '7 days'}"
     resources:
       - dependsOn:
           - telemetry-resources
@@ -170,11 +172,8 @@ flux:
         interval: 5m
         components:
           - fluentd/outputs/quickwit
-          - quickwit/retention
           - "${observability.dashboards == 'grafana' ? 'grafana/dashboards/logs/quickwit' : ''}"
           - "${observability.dashboards == 'grafana' ? 'grafana/dashboards/quickwit' : ''}"
-        substitutions:
-          logs_retention: "${observability.logs_retention ?? '7 days'}"
 
   # Elasticsearch and Kibana, with Kibana on the private route target.
   - name: observability
