@@ -8,7 +8,7 @@ variable "flux_operator_version" {
   description = "The version of the flux-operator Helm chart to install"
   type        = string
   # artifact: type=chart name=flux-operator repo=oci://ghcr.io/controlplaneio-fluxcd/charts
-  default = "0.63.1"
+  default = "0.65.0"
 
   validation {
     condition     = can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+$", var.flux_operator_version))
@@ -20,7 +20,7 @@ variable "flux_instance_version" {
   description = "The version of the flux-instance Helm chart to install"
   type        = string
   # artifact: type=chart name=flux-instance repo=oci://ghcr.io/controlplaneio-fluxcd/charts
-  default = "0.63.1"
+  default = "0.65.0"
 
   validation {
     condition     = can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+$", var.flux_instance_version))
@@ -32,7 +32,7 @@ variable "flux_version" {
   description = "The Flux distribution version the operator installs (FluxInstance spec.distribution.version)"
   type        = string
   # renovate: datasource=github-releases depName=flux package=fluxcd/flux2
-  default = "2.10.1"
+  default = "2.10.2"
 
   validation {
     condition     = can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+$", var.flux_version))
@@ -68,7 +68,7 @@ variable "operator_image_tag" {
   description = "Tag of the flux-operator image, with its digest."
   type        = string
   # artifact: type=image name=ghcr.io/controlplaneio-fluxcd/flux-operator
-  default  = "v0.63.1@sha256:460cc140dba2958261b05466acca40dfbee3addd1a6c33b885c1cd4e4e5d0489"
+  default  = "v0.65.0@sha256:5621f0e4df2aa9864ca3419ab60a288d7ccc413d546e72d21eb29d037bc2c464"
   nullable = false
 }
 
@@ -89,13 +89,13 @@ variable "controller_image_tags" {
   type        = map(string)
   default = {
     # artifact: type=image name=ghcr.io/fluxcd/source-controller
-    "source-controller" = "v1.10.2@sha256:1405a9e460833df9aff920664243c0df271f42be05e0bf38db31d2b7e9ebbaab"
+    "source-controller" = "v1.10.3@sha256:bd319b86a104e1e9ead3b72031f6c34effb667d05392e5ac6dda2b3ada53637d"
     # artifact: type=image name=ghcr.io/fluxcd/kustomize-controller
-    "kustomize-controller" = "v1.10.2@sha256:e122808057ef0f6a3cb7fbd8e256b5a528d8a59f41d237f2d6664f54481c26d9"
+    "kustomize-controller" = "v1.10.3@sha256:1602681c9415de22d3dd9164b9e12713716e82856e1010c383b5f6dd3d5ccf4d"
     # artifact: type=image name=ghcr.io/fluxcd/helm-controller
-    "helm-controller" = "v1.7.2@sha256:cc944eff709767f9a4d22de6b52dfa330f872962465868ed7787320b056b84f8"
+    "helm-controller" = "v1.7.3@sha256:c242ddc0cc273b3c9c40081e67245c5f3e943f24276792938a3185418f9d4ebd"
     # artifact: type=image name=ghcr.io/fluxcd/notification-controller
-    "notification-controller" = "v1.10.1@sha256:229b0685768aec0adf7f0d9536890c93bcffc06b17336e1c1fdd4372c4c27dca"
+    "notification-controller" = "v1.10.2@sha256:74d21c931e072ab5ec8880f4b83a1cc3d243e530b20633183deea125a1069098"
     # artifact: type=image name=ghcr.io/fluxcd/image-reflector-controller
     "image-reflector-controller" = "v1.3.1@sha256:2b9bc474a0f806353e2367fad5cb1e05962c8c8f697979201446aa612b4cc532"
     # artifact: type=image name=ghcr.io/fluxcd/image-automation-controller
