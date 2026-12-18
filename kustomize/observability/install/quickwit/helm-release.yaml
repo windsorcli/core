@@ -55,7 +55,7 @@ spec:
     seed:
       indexes:
         - version: 0.8
-          index_id: logs
+          index_id: logs-cluster
           doc_mapping:
             mode: strict
             timestamp_field: timestamp_nanos

@@ -7,5 +7,5 @@ metadata:
 spec:
   outputs:
     - http:
-        endpoint: http://quickwit-indexer.system-observability.svc.cluster.local:7280/api/v1/logs/ingest
+        endpoint: http://quickwit-indexer.system-observability.svc.cluster.local:7280/api/v1/logs-cluster/ingest
         contentType: application/json
