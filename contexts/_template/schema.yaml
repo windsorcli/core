@@ -1110,6 +1110,11 @@ properties:
         pattern: '^[1-9][0-9]* (hours?|days?|weeks?)$'
         default: 7 days
         description: Age at which the quickwit log store expires logs, such as "14 days".
+      logs_volume_size:
+        type: string
+        pattern: '^[1-9][0-9]*(Gi|Ti)$'
+        default: 10Gi
+        description: Size of the quickwit index volume, such as "50Gi". The volume can grow but not shrink.
       admin_password:
         type: string
         description: Grafana admin password

@@ -309,6 +309,7 @@ cases:
               - grafana/quickwit
             substitutions:
               logs_retention: 7 days
+              logs_volume_size: 10Gi
           resources:
             - dependsOn:
                 - telemetry-resources
@@ -319,7 +320,7 @@ cases:
                 - grafana/dashboards/logs/quickwit
                 - grafana/dashboards/quickwit
 
-  - name: quickwit driver passes logs_retention to the retention job
+  - name: quickwit driver passes logs_retention and logs_volume_size to the install tier
     values:
       platform: metal
       dns:
@@ -333,12 +334,14 @@ cases:
         enabled: true
         logs_driver: quickwit
         logs_retention: 14 days
+        logs_volume_size: 50Gi
     expect:
       flux:
         - name: observability
           install:
             substitutions:
               logs_retention: 14 days
+              logs_volume_size: 50Gi
 
   # Full: elasticsearch driver. Addon overrides the telemetry flux: system (filebeat) via strategy: replace.
   - name: full config with elasticsearch driver creates ELK stack with filebeat
