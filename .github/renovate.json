@@ -3,6 +3,7 @@
   "extends": [
     "config:recommended",
     "github>aquaproj/aqua-renovate-config#2.15.0",
+    "docker:pinDigests",
     ":dependencyDashboard"
   ],
   "gitIgnoredAuthors": [
@@ -251,10 +252,10 @@
       "enabled": false
     },
     {
-      "description": "Track windsorcli/action@main for edge validation; don't pin or update",
+      "description": "Keep the windsorcli/action SHA pins, which follow main, current without the release-age wait",
       "matchManagers": ["github-actions"],
-      "matchPackageNames": ["windsorcli/action"],
-      "enabled": false
+      "matchPackageNames": ["windsorcli/action", "windsorcli/action/**"],
+      "minimumReleaseAge": null
     },
     {
       "description": [
