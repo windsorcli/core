@@ -15,14 +15,14 @@ brings up via the Talos API.
 | Name | Version |
 |------|---------|
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.12.2 |
-| <a name="requirement_docker"></a> [docker](#requirement\_docker) | 4.6.0 |
+| <a name="requirement_docker"></a> [docker](#requirement\_docker) | 4.7.0 |
 | <a name="requirement_external"></a> [external](#requirement\_external) | 2.4.2 |
 
 ## Providers
 
 | Name | Version |
 |------|---------|
-| <a name="provider_docker"></a> [docker](#provider\_docker) | 4.6.0 |
+| <a name="provider_docker"></a> [docker](#provider\_docker) | 4.7.0 |
 | <a name="provider_external"></a> [external](#provider\_external) | 2.4.2 |
 
 ## Modules
@@ -33,10 +33,10 @@ No modules.
 
 | Name | Type |
 |------|------|
-| [docker_container.containers](https://registry.terraform.io/providers/kreuzwerker/docker/4.6.0/docs/resources/container) | resource |
-| [docker_image.instances](https://registry.terraform.io/providers/kreuzwerker/docker/4.6.0/docs/resources/image) | resource |
-| [docker_network.main](https://registry.terraform.io/providers/kreuzwerker/docker/4.6.0/docs/resources/network) | resource |
-| [docker_volume.named](https://registry.terraform.io/providers/kreuzwerker/docker/4.6.0/docs/resources/volume) | resource |
+| [docker_container.containers](https://registry.terraform.io/providers/kreuzwerker/docker/4.7.0/docs/resources/container) | resource |
+| [docker_image.instances](https://registry.terraform.io/providers/kreuzwerker/docker/4.7.0/docs/resources/image) | resource |
+| [docker_network.main](https://registry.terraform.io/providers/kreuzwerker/docker/4.7.0/docs/resources/network) | resource |
+| [docker_volume.named](https://registry.terraform.io/providers/kreuzwerker/docker/4.7.0/docs/resources/volume) | resource |
 | [external_external.docker_host](https://registry.terraform.io/providers/hashicorp/external/2.4.2/docs/data-sources/external) | data source |
 | [external_external.unprefixed_volumes](https://registry.terraform.io/providers/hashicorp/external/2.4.2/docs/data-sources/external) | data source |
 
