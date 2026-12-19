@@ -1,0 +1,31 @@
+# =============================================================================
+# check-substitution-defaults composite action
+# =============================================================================
+# Fails when a pull request adds a bare ${var} substitution under a top-level
+# directory of `path`. A directory passes when each bare variable it uses
+# already appeared bare in that directory on the merge base with `base-ref`.
+# `$${...}` is ignored. Defaults are the forms ${var:-x}, ${var:=x}, ${var-x},
+# and ${var=x}. The checkout MUST have the full history (fetch-depth: 0).
+#
+# Call it from another repository:
+#   uses: windsorcli/core/.github/actions/check-substitution-defaults@<ref>
+name: Check substitution defaults
+description: Fail when a change adds a ${var} substitution with no default.
+
+inputs:
+  base-ref:
+    description: Git ref of the pull request base, such as origin/main.
+    default: origin/main
+  path:
+    description: Directory whose child directories are checked.
+    default: kustomize
+
+runs:
+  using: composite
+  steps:
+    - name: Check new substitutions have defaults
+      shell: bash
+      env:
+        BASE_REF: ${{ inputs.base-ref }}
+        CHECK_PATH: ${{ inputs.path }}
+      run: python3 "${{ github.action_path }}/check.py" --base "$BASE_REF" --path "$CHECK_PATH"

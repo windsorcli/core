@@ -178,6 +178,24 @@ jobs:
           category: checkov-kustomize
 
   # ===========================================================================
+  # Substitution defaults
+  # ===========================================================================
+  substitution-defaults:
+    name: Substitution defaults
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check new substitutions have defaults
+        uses: ./.github/actions/check-substitution-defaults
+        with:
+          base-ref: origin/${{ github.base_ref }}
+
+  # ===========================================================================
   # Unit Tests
   # ===========================================================================
   tests:
