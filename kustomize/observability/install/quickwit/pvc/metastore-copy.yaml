@@ -62,13 +62,13 @@ spec:
       restartPolicy: OnFailure
       securityContext:
         runAsNonRoot: true
-        runAsUser: 1001
+        runAsUser: 65532
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: copy
-          # artifact: type=image name=docker.io/openebs/kubectl
-          image: docker.io/openebs/kubectl:1.32.4@sha256:9524faf8e3cefb47fa28244a5d15f95ec21a73d963273798e593e61f80712333
+          # artifact: type=image name=ghcr.io/windsorcli/utils
+          image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
           command: ["/bin/sh", "-c"]
           args:
             - |
