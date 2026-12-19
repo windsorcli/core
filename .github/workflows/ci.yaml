@@ -68,7 +68,7 @@ jobs:
 
       - name: Run yamllint
         run: |
-          pip install yamllint
+          pip install --require-hashes -r .github/requirements/yamllint.txt
           yamllint .
 
       - name: Run shellcheck
@@ -219,7 +219,7 @@ jobs:
 
       - name: Install Windsor CLI
         if: matrix.terraform == 'min'
-        uses: windsorcli/action@main
+        uses: windsorcli/action@94710676b47e8203e2b8a5f18f1e2f08e4b4cf62 # main
         with:
           ref: main
           context: local
@@ -420,7 +420,7 @@ jobs:
       # Windsor install + image cache
       # -----------------------------------------------------------------------
       - name: Install Windsor CLI
-        uses: windsorcli/action@main
+        uses: windsorcli/action@94710676b47e8203e2b8a5f18f1e2f08e4b4cf62 # main
         with:
           ref: main
           context: ${{ matrix.name }}
@@ -527,7 +527,7 @@ jobs:
         id: fill_registry
         if: matrix.mode == 'registry'
         timeout-minutes: 60
-        uses: windsorcli/action/mirror@main
+        uses: windsorcli/action/mirror@94710676b47e8203e2b8a5f18f1e2f08e4b4cf62 # main
         with:
           charts-to: charts.test:5000/windsor
           push-host: ${{ steps.prepare_registry.outputs.ip }}:5000
@@ -946,7 +946,7 @@ jobs:
           tools: terraform
 
       - name: Install Windsor CLI
-        uses: windsorcli/action@main
+        uses: windsorcli/action@94710676b47e8203e2b8a5f18f1e2f08e4b4cf62 # main
         with:
           ref: main
           context: local
