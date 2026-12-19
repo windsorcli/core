@@ -28,13 +28,15 @@ on:
 
 permissions:
   contents: read
-  packages: write
-  id-token: write
 
 jobs:
   image:
     name: Build
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
     env:
       DIR: images/${{ inputs.name }}
       REPO: ghcr.io/windsorcli/${{ inputs.name }}
