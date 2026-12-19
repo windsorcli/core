@@ -64,7 +64,7 @@
       }
     ]
   },
-  "description": "Unified logs overview from Quickwit (otel-logs-v0_9)",
+  "description": "Unified logs overview from the Quickwit logs-cluster index",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 0,

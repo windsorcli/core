@@ -98,6 +98,9 @@ flowchart LR
       - quickwit/pvc
       - quickwit/prometheus
       - grafana/quickwit
+    substitutions:
+      logs_retention: 7 days
+      logs_volume_size: 10Gi
   resources:
     - dependsOn: [telemetry-resources]
       components:
@@ -162,6 +165,8 @@ and Kibana is exposed through the cluster Gateway.
 | `date_interval_minute` | `grafana` is enabled | Grafana minute-granularity timestamp format. |
 | `date_interval_hour` | `grafana` is enabled | Grafana hour-granularity timestamp format. |
 | `date_interval_day` | `grafana` is enabled | Grafana day-granularity timestamp format. |
+| `logs_retention` | `quickwit` is enabled | Age at which the Quickwit logs-cluster index expires splits. Sourced from `observability.logs_retention`; defaults to `7 days`. |
+| `logs_volume_size` | `quickwit/pvc` is enabled | Size of the `quickwit-indexes` volume. Sourced from `observability.logs_volume_size`; defaults to `10Gi`. |
 
 ## Components
 
@@ -227,6 +232,10 @@ Helm release of the Quickwit chart in `system-observability`. Search-optimized l
 |---|---|---|
 | `pvc` | `observability.logs_driver == 'quickwit'` | PVC for the quickwit indexer's staging data. Bound by `csi`'s default StorageClass. |
 | `prometheus` | `observability.logs_driver == 'quickwit'` | ServiceMonitor for quickwit metrics. |
+
+The `quickwit` component declares the `logs-cluster` index in the HelmRelease `seed.indexes` with the OTEL logs mapping and a retention policy from `observability.logs_retention` (default `7 days`), and turns off Quickwit's built-in OTLP endpoint and its default indexes. A bootstrap job creates the index or updates it in place on each install and upgrade. Quickwit evaluates retention hourly and expires a split once all of its documents are older than the period. To add an index, append an entry to `seed.indexes`.
+
+The volume needs roughly the daily ingest times the retention days, plus headroom for merges. To measure the daily ingest, run `du -sh /quickwit/qwdata/indexes/logs-cluster` in the indexer pod after a few days of traffic and divide by the days elapsed. `observability.logs_volume_size` can enlarge the volume when the storage class allows expansion, and cannot reduce it.
 
 ### `elasticsearch`
 

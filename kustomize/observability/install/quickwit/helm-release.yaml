@@ -35,3 +35,97 @@ spec:
       RUST_LOG: "info,quickwit_search::leaf=warn,quickwit_search::root=warn,quickwit_indexing::actors=warn,tantivy=warn,hyper=warn,h2=warn,tower=warn"
     searcher:
       replicaCount: 1
+    config:
+      indexer:
+        enable_otlp_endpoint: false
+    bootstrap:
+      enabled: true
+      indexes:
+        command:
+          - /bin/bash
+          - -c
+          - |
+            set -eu
+            for file in /quickwit/*.yaml; do
+              index=$(basename "$file" .yaml)
+              if [ "$index" != node ]; then
+                quickwit --yes index update --create --index "$index" --index-config "$file" --endpoint $${QW_CLUSTER_ENDPOINT}
+              fi
+            done
+    seed:
+      indexes:
+        - version: 0.8
+          index_id: logs-cluster
+          doc_mapping:
+            mode: strict
+            timestamp_field: timestamp_nanos
+            field_mappings:
+              - name: timestamp_nanos
+                type: datetime
+                input_formats: [unix_timestamp]
+                output_format: unix_timestamp_nanos
+                indexed: false
+                fast: true
+                fast_precision: milliseconds
+              - name: observed_timestamp_nanos
+                type: datetime
+                input_formats: [unix_timestamp]
+                output_format: unix_timestamp_nanos
+              - name: service_name
+                type: text
+                tokenizer: raw
+                fast: true
+              - name: severity_text
+                type: text
+                tokenizer: raw
+                fast: true
+              - name: severity_number
+                type: u64
+                fast: true
+              - name: body
+                type: json
+                tokenizer: default
+              - name: attributes
+                type: json
+                tokenizer: raw
+                fast: true
+              - name: dropped_attributes_count
+                type: u64
+                indexed: false
+              - name: trace_id
+                type: bytes
+                input_format: hex
+                output_format: hex
+              - name: span_id
+                type: bytes
+                input_format: hex
+                output_format: hex
+              - name: trace_flags
+                type: u64
+                indexed: false
+              - name: resource_attributes
+                type: json
+                tokenizer: raw
+                fast: true
+              - name: resource_dropped_attributes_count
+                type: u64
+                indexed: false
+              - name: scope_name
+                type: text
+                indexed: false
+              - name: scope_version
+                type: text
+                indexed: false
+              - name: scope_attributes
+                type: json
+                indexed: false
+              - name: scope_dropped_attributes_count
+                type: u64
+                indexed: false
+          indexing_settings:
+            commit_timeout_secs: 5
+          search_settings:
+            default_search_fields: [body.message]
+          retention:
+            period: "${logs_retention}"
+            schedule: hourly

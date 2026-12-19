@@ -163,6 +163,9 @@ flux:
         - quickwit/prometheus
         - "${observability.dashboards == 'grafana' ? 'grafana/quickwit' : ''}"
         - "${chart_registry != '' ? 'quickwit/chart-registry' : ''}"
+      substitutions:
+        logs_retention: "${observability.logs_retention ?? '7 days'}"
+        logs_volume_size: "${observability.logs_volume_size ?? '10Gi'}"
     resources:
       - dependsOn:
           - telemetry-resources
