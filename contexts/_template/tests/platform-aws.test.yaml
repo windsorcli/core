@@ -62,7 +62,7 @@ cases:
               - aws-ebs
       crds:
         # renovate: datasource=helm depName=aws-load-balancer-controller package=aws-load-balancer-controller helmRepo=https://aws.github.io/eks-charts
-        - aws-load-balancer-controller-3.6.2
+        - aws-load-balancer-controller-3.8.0
 
   # Regression: workstation.runtime must not activate option-workstation on AWS.
   # If option-workstation applied, it would replace provider gitops inputs and set local dev defaults.
@@ -1006,7 +1006,7 @@ cases:
         - name: lb
         - name: compute
       crds:
-        - aws-load-balancer-controller-3.6.0
+        - aws-load-balancer-controller-3.8.0
 
   - name: talos on aws rejects cluster.pools
     values:
