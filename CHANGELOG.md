@@ -5,6 +5,30 @@ for everything else are generated from merged PRs.
 
 ## Unreleased
 
+### Quickwit keeps its metastore on the index volume
+
+This applies to contexts with `observability.logs_driver: quickwit`. The
+metastore now stores its files on the `quickwit-indexes` volume instead of
+the pod's temporary disk. An existing deployment loses the index definitions
+the old metastore held, so search cannot find logs indexed before the upgrade.
+
+The volume can also hold split files that no index lists, left by the
+janitor and by earlier metastore restarts. Quickwit does not remove them.
+To delete the unlisted files that are more than an hour old, run this after
+the upgrade. The logs in those files are lost permanently.
+
+```sh
+kubectl -n system-observability exec quickwit-indexer-0 -- sh -c '
+  cd /quickwit/qwdata/indexes
+  for m in */metastore.json; do
+    grep -q split_id "$m" || continue
+    find "${m%/*}" -name "*.split" -mmin +60 | while read -r f; do
+      id=$(basename "$f" .split)
+      grep -q "\"$id\"" "$m" || rm -v "$f"
+    done
+  done'
+```
+
 ### The cluster CA is always installed
 
 Every context now runs the `pki/ca` Terraform step and installs
