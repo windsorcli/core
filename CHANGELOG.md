@@ -5,24 +5,12 @@ for everything else are generated from merged PRs.
 
 ## Unreleased
 
-### The upgrade copies the Quickwit metastore to its volume
+### Quickwit keeps its metastore on the index volume
 
 This applies to contexts with `observability.logs_driver: quickwit`. The
-metastore kept its files on the pod's temporary disk. The
-`quickwit-metastore-copy` Job copies them to the `quickwit-indexes` volume,
-and Quickwit upgrades after the copy succeeds. Search cannot find logs that
-Quickwit indexes between the copy and the metastore restart.
-
-The Job's service account can exec into any pod in `system-observability`.
-The minor release after this one removes the Job. Upgrade through this release
-first, or search loses the logs indexed before the upgrade.
-
-If the Job cannot succeed, this command starts the upgrade without the copy,
-and search loses the earlier logs:
-
-```sh
-kubectl -n system-observability create configmap quickwit-metastore-copied --from-literal=values.yaml='{}'
-```
+metastore now stores its files on the `quickwit-indexes` volume instead of
+the pod's temporary disk. An existing deployment loses the index definitions
+the old metastore held, so search cannot find logs indexed before the upgrade.
 
 The volume can also hold split files that no index lists, left by the
 janitor and by earlier metastore restarts. Quickwit does not remove them.
