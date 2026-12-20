@@ -1,0 +1,26 @@
+# Facets each CI leg enables: base plus the leg's own list.
+base:
+  - platform-base
+  - platform-docker
+  - option-workstation
+  - option-single-node
+  - option-dev
+  - option-gateway
+  - option-storage
+  - config-talos
+  - addon-private-dns
+monk:
+  - option-cni
+  - option-backend
+  - addon-identity
+  - addon-mqtt
+  - addon-observability
+  - addon-database
+brodie:
+  - option-cni
+  - addon-observability
+  - addon-database
+virt:
+  - option-cni
+  - addon-virtualization
+butcher: []

@@ -32,7 +32,7 @@ spec:
           registry: docker.io
           repository: longhornio/longhorn-engine
           # artifact: type=image name=docker.io/longhornio/longhorn-engine
-          tag: v1.13.0@sha256:b0cc5090889d57705acd69c5106492992e84560170ac3bec4a1cc8dd3fe83ca6
+          tag: v1.13.1@sha256:292e7aedc43c47c5a8d2625b8ec84287cce455c1d864c8a869d0a10b38d0342d
         manager:
           registry: docker.io
           repository: longhornio/longhorn-manager
@@ -57,7 +57,7 @@ spec:
           registry: docker.io
           repository: longhornio/backing-image-manager
           # artifact: type=image name=docker.io/longhornio/backing-image-manager
-          tag: v1.13.0@sha256:49779b9a8ab535f1e86d224f8e2eb5c2c3713b8f1783403fe00612a75de2b3b8
+          tag: v1.13.1@sha256:83cf117fd4e8d78cd6c1a671f879af6ca3d0fbed1e1ec05bda2b819f1f0fa97d
         supportBundleKit:
           registry: docker.io
           repository: longhornio/support-bundle-kit

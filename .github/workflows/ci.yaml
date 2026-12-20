@@ -224,7 +224,7 @@ jobs:
 
       - name: Install Windsor CLI
         if: matrix.terraform == 'min'
-        uses: windsorcli/action@923d12e090bd03844a2183c8a2fa9917c1950c47 # main
+        uses: windsorcli/action@d96545536f9fce2537e62027cc8d9ce72b5427a3 # main
         with:
           ref: main
           context: local
@@ -346,6 +346,8 @@ jobs:
   # monk (fresh, identity, mqtt, lean),
   # brodie (upgrade), butcher (registry, flannel and envoy),
   # virt (virtualization, boots a guest when KubeVirt files change).
+  # tests/e2e/legs.yaml lists the facets each context enables. The Chainsaw e2e
+  # step runs the tests under tests/e2e/ whose facet label is in that list.
   integration:
     name: Integration (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -374,8 +376,8 @@ jobs:
           if [ "${{ matrix.mode }}" = "virtualization" ]; then
             git fetch --depth=1 origin main
             if git diff --quiet FETCH_HEAD HEAD -- kustomize/virtualization contexts/virt \
-              contexts/_template/facets/addon-virtualization.yaml .github/scripts/boot-guest.sh .github/workflows/ci.yaml; then
-              echo "No virtualization changes. Skipping the guest boot test."
+              contexts/_template/facets/addon-virtualization.yaml tests/e2e .github/workflows/ci.yaml; then
+              echo "No virtualization changes. Skipping the Chainsaw tests."
               echo "skip=true" >> $GITHUB_OUTPUT
             else
               echo "skip=false" >> $GITHUB_OUTPUT
@@ -425,7 +427,7 @@ jobs:
       # Windsor install + image cache
       # -----------------------------------------------------------------------
       - name: Install Windsor CLI
-        uses: windsorcli/action@923d12e090bd03844a2183c8a2fa9917c1950c47 # main
+        uses: windsorcli/action@d96545536f9fce2537e62027cc8d9ce72b5427a3 # main
         with:
           ref: main
           context: ${{ matrix.name }}
@@ -532,7 +534,7 @@ jobs:
         id: fill_registry
         if: matrix.mode == 'registry'
         timeout-minutes: 60
-        uses: windsorcli/action/mirror@923d12e090bd03844a2183c8a2fa9917c1950c47 # main
+        uses: windsorcli/action/mirror@d96545536f9fce2537e62027cc8d9ce72b5427a3 # main
         with:
           charts-to: charts.test:5000/windsor
           push-host: ${{ steps.prepare_registry.outputs.ip }}:5000
@@ -585,14 +587,13 @@ jobs:
 
       - name: Chainsaw e2e
         id: chainsaw_e2e
-        if: (matrix.mode == 'fresh' || matrix.mode == 'upgrade') && steps.infra_diff.outputs.skip != 'true'
-        run: windsor exec -- task test:e2e SELECTOR=facet=platform-base
-
-      - name: Boot a guest
-        id: boot_guest
-        if: matrix.mode == 'virtualization' && steps.infra_diff.outputs.skip != 'true'
-        timeout-minutes: 15
-        run: windsor exec -- .github/scripts/boot-guest.sh
+        if: steps.infra_diff.outputs.skip != 'true'
+        timeout-minutes: 40
+        env:
+          LEG: ${{ matrix.name }}
+        run: |
+          facets=$(yq '(.base + .[strenv(LEG)]) | join(",")' tests/e2e/legs.yaml)
+          windsor exec -- task test:e2e SELECTOR="facet in ($facets)"
 
       # Fails when the cluster opened any connection to a host outside the workstation network.
       - name: Check egress
@@ -611,7 +612,7 @@ jobs:
           bad() { [ "$1" = "failure" ] || [ "$1" = "cancelled" ]; }
           if bad "${{ steps.baseline_up.outcome }}" || bad "${{ steps.baseline_health.outcome }}"; then
             echo "phase=baseline" >> $GITHUB_OUTPUT
-          elif bad "${{ steps.windsor_plan.outcome }}" || bad "${{ steps.prepare_registry.outcome }}" || bad "${{ steps.fill_registry.outcome }}" || bad "${{ steps.block_egress.outcome }}" || bad "${{ steps.windsor_up.outcome }}" || bad "${{ steps.windsor_apply_prune.outcome }}" || bad "${{ steps.gitrepo_bump.outcome }}" || bad "${{ steps.windsor_health.outcome }}" || bad "${{ steps.chainsaw_e2e.outcome }}" || bad "${{ steps.check_egress.outcome }}" || bad "${{ steps.boot_guest.outcome }}"; then
+          elif bad "${{ steps.windsor_plan.outcome }}" || bad "${{ steps.prepare_registry.outcome }}" || bad "${{ steps.fill_registry.outcome }}" || bad "${{ steps.block_egress.outcome }}" || bad "${{ steps.windsor_up.outcome }}" || bad "${{ steps.windsor_apply_prune.outcome }}" || bad "${{ steps.gitrepo_bump.outcome }}" || bad "${{ steps.windsor_health.outcome }}" || bad "${{ steps.chainsaw_e2e.outcome }}" || bad "${{ steps.check_egress.outcome }}"; then
             if [ "${{ matrix.mode }}" = "upgrade" ]; then
               echo "phase=upgrade" >> $GITHUB_OUTPUT
             else
@@ -794,7 +795,7 @@ jobs:
               - `upgrade` — apply the `origin/main` baseline, then apply this
                             commit on top of the converged baseline. Simulates
                             an existing user upgrading.
-              - `virtualization` — `windsor up`, then boot a KubeVirt guest.
+              - `virtualization` — `windsor up`, then run the Chainsaw tests, which boot a KubeVirt guest.
 
             PHASE=`${{ steps.phase.outputs.phase }}`:
               - `install`  — `windsor up` or a later check on it failed.
@@ -956,7 +957,7 @@ jobs:
           tools: terraform
 
       - name: Install Windsor CLI
-        uses: windsorcli/action@923d12e090bd03844a2183c8a2fa9917c1950c47 # main
+        uses: windsorcli/action@d96545536f9fce2537e62027cc8d9ce72b5427a3 # main
         with:
           ref: main
           context: local
