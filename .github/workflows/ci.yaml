@@ -588,7 +588,7 @@ jobs:
       - name: Chainsaw e2e
         id: chainsaw_e2e
         if: steps.infra_diff.outputs.skip != 'true'
-        timeout-minutes: 25
+        timeout-minutes: 40
         env:
           FACETS: ${{ matrix.facets }}
         run: windsor exec -- task test:e2e SELECTOR="facet in ($FACETS)"

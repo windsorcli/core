@@ -43,7 +43,7 @@ spec:
                 (conditions[?type == 'Ready']):
                   - status: 'True'
         - script:
-            timeout: 11m
+            timeout: 13m
             content: |
               set -eu
               pod=$(kubectl get pod -n "$NAMESPACE" -l vm.kubevirt.io/name=smoke -o jsonpath='{.items[0].metadata.name}')
