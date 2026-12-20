@@ -1,5 +1,7 @@
 # Core
 
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/windsorcli/core/badge)](https://scorecard.dev/viewer/?uri=github.com/windsorcli/core)
+
 Core is a Kubernetes platform shipped as a versioned blueprint. CNI, ingress, GitOps, certificates, storage, and observability are pinned together, tested as a unit, and brought up by a single command on a laptop, on bare metal, on AWS, or on Azure.
 
 Composition compiles to plain Terraform and Kustomize. Nothing proprietary runs in the deployed infrastructure — Core is only present at build time. Each release is tested end to end, and the upgrade path from previous versions is validated atomically in CI before it ships.
