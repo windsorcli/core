@@ -7,7 +7,7 @@ WORKDIR /usr/src/server
 COPY package.json package-lock.json ./
 
 # Install the dependencies
-RUN npm install
+RUN npm ci
 
 # Copy the rest of the application code
 COPY server.js ./
