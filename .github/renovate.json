@@ -291,11 +291,14 @@
       "enabled": false
     },
     {
-      "description": "Keep Talos and Kubernetes updates off every patch line, security fixes included",
+      "description": "Take Talos and Kubernetes patches on every patch line after 7 days",
       "matchBaseBranches": ["/^release\\//"],
       "matchDepNames": ["talos", "siderolabs/talos", "ghcr.io/siderolabs/talos", "ghcr.io/siderolabs/kubelet", "registry.k8s.io/kube-apiserver", "registry.k8s.io/kube-controller-manager", "registry.k8s.io/kube-scheduler", "registry.k8s.io/kube-proxy", "eks-kubernetes", "aks-kubernetes"],
       "matchDatasources": ["github-releases", "github-tags", "docker"],
-      "enabled": false
+      "matchUpdateTypes": ["patch"],
+      "automerge": true,
+      "automergeType": "pr",
+      "automergeStrategy": "squash"
     },
     {
       "description": "Merge major updates by hand",
