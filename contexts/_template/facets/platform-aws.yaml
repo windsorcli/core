@@ -219,6 +219,7 @@ terraform:
       cluster_endpoint: "${cluster.endpoint ?? cluster_endpoint_fallback.endpoint}"
       cluster_name: talos
       talos_version: ${talos.talos_version}
+      volume_quota: "${talos_common.csi_local_volume_quota}"
       controlplanes: ${terraform_output("compute", "controlplanes") ?? []}
       workers: ${terraform_output("compute", "workers") ?? []}
       controlplane_disks: ${talos_common.controlplane_disks}
