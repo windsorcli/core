@@ -346,6 +346,8 @@ jobs:
   # monk (fresh, identity, mqtt, lean),
   # brodie (upgrade), butcher (registry, flannel and envoy),
   # virt (virtualization, boots a guest when KubeVirt files change).
+  # Each matrix entry lists the facets its context enables. The Chainsaw e2e
+  # step runs the tests under tests/e2e/ whose facet label is in that list.
   integration:
     name: Integration (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -354,7 +356,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON((github.event_name == 'pull_request' && '[{"name":"monk","mode":"fresh"},{"name":"brodie","mode":"upgrade"},{"name":"virt","mode":"virtualization"}]') || (github.event_name != 'push' && '[{"name":"butcher","mode":"registry"}]') || (startsWith(github.ref, 'refs/tags/v') && '[{"name":"monk","mode":"fresh"},{"name":"butcher","mode":"registry"}]') || '[{"name":"monk","mode":"fresh"}]') }}
+        include: ${{ fromJSON((github.event_name == 'pull_request' && '[{"name":"monk","mode":"fresh","facets":"platform-base,platform-docker,option-workstation,option-single-node,option-dev,option-gateway,option-storage,config-talos,addon-private-dns,option-cni,option-backend,addon-identity,addon-mqtt,addon-observability,addon-database"},{"name":"brodie","mode":"upgrade","facets":"platform-base,platform-docker,option-workstation,option-single-node,option-dev,option-gateway,option-storage,config-talos,addon-private-dns,option-cni,addon-observability,addon-database"},{"name":"virt","mode":"virtualization","facets":"platform-base,platform-docker,option-workstation,option-single-node,option-dev,option-gateway,option-storage,config-talos,addon-private-dns,option-cni,addon-virtualization"}]') || (github.event_name != 'push' && '[{"name":"butcher","mode":"registry","facets":"platform-base,platform-docker,option-workstation,option-single-node,option-dev,option-gateway,option-storage,config-talos,addon-private-dns"}]') || (startsWith(github.ref, 'refs/tags/v') && '[{"name":"monk","mode":"fresh","facets":"platform-base,platform-docker,option-workstation,option-single-node,option-dev,option-gateway,option-storage,config-talos,addon-private-dns,option-cni,option-backend,addon-identity,addon-mqtt,addon-observability,addon-database"},{"name":"butcher","mode":"registry","facets":"platform-base,platform-docker,option-workstation,option-single-node,option-dev,option-gateway,option-storage,config-talos,addon-private-dns"}]') || '[{"name":"monk","mode":"fresh","facets":"platform-base,platform-docker,option-workstation,option-single-node,option-dev,option-gateway,option-storage,config-talos,addon-private-dns,option-cni,option-backend,addon-identity,addon-mqtt,addon-observability,addon-database"}]') }}
     steps:
 
       # -----------------------------------------------------------------------
@@ -374,8 +376,8 @@ jobs:
           if [ "${{ matrix.mode }}" = "virtualization" ]; then
             git fetch --depth=1 origin main
             if git diff --quiet FETCH_HEAD HEAD -- kustomize/virtualization contexts/virt \
-              contexts/_template/facets/addon-virtualization.yaml .github/scripts/boot-guest.sh .github/workflows/ci.yaml; then
-              echo "No virtualization changes. Skipping the guest boot test."
+              contexts/_template/facets/addon-virtualization.yamltests/e2e .github/workflows/ci.yaml; then
+              echo "No virtualization changes. Skipping the Chainsaw tests."
               echo "skip=true" >> $GITHUB_OUTPUT
             else
               echo "skip=false" >> $GITHUB_OUTPUT
@@ -585,14 +587,11 @@ jobs:
 
       - name: Chainsaw e2e
         id: chainsaw_e2e
-        if: (matrix.mode == 'fresh' || matrix.mode == 'upgrade') && steps.infra_diff.outputs.skip != 'true'
-        run: windsor exec -- task test:e2e SELECTOR=facet=platform-base
-
-      - name: Boot a guest
-        id: boot_guest
-        if: matrix.mode == 'virtualization' && steps.infra_diff.outputs.skip != 'true'
-        timeout-minutes: 15
-        run: windsor exec -- .github/scripts/boot-guest.sh
+        if: steps.infra_diff.outputs.skip != 'true'
+        timeout-minutes: 25
+        env:
+          FACETS: ${{ matrix.facets }}
+        run: windsor exec -- task test:e2e SELECTOR="facet in ($FACETS)"
 
       # Fails when the cluster opened any connection to a host outside the workstation network.
       - name: Check egress
@@ -611,7 +610,7 @@ jobs:
           bad() { [ "$1" = "failure" ] || [ "$1" = "cancelled" ]; }
           if bad "${{ steps.baseline_up.outcome }}" || bad "${{ steps.baseline_health.outcome }}"; then
             echo "phase=baseline" >> $GITHUB_OUTPUT
-          elif bad "${{ steps.windsor_plan.outcome }}" || bad "${{ steps.prepare_registry.outcome }}" || bad "${{ steps.fill_registry.outcome }}" || bad "${{ steps.block_egress.outcome }}" || bad "${{ steps.windsor_up.outcome }}" || bad "${{ steps.windsor_apply_prune.outcome }}" || bad "${{ steps.gitrepo_bump.outcome }}" || bad "${{ steps.windsor_health.outcome }}" || bad "${{ steps.chainsaw_e2e.outcome }}" || bad "${{ steps.check_egress.outcome }}" || bad "${{ steps.boot_guest.outcome }}"; then
+          elif bad "${{ steps.windsor_plan.outcome }}" || bad "${{ steps.prepare_registry.outcome }}" || bad "${{ steps.fill_registry.outcome }}" || bad "${{ steps.block_egress.outcome }}" || bad "${{ steps.windsor_up.outcome }}" || bad "${{ steps.windsor_apply_prune.outcome }}" || bad "${{ steps.gitrepo_bump.outcome }}" || bad "${{ steps.windsor_health.outcome }}" || bad "${{ steps.chainsaw_e2e.outcome }}" || bad "${{ steps.check_egress.outcome }}"; then
             if [ "${{ matrix.mode }}" = "upgrade" ]; then
               echo "phase=upgrade" >> $GITHUB_OUTPUT
             else
@@ -794,7 +793,7 @@ jobs:
               - `upgrade` — apply the `origin/main` baseline, then apply this
                             commit on top of the converged baseline. Simulates
                             an existing user upgrading.
-              - `virtualization` — `windsor up`, then boot a KubeVirt guest.
+              - `virtualization` — `windsor up`, then run the Chainsaw tests, which boot a KubeVirt guest.
 
             PHASE=`${{ steps.phase.outputs.phase }}`:
               - `install`  — `windsor up` or a later check on it failed.
