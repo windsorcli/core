@@ -1,0 +1,75 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: addon-virtualization
+  labels:
+    facet: addon-virtualization
+spec:
+  steps:
+    - name: boot-cirros-guest
+      try:
+        - apply:
+            resource:
+              apiVersion: kubevirt.io/v1
+              kind: VirtualMachine
+              metadata:
+                name: smoke
+              spec:
+                runStrategy: Always
+                template:
+                  spec:
+                    domain:
+                      devices:
+                        disks:
+                          - name: root
+                            disk:
+                              bus: virtio
+                      resources:
+                        requests:
+                          memory: 256Mi
+                    volumes:
+                      - name: root
+                        containerDisk:
+                          image: quay.io/kubevirt/cirros-container-disk-demo:v1.10.0@sha256:990e5cc9dce936711ef798f8c8009fccb1fb609c36c92a3173bb792ce334d1da
+        - assert:
+            timeout: 12m
+            resource:
+              apiVersion: kubevirt.io/v1
+              kind: VirtualMachineInstance
+              metadata:
+                name: smoke
+              status:
+                phase: Running
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - script:
+            timeout: 13m
+            content: |
+              set -eu
+              pod=$(kubectl get pod -n "$NAMESPACE" -l vm.kubevirt.io/name=smoke -o jsonpath='{.items[0].metadata.name}')
+              kubectl exec -n "$NAMESPACE" "$pod" -c compute -- virsh dumpxml "${NAMESPACE}_smoke" | grep -o "<domain type='[a-z]*'"
+              for _ in $(seq 60); do
+                if kubectl logs "$pod" -n "$NAMESPACE" -c guest-console-log | grep "login as 'cirros' user" >/dev/null; then
+                  echo "Guest reached its login banner"
+                  exit 0
+                fi
+                sleep 10
+              done
+              echo "Guest did not print its login banner within 10m"
+              kubectl logs "$pod" -n "$NAMESPACE" -c guest-console-log | tail -n 40
+              exit 1
+      catch:
+        - describe:
+            apiVersion: kubevirt.io/v1
+            kind: VirtualMachine
+        - describe:
+            apiVersion: kubevirt.io/v1
+            kind: VirtualMachineInstance
+        - describe:
+            apiVersion: v1
+            kind: Pod
+        - events: {}
+        - podLogs:
+            selector: vm.kubevirt.io/name=smoke
+            container: guest-console-log
+            tail: 40
