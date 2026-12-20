@@ -49,8 +49,19 @@ jobs:
       contents: write
       pull-requests: write
     steps:
+      # A PR opened with GITHUB_TOKEN starts no CI run.
+      - name: Create app token
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.VENDOR_APP_CLIENT_ID }}
+          private-key: ${{ secrets.VENDOR_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - name: Create backport pull requests
         uses: korthout/backport-action@9dce6d167545b056008566103faa694b173d3b3f # v5.1.0
         with:
           target_branches: ${{ needs.lines.outputs.branches }}
           label_pattern: ''
+          github_token: ${{ steps.token.outputs.token }}
