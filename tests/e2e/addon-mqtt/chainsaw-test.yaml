@@ -1,0 +1,91 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: addon-mqtt
+  labels:
+    facet: addon-mqtt
+spec:
+  timeouts:
+    assert: 10m
+  steps:
+    - name: kustomization-ready
+      try:
+        - assert:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: mqtt-install
+                namespace: system-gitops
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+      catch:
+        - events:
+            namespace: system-gitops
+        - podLogs:
+            namespace: system-gitops
+            selector: app.kubernetes.io/part-of=flux
+            tail: 100
+    # The pod readiness probe is a TCP check on the broker's 1883 listener.
+    - name: broker-accepts-connections
+      try:
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: mosquitto
+                namespace: system-mqtt
+              status:
+                (conditions[?type == 'Available']):
+                  - status: 'True'
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Service
+              metadata:
+                name: broker
+                namespace: system-mqtt
+      catch:
+        - events:
+            namespace: system-mqtt
+        - podLogs:
+            namespace: system-mqtt
+            tail: 100
+    - name: user-credentials-issued
+      try:
+        - apply:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: chainsaw-e2e
+                namespace: system-mqtt
+              spec:
+                auth: password
+                topicRoots:
+                  - chainsaw-e2e
+        - assert:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: chainsaw-e2e
+                namespace: system-mqtt
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: mqtt-user-chainsaw-e2e
+                namespace: system-mqtt
+      catch:
+        - events:
+            namespace: system-mqtt
+        - podLogs:
+            namespace: system-mqtt
+            tail: 100

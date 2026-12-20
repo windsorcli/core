@@ -1,0 +1,84 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: addon-observability
+  labels:
+    facet: addon-observability
+spec:
+  timeouts:
+    assert: 15m
+  steps:
+    - name: kustomizations-ready
+      try:
+        - assert:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: observability-install
+                namespace: system-gitops
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+      catch:
+        - events:
+            namespace: system-gitops
+        - podLogs:
+            namespace: system-gitops
+            selector: app.kubernetes.io/part-of=flux
+            tail: 100
+    - name: prometheus-ready
+      try:
+        - assert:
+            resource:
+              apiVersion: helm.toolkit.fluxcd.io/v2
+              kind: HelmRelease
+              metadata:
+                name: kube-prometheus-stack
+                namespace: system-telemetry
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - assert:
+            resource:
+              apiVersion: monitoring.coreos.com/v1
+              kind: Prometheus
+              metadata:
+                namespace: system-telemetry
+              status:
+                (conditions[?type == 'Available']):
+                  - status: 'True'
+      catch:
+        - events:
+            namespace: system-telemetry
+        - podLogs:
+            namespace: system-telemetry
+            tail: 100
+    - name: grafana-ready
+      try:
+        - assert:
+            resource:
+              apiVersion: helm.toolkit.fluxcd.io/v2
+              kind: HelmRelease
+              metadata:
+                name: grafana
+                namespace: system-observability
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: grafana
+                namespace: system-observability
+              status:
+                (conditions[?type == 'Available']):
+                  - status: 'True'
+      catch:
+        - events:
+            namespace: system-observability
+        - podLogs:
+            namespace: system-observability
+            tail: 100
