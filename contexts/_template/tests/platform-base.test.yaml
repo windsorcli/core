@@ -113,7 +113,7 @@ cases:
         # renovate: datasource=github-releases depName=prometheus-operator/prometheus-operator package=prometheus-operator/prometheus-operator
         - prometheus-operator-0.96.0
         # renovate: datasource=docker depName=ghcr.io/fluent/helm-charts/fluent-operator package=ghcr.io/fluent/helm-charts/fluent-operator
-        - fluent-operator-4.3.0
+        - fluent-operator-4.5.0
 
   # Full: observability addon enabled; addon wins for same-name observability (grafana + fluentd/outputs/stdout)
   - name: full config with explicit fluentd driver and observability enabled
@@ -465,7 +465,7 @@ cases:
         # renovate: datasource=github-releases depName=prometheus-operator/prometheus-operator package=prometheus-operator/prometheus-operator
         - prometheus-operator-0.96.0
         # renovate: datasource=docker depName=ghcr.io/fluent/helm-charts/fluent-operator package=ghcr.io/fluent/helm-charts/fluent-operator
-        - fluent-operator-4.3.0
+        - fluent-operator-4.5.0
 
   # Metrics on, logs off: Prometheus stack deploys, fluent-bit and fluentd are
   # dropped. cert-manager/prometheus stays (metrics are on).
@@ -930,7 +930,7 @@ cases:
         # renovate: datasource=github-releases depName=cert-manager/cert-manager package=cert-manager/cert-manager
         - cert-manager-1.21.3
         # renovate: datasource=docker depName=ghcr.io/fluent/helm-charts/fluent-operator package=ghcr.io/fluent/helm-charts/fluent-operator
-        - fluent-operator-4.3.0
+        - fluent-operator-4.5.0
     exclude:
       crds:
         # renovate: datasource=github-releases depName=prometheus-operator/prometheus-operator package=prometheus-operator/prometheus-operator
