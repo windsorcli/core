@@ -17,7 +17,7 @@ patches:
         path: /spec/template/spec/containers/0/image
         # artifact: type=image name=quay.io/kubevirt/cdi-operator
         value: quay.io/kubevirt/cdi-operator:v1.67.0@sha256:9341a4f3651429063b1206821bc94f86335f424a7fa228c26d2f59d0b1245f94
-  # Drops v1alpha1 from the CDI CRD; the test op fails the build if upstream reorders versions.
+  # Drops v1alpha1 from the CDI CRD.
   - target:
       group: apiextensions.k8s.io
       kind: CustomResourceDefinition
