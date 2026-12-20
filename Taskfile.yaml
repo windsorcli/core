@@ -31,6 +31,11 @@ tasks:
     cmds:
       - scripts/talos-images.sh --verify
 
+  pins:skew:check:
+    desc: Verify no Talos or Kubernetes pin is more than one minor past the last minor tag (CI guard)
+    cmds:
+      - scripts/pin-skew.sh --check
+
   grafana:plugins:
     desc: Set the Grafana plugin checksums from the plugin downloads, then the image tag from images/grafana-plugins/VERSION and the digest of a local build
     cmds:

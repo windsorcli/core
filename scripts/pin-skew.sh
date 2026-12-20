@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+#
+# pin-skew.sh - Fail if a Talos or Kubernetes pin is more than one minor past
+# the same pin in the last vX.Y.0 tag.
+#
+# Usage:
+#   scripts/pin-skew.sh --check
+
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+[ "${1:-}" = "--check" ] || { echo "usage: $0 --check" >&2; exit 2; }
+
+FILES="contexts/_template/facets/config-talos.yaml
+contexts/_template/facets/platform-docker.yaml
+terraform/cluster/aws-eks/variables.tf
+terraform/cluster/azure-aks/variables.tf"
+
+# Prints "<kind> <index> <major>.<minor>" for each Talos or Kubernetes pin on stdin.
+pins() {
+  awk '
+    /talos_version: "[0-9]+\.[0-9]+\.[0-9]+"/ || /talos_image_tag: "v[0-9]+\.[0-9]+\.[0-9]+"/ { kind = "talos" }
+    /kubernetes_image_tag: "v[0-9]+\.[0-9]+\.[0-9]+"/ { kind = "kubernetes" }
+    kind != "" && match($0, /[0-9]+\.[0-9]+\.[0-9]+/) {
+      split(substr($0, RSTART, RLENGTH), v, ".")
+      print kind, ++n[kind], v[1] "." v[2]
+      kind = ""
+      next
+    }
+    /k8s-versions/ { eks = 1; next }
+    eks && /default *= *"[0-9]+\.[0-9]+"/ {
+      match($0, /[0-9]+\.[0-9]+/)
+      print "kubernetes", ++n["kubernetes"], substr($0, RSTART, RLENGTH)
+      eks = 0
+    }
+  '
+}
+
+minor_index() { echo "$1" | awk -F. '{ print $1 * 1000 + $2 }'; }
+
+tag="$(git tag --list 'v[0-9]*.[0-9]*.0' --sort=-v:refname | head -1)"
+if [ -z "$tag" ]; then
+  echo "::error::no vX.Y.0 tag found; fetch tags with fetch-depth: 0"
+  exit 1
+fi
+
+rc=0
+for f in $FILES; do
+  git cat-file -e "$tag:$f" 2>/dev/null || continue
+  base="$(git show "$tag:$f" | pins)"
+  while read -r kind idx cur; do
+    old="$(echo "$base" | awk -v k="$kind" -v i="$idx" '$1 == k && $2 == i { print $3 }')"
+    [ -n "$old" ] || old="$(echo "$base" | awk -v k="$kind" '$1 == k { print $3 }' | sort -V | head -1)"
+    [ -n "$old" ] || continue
+    if [ "$(minor_index "$cur")" -gt "$(( $(minor_index "$old") + 1 ))" ]; then
+      echo "::error file=$f::$kind pin $cur is more than one minor past $old in $tag"
+      rc=1
+    fi
+  done < <(pins < "$f")
+done
+
+if [ "$rc" -eq 0 ]; then
+  echo "Talos and Kubernetes pins are within one minor of $tag."
+fi
+exit "$rc"

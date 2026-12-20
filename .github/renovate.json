@@ -80,7 +80,10 @@
       "matchUpdateTypes": [
         "major",
         "minor",
-        "patch"
+        "patch",
+        "digest",
+        "pin",
+        "pinDigest"
       ],
       "enabled": true,
       "automerge": true,
@@ -252,10 +255,52 @@
       "enabled": false
     },
     {
-      "description": "Keep the windsorcli/action SHA pins, which follow main, current without the release-age wait",
-      "matchManagers": ["github-actions"],
-      "matchPackageNames": ["windsorcli/action", "windsorcli/action/**"],
-      "minimumReleaseAge": null
+      "description": "Update windsorcli packages at once, with no release age and no schedule",
+      "matchPackageNames": ["windsorcli/**", "github.com/windsorcli/**", "ghcr.io/windsorcli/**", "!windsorcli/k8s-versions"],
+      "minimumReleaseAge": null,
+      "schedule": ["at any time"],
+      "automerge": true,
+      "automergeType": "pr",
+      "automergeStrategy": "squash"
+    },
+    {
+      "description": "Take Talos and Kubernetes updates one minor at a time, with a review by hand",
+      "matchDepNames": ["talos", "siderolabs/talos", "ghcr.io/siderolabs/talos", "ghcr.io/siderolabs/kubelet", "registry.k8s.io/kube-apiserver", "registry.k8s.io/kube-controller-manager", "registry.k8s.io/kube-scheduler", "registry.k8s.io/kube-proxy", "eks-kubernetes", "aks-kubernetes"],
+      "matchDatasources": ["github-releases", "github-tags", "docker"],
+      "separateMultipleMinor": true,
+      "rebaseWhen": "behind-base-branch",
+      "minimumReleaseAge": "7 days",
+      "automerge": false
+    },
+    {
+      "description": "Turn off minor and major updates on every patch line",
+      "matchBaseBranches": ["/^release\\//"],
+      "matchUpdateTypes": ["major", "minor"],
+      "enabled": false
+    },
+    {
+      "description": "Turn off Terraform provider updates on every patch line",
+      "matchBaseBranches": ["/^release\\//"],
+      "matchDatasources": ["terraform-provider"],
+      "enabled": false
+    },
+    {
+      "description": "Turn off lock file maintenance on every patch line",
+      "matchBaseBranches": ["/^release\\//"],
+      "matchUpdateTypes": ["lockFileMaintenance"],
+      "enabled": false
+    },
+    {
+      "description": "Keep Talos and Kubernetes updates off every patch line, security fixes included",
+      "matchBaseBranches": ["/^release\\//"],
+      "matchDepNames": ["talos", "siderolabs/talos", "ghcr.io/siderolabs/talos", "ghcr.io/siderolabs/kubelet", "registry.k8s.io/kube-apiserver", "registry.k8s.io/kube-controller-manager", "registry.k8s.io/kube-scheduler", "registry.k8s.io/kube-proxy", "eks-kubernetes", "aks-kubernetes"],
+      "matchDatasources": ["github-releases", "github-tags", "docker"],
+      "enabled": false
+    },
+    {
+      "description": "Merge major updates by hand",
+      "matchUpdateTypes": ["major"],
+      "automerge": false
     },
     {
       "description": [
@@ -493,7 +538,15 @@
   ],
   "prConcurrentLimit": 20,
   "prHourlyLimit": 5,
-  "platformAutomerge": true,
+  "baseBranchPatterns": ["main", "release/v0.9.x"],
+  "minimumReleaseAge": "7 days",
+  "schedule": ["before 6am on monday"],
+  "platformAutomerge": false,
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "labels": ["dependencies", "bug"]
+  },
   "internalChecksFilter": "strict",
   "rebaseWhen": "conflicted",
   "addLabels": [

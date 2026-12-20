@@ -109,6 +109,11 @@ jobs:
       - name: Verify Talos image table
         run: task talos:images:verify
 
+      # Fail if a Talos or Kubernetes pin is more than one minor past the pin in the last vX.Y.0 tag.
+      - name: Validate Talos and Kubernetes pin skew
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: task pins:skew:check
+
       # Fail if the Grafana plugin image reference in the grafana/quickwit patch differs from images/grafana-plugins/VERSION.
       - name: Validate Grafana plugin image tag
         run: task grafana:plugins:check
