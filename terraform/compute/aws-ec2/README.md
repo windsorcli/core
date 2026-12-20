@@ -31,7 +31,7 @@ ambient credentials.
 | Name | Version |
 |------|---------|
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.12.2 |
-| <a name="requirement_aws"></a> [aws](#requirement\_aws) | 6.68.0 |
+| <a name="requirement_aws"></a> [aws](#requirement\_aws) | 6.75.0 |
 | <a name="requirement_http"></a> [http](#requirement\_http) | 3.6.3 |
 | <a name="requirement_time"></a> [time](#requirement\_time) | 0.14.2 |
 
@@ -39,7 +39,7 @@ ambient credentials.
 
 | Name | Version |
 |------|---------|
-| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.68.0 |
+| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.75.0 |
 | <a name="provider_http"></a> [http](#provider\_http) | 3.6.3 |
 | <a name="provider_time"></a> [time](#provider\_time) | 0.14.2 |
 
@@ -51,17 +51,17 @@ No modules.
 
 | Name | Type |
 |------|------|
-| [aws_instance.this](https://registry.terraform.io/providers/hashicorp/aws/6.68.0/docs/resources/instance) | resource |
-| [aws_kms_alias.ebs](https://registry.terraform.io/providers/hashicorp/aws/6.68.0/docs/resources/kms_alias) | resource |
-| [aws_kms_key.ebs](https://registry.terraform.io/providers/hashicorp/aws/6.68.0/docs/resources/kms_key) | resource |
-| [aws_security_group.this](https://registry.terraform.io/providers/hashicorp/aws/6.68.0/docs/resources/security_group) | resource |
-| [aws_vpc_security_group_egress_rule.all](https://registry.terraform.io/providers/hashicorp/aws/6.68.0/docs/resources/vpc_security_group_egress_rule) | resource |
-| [aws_vpc_security_group_ingress_rule.nodes](https://registry.terraform.io/providers/hashicorp/aws/6.68.0/docs/resources/vpc_security_group_ingress_rule) | resource |
-| [aws_vpc_security_group_ingress_rule.this](https://registry.terraform.io/providers/hashicorp/aws/6.68.0/docs/resources/vpc_security_group_ingress_rule) | resource |
+| [aws_instance.this](https://registry.terraform.io/providers/hashicorp/aws/6.75.0/docs/resources/instance) | resource |
+| [aws_kms_alias.ebs](https://registry.terraform.io/providers/hashicorp/aws/6.75.0/docs/resources/kms_alias) | resource |
+| [aws_kms_key.ebs](https://registry.terraform.io/providers/hashicorp/aws/6.75.0/docs/resources/kms_key) | resource |
+| [aws_security_group.this](https://registry.terraform.io/providers/hashicorp/aws/6.75.0/docs/resources/security_group) | resource |
+| [aws_vpc_security_group_egress_rule.all](https://registry.terraform.io/providers/hashicorp/aws/6.75.0/docs/resources/vpc_security_group_egress_rule) | resource |
+| [aws_vpc_security_group_ingress_rule.nodes](https://registry.terraform.io/providers/hashicorp/aws/6.75.0/docs/resources/vpc_security_group_ingress_rule) | resource |
+| [aws_vpc_security_group_ingress_rule.this](https://registry.terraform.io/providers/hashicorp/aws/6.75.0/docs/resources/vpc_security_group_ingress_rule) | resource |
 | [time_static.created](https://registry.terraform.io/providers/hashicorp/time/0.14.2/docs/resources/static) | resource |
-| [aws_caller_identity.current](https://registry.terraform.io/providers/hashicorp/aws/6.68.0/docs/data-sources/caller_identity) | data source |
-| [aws_subnet.this](https://registry.terraform.io/providers/hashicorp/aws/6.68.0/docs/data-sources/subnet) | data source |
-| [aws_vpc.this](https://registry.terraform.io/providers/hashicorp/aws/6.68.0/docs/data-sources/vpc) | data source |
+| [aws_caller_identity.current](https://registry.terraform.io/providers/hashicorp/aws/6.75.0/docs/data-sources/caller_identity) | data source |
+| [aws_subnet.this](https://registry.terraform.io/providers/hashicorp/aws/6.75.0/docs/data-sources/subnet) | data source |
+| [aws_vpc.this](https://registry.terraform.io/providers/hashicorp/aws/6.75.0/docs/data-sources/vpc) | data source |
 | [http_http.talos_images](https://registry.terraform.io/providers/hashicorp/http/3.6.3/docs/data-sources/http) | data source |
 
 ## Inputs
