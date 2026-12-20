@@ -4,8 +4,8 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.22.0
-    operator.prometheus.io/version: 0.94.2
+    controller-gen.kubebuilder.io/version: v0.23.0
+    operator.prometheus.io/version: 0.96.0
   name: alertmanagerconfigs.monitoring.coreos.com
 spec:
   group: monitoring.coreos.com
@@ -3279,6 +3279,9 @@ spec:
                             type: string
                           linkNames:
                             type: boolean
+                          messageText:
+                            minLength: 1
+                            type: string
                           sendResolved:
                             type: boolean
                           shortFields:
@@ -3801,6 +3804,8 @@ spec:
                             minItems: 1
                             type: array
                             x-kubernetes-list-type: atomic
+                          postUpdatesToThread:
+                            type: boolean
                           pretext:
                             minLength: 1
                             type: string
@@ -4246,6 +4251,9 @@ spec:
                                 - key
                                 type: object
                                 x-kubernetes-map-type: atomic
+                              serviceName:
+                                minLength: 1
+                                type: string
                               useFIPSSTSEndpoint:
                                 type: boolean
                             type: object
@@ -5470,6 +5478,9 @@ spec:
                         required:
                         - roomID
                         type: object
+                        x-kubernetes-validations:
+                        - message: httpConfig.authorization or httpConfig.bearerTokenSecret is required
+                          rule: has(self.httpConfig) && (has(self.httpConfig.authorization) || has(self.httpConfig.bearerTokenSecret))
                       type: array
                       x-kubernetes-list-type: atomic
                     webhookConfigs:
@@ -6305,6 +6316,22 @@ spec:
                     minLength: 1
                     pattern: ^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
                     type: string
+                  labels:
+                    items:
+                      properties:
+                        key:
+                          minLength: 1
+                          type: string
+                        value:
+                          type: string
+                      required:
+                      - key
+                      - value
+                      type: object
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - key
+                    x-kubernetes-list-type: map
                   matchers:
                     items:
                       properties:
@@ -6423,8 +6450,8 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.22.0
-    operator.prometheus.io/version: 0.94.2
+    controller-gen.kubebuilder.io/version: v0.23.0
+    operator.prometheus.io/version: 0.96.0
   name: alertmanagers.monitoring.coreos.com
 spec:
   group: monitoring.coreos.com
@@ -6929,6 +6956,12 @@ spec:
                         x-kubernetes-list-type: atomic
                     type: object
                 type: object
+              alertmanagerConfigFileSystemMode:
+                enum:
+                - AllowAll
+                - FromAlertmanagerConfigMatcherStrategy
+                - DenyAll
+                type: string
               alertmanagerConfigMatcherStrategy:
                 properties:
                   type:
@@ -7605,7 +7638,26 @@ spec:
                           apiURL:
                             pattern: ^(http|https)://.+$
                             type: string
+                          botToken:
+                            properties:
+                              key:
+                                type: string
+                              name:
+                                default: ""
+                                type: string
+                              optional:
+                                type: boolean
+                            required:
+                            - key
+                            type: object
+                            x-kubernetes-map-type: atomic
+                          botTokenFile:
+                            minLength: 1
+                            type: string
                         type: object
+                        x-kubernetes-validations:
+                        - message: botToken and botTokenFile are mutually exclusive.
+                          rule: '!has(self.botToken) || !has(self.botTokenFile)'
                       victorops:
                         properties:
                           apiKey:
@@ -7689,6 +7741,23 @@ spec:
                       type: object
                     type: array
                 type: object
+              autoGomemlimit:
+                properties:
+                  enabled:
+                    type: boolean
+                  ratio:
+                    anyOf:
+                    - type: integer
+                    - type: string
+                    pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                    x-kubernetes-int-or-string: true
+                  refreshInterval:
+                    pattern: ^(0|(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
+                    type: string
+                type: object
+                x-kubernetes-validations:
+                - message: ratio must be greater than 0 and less than or equal to 1
+                  rule: '!has(self.ratio) || (quantity(string(self.ratio)).compareTo(quantity(''0'')) > 0 && quantity(string(self.ratio)).compareTo(quantity(''1'')) <= 0)'
               automountServiceAccountToken:
                 type: boolean
               baseImage:
@@ -7870,6 +7939,12 @@ spec:
                             x-kubernetes-map-type: atomic
                         type: object
                       clientAuthType:
+                        enum:
+                        - NoClientCert
+                        - RequestClientCert
+                        - RequireAnyClientCert
+                        - VerifyClientCertIfGiven
+                        - RequireAndVerifyClientCert
                         type: string
                       clientCAFile:
                         type: string
@@ -9968,17 +10043,20 @@ spec:
                                     message:
                                       type: string
                                     reason:
+                                      minLength: 1
                                       type: string
                                     status:
                                       enum:
                                       - DataLoss
                                       - Degraded
                                       - Inaccessible
+                                      minLength: 1
                                       type: string
                                   required:
                                   - reason
                                   - status
                                   type: object
+                                maxItems: 16
                                 type: array
                                 x-kubernetes-list-map-keys:
                                 - status
@@ -10976,6 +11054,12 @@ spec:
                 type: array
               web:
                 properties:
+                  corsOrigin:
+                    minLength: 1
+                    type: string
+                    x-kubernetes-validations:
+                    - message: corsOrigin must be a valid regular expression
+                      rule: '''''.matches(''^(?:''+self+'')$'') || !''''.matches(''^(?:''+self+'')$'')'
                   getConcurrency:
                     format: int32
                     minimum: 0
@@ -11076,6 +11160,12 @@ spec:
                             x-kubernetes-map-type: atomic
                         type: object
                       clientAuthType:
+                        enum:
+                        - NoClientCert
+                        - RequestClientCert
+                        - RequireAnyClientCert
+                        - VerifyClientCertIfGiven
+                        - RequireAndVerifyClientCert
                         type: string
                       clientCAFile:
                         type: string
@@ -11170,8 +11260,8 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.22.0
-    operator.prometheus.io/version: 0.94.2
+    controller-gen.kubebuilder.io/version: v0.23.0
+    operator.prometheus.io/version: 0.96.0
   name: podmonitors.monitoring.coreos.com
 spec:
   group: monitoring.coreos.com
@@ -11207,6 +11297,8 @@ spec:
                 pattern: (^0|([0-9]*[.])?[0-9]+((K|M|G|T|E|P)i?)?B)$
                 type: string
               convertClassicHistogramsToNHCB:
+                type: boolean
+              extraScrapeMetrics:
                 type: boolean
               fallbackScrapeProtocol:
                 enum:
@@ -11893,8 +11985,8 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.22.0
-    operator.prometheus.io/version: 0.94.2
+    controller-gen.kubebuilder.io/version: v0.23.0
+    operator.prometheus.io/version: 0.96.0
   name: probes.monitoring.coreos.com
 spec:
   group: monitoring.coreos.com
@@ -11984,6 +12076,8 @@ spec:
               convertClassicHistogramsToNHCB:
                 type: boolean
               enableHttp2:
+                type: boolean
+              extraScrapeMetrics:
                 type: boolean
               fallbackScrapeProtocol:
                 enum:
@@ -12661,8 +12755,8 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.22.0
-    operator.prometheus.io/version: 0.94.2
+    controller-gen.kubebuilder.io/version: v0.23.0
+    operator.prometheus.io/version: 0.96.0
   name: prometheusagents.monitoring.coreos.com
 spec:
   group: monitoring.coreos.com
@@ -14228,6 +14322,8 @@ spec:
                 type: object
               externalUrl:
                 type: string
+              extraScrapeMetrics:
+                type: boolean
               hostAliases:
                 items:
                   properties:
@@ -15383,6 +15479,22 @@ spec:
                       type: boolean
                     followRedirects:
                       type: boolean
+                    googleIAM:
+                      properties:
+                        credentials:
+                          properties:
+                            key:
+                              type: string
+                            name:
+                              default: ""
+                              type: string
+                            optional:
+                              type: boolean
+                          required:
+                          - key
+                          type: object
+                          x-kubernetes-map-type: atomic
+                      type: object
                     headers:
                       additionalProperties:
                         type: string
@@ -15404,6 +15516,12 @@ spec:
                           pattern: ^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
                           type: string
                       type: object
+                    mode:
+                      enum:
+                      - None
+                      - Stateless
+                      - StatelessST
+                      type: string
                     name:
                       type: string
                     noProxy:
@@ -15614,6 +15732,7 @@ spec:
                           pattern: ^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
                           type: string
                         capacity:
+                          minimum: 0
                           type: integer
                         maxBackoff:
                           pattern: ^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
@@ -15621,20 +15740,32 @@ spec:
                         maxRetries:
                           type: integer
                         maxSamplesPerSend:
+                          minimum: 0
                           type: integer
                         maxShards:
+                          minimum: 0
                           type: integer
                         minBackoff:
                           pattern: ^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
                           type: string
                         minShards:
+                          minimum: 0
                           type: integer
                         retryOnRateLimit:
                           type: boolean
                         sampleAgeLimit:
                           pattern: ^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
                           type: string
+                        shardByLabels:
+                          items:
+                            minLength: 1
+                            type: string
+                          type: array
+                          x-kubernetes-list-type: set
                       type: object
+                      x-kubernetes-validations:
+                      - message: minShards must be less than or equal to maxShards (50 if unset or zero)
+                        rule: 'has(self.minShards) ? self.minShards <= (has(self.maxShards) && self.maxShards != 0 ? self.maxShards : 50) : true'
                     remoteTimeout:
                       pattern: ^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
                       type: string
@@ -15681,6 +15812,9 @@ spec:
                           - key
                           type: object
                           x-kubernetes-map-type: atomic
+                        serviceName:
+                          minLength: 1
+                          type: string
                         useFIPSSTSEndpoint:
                           type: boolean
                       type: object
@@ -15838,6 +15972,11 @@ spec:
                   required:
                   - url
                   type: object
+                  x-kubernetes-validations:
+                  - message: mode 'Stateless' or 'StatelessST' requires messageVersion to be 'V2.0'
+                    rule: '!has(self.mode) || self.mode == ''None'' || (has(self.messageVersion) && self.messageVersion == ''V2.0'')'
+                  - message: sendNativeHistograms cannot be false when mode is 'Stateless' or 'StatelessST'
+                    rule: '!has(self.mode) || self.mode == ''None'' || !has(self.sendNativeHistograms) || self.sendNativeHistograms'
                 type: array
               remoteWriteReceiverMessageVersions:
                 items:
@@ -16676,17 +16815,20 @@ spec:
                                     message:
                                       type: string
                                     reason:
+                                      minLength: 1
                                       type: string
                                     status:
                                       enum:
                                       - DataLoss
                                       - Degraded
                                       - Inaccessible
+                                      minLength: 1
                                       type: string
                                   required:
                                   - reason
                                   - status
                                   type: object
+                                maxItems: 16
                                 type: array
                                 x-kubernetes-list-map-keys:
                                 - status
@@ -17944,6 +18086,12 @@ spec:
                             x-kubernetes-map-type: atomic
                         type: object
                       clientAuthType:
+                        enum:
+                        - NoClientCert
+                        - RequestClientCert
+                        - RequireAnyClientCert
+                        - VerifyClientCertIfGiven
+                        - RequireAndVerifyClientCert
                         type: string
                       clientCAFile:
                         type: string
@@ -18002,6 +18150,10 @@ spec:
               rule: '!(has(self.mode) && self.mode == ''DaemonSet'' && has(self.shardingStrategy))'
             - message: shards must be greater than or equal to the number of topology values when sharding strategy mode is Topology
               rule: '!has(self.shardingStrategy) || !has(self.shardingStrategy.mode) || self.shardingStrategy.mode != ''Topology'' || !has(self.shardingStrategy.topology) || !has(self.shardingStrategy.topology.values) || self.shardingStrategy.topology.values.size() == 0 || (has(self.shards) ? self.shards : 1) >= self.shardingStrategy.topology.values.size()'
+            - message: remoteWrite mode 'Stateless' or 'StatelessST' requires enabling 'metadata-wal-records' or 'type-and-unit-labels' in enableFeatures
+              rule: '!has(self.remoteWrite) || !self.remoteWrite.exists(rw, has(rw.mode) && (rw.mode == ''Stateless'' || rw.mode == ''StatelessST'')) || (has(self.enableFeatures) && (''metadata-wal-records'' in self.enableFeatures || ''type-and-unit-labels'' in self.enableFeatures))'
+            - message: remoteWrite mode 'StatelessST' requires enabling 'st-storage' in enableFeatures
+              rule: '!has(self.remoteWrite) || !self.remoteWrite.exists(rw, has(rw.mode) && rw.mode == ''StatelessST'') || (has(self.enableFeatures) && ''st-storage'' in self.enableFeatures)'
           status:
             properties:
               availableReplicas:
@@ -18096,8 +18248,8 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.22.0
-    operator.prometheus.io/version: 0.94.2
+    controller-gen.kubebuilder.io/version: v0.23.0
+    operator.prometheus.io/version: 0.96.0
   name: prometheuses.monitoring.coreos.com
 spec:
   group: monitoring.coreos.com
@@ -18877,6 +19029,9 @@ spec:
                               - key
                               type: object
                               x-kubernetes-map-type: atomic
+                            serviceName:
+                              minLength: 1
+                              type: string
                             useFIPSSTSEndpoint:
                               type: boolean
                           type: object
@@ -20062,6 +20217,8 @@ spec:
                 type: object
               externalUrl:
                 type: string
+              extraScrapeMetrics:
+                type: boolean
               hostAliases:
                 items:
                   properties:
@@ -21623,6 +21780,22 @@ spec:
                       type: boolean
                     followRedirects:
                       type: boolean
+                    googleIAM:
+                      properties:
+                        credentials:
+                          properties:
+                            key:
+                              type: string
+                            name:
+                              default: ""
+                              type: string
+                            optional:
+                              type: boolean
+                          required:
+                          - key
+                          type: object
+                          x-kubernetes-map-type: atomic
+                      type: object
                     headers:
                       additionalProperties:
                         type: string
@@ -21644,6 +21817,12 @@ spec:
                           pattern: ^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
                           type: string
                       type: object
+                    mode:
+                      enum:
+                      - None
+                      - Stateless
+                      - StatelessST
+                      type: string
                     name:
                       type: string
                     noProxy:
@@ -21854,6 +22033,7 @@ spec:
                           pattern: ^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
                           type: string
                         capacity:
+                          minimum: 0
                           type: integer
                         maxBackoff:
                           pattern: ^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
@@ -21861,20 +22041,32 @@ spec:
                         maxRetries:
                           type: integer
                         maxSamplesPerSend:
+                          minimum: 0
                           type: integer
                         maxShards:
+                          minimum: 0
                           type: integer
                         minBackoff:
                           pattern: ^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
                           type: string
                         minShards:
+                          minimum: 0
                           type: integer
                         retryOnRateLimit:
                           type: boolean
                         sampleAgeLimit:
                           pattern: ^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
                           type: string
+                        shardByLabels:
+                          items:
+                            minLength: 1
+                            type: string
+                          type: array
+                          x-kubernetes-list-type: set
                       type: object
+                      x-kubernetes-validations:
+                      - message: minShards must be less than or equal to maxShards (50 if unset or zero)
+                        rule: 'has(self.minShards) ? self.minShards <= (has(self.maxShards) && self.maxShards != 0 ? self.maxShards : 50) : true'
                     remoteTimeout:
                       pattern: ^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
                       type: string
@@ -21921,6 +22113,9 @@ spec:
                           - key
                           type: object
                           x-kubernetes-map-type: atomic
+                        serviceName:
+                          minLength: 1
+                          type: string
                         useFIPSSTSEndpoint:
                           type: boolean
                       type: object
@@ -22078,6 +22273,11 @@ spec:
                   required:
                   - url
                   type: object
+                  x-kubernetes-validations:
+                  - message: mode 'Stateless' or 'StatelessST' requires messageVersion to be 'V2.0'
+                    rule: '!has(self.mode) || self.mode == ''None'' || (has(self.messageVersion) && self.messageVersion == ''V2.0'')'
+                  - message: sendNativeHistograms cannot be false when mode is 'Stateless' or 'StatelessST'
+                    rule: '!has(self.mode) || self.mode == ''None'' || !has(self.sendNativeHistograms) || self.sendNativeHistograms'
                 type: array
               remoteWriteReceiverMessageVersions:
                 items:
@@ -22140,6 +22340,10 @@ spec:
                 type: string
               routePrefix:
                 type: string
+              ruleConfigMapsMinimumCount:
+                format: int32
+                minimum: 0
+                type: integer
               ruleNamespaceSelector:
                 properties:
                   matchExpressions:
@@ -23013,17 +23217,20 @@ spec:
                                     message:
                                       type: string
                                     reason:
+                                      minLength: 1
                                       type: string
                                     status:
                                       enum:
                                       - DataLoss
                                       - Degraded
                                       - Inaccessible
+                                      minLength: 1
                                       type: string
                                   required:
                                   - reason
                                   - status
                                   type: object
+                                maxItems: 16
                                 type: array
                                 x-kubernetes-list-map-keys:
                                 - status
@@ -24543,6 +24750,12 @@ spec:
                             x-kubernetes-map-type: atomic
                         type: object
                       clientAuthType:
+                        enum:
+                        - NoClientCert
+                        - RequestClientCert
+                        - RequireAnyClientCert
+                        - VerifyClientCertIfGiven
+                        - RequireAndVerifyClientCert
                         type: string
                       clientCAFile:
                         type: string
@@ -24577,6 +24790,10 @@ spec:
             x-kubernetes-validations:
             - message: shards must be greater than or equal to the number of topology values when sharding strategy mode is Topology
               rule: '!has(self.shardingStrategy) || !has(self.shardingStrategy.mode) || self.shardingStrategy.mode != ''Topology'' || !has(self.shardingStrategy.topology) || !has(self.shardingStrategy.topology.values) || self.shardingStrategy.topology.values.size() == 0 || (has(self.shards) ? self.shards : 1) >= self.shardingStrategy.topology.values.size()'
+            - message: remoteWrite mode 'Stateless' or 'StatelessST' requires enabling 'metadata-wal-records' or 'type-and-unit-labels' in enableFeatures
+              rule: '!has(self.remoteWrite) || !self.remoteWrite.exists(rw, has(rw.mode) && (rw.mode == ''Stateless'' || rw.mode == ''StatelessST'')) || (has(self.enableFeatures) && (''metadata-wal-records'' in self.enableFeatures || ''type-and-unit-labels'' in self.enableFeatures))'
+            - message: remoteWrite mode 'StatelessST' requires enabling 'st-storage' in enableFeatures
+              rule: '!has(self.remoteWrite) || !self.remoteWrite.exists(rw, has(rw.mode) && rw.mode == ''StatelessST'') || (has(self.enableFeatures) && ''st-storage'' in self.enableFeatures)'
           status:
             properties:
               availableReplicas:
@@ -24671,8 +24888,8 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.22.0
-    operator.prometheus.io/version: 0.94.2
+    controller-gen.kubebuilder.io/version: v0.23.0
+    operator.prometheus.io/version: 0.96.0
   name: prometheusrules.monitoring.coreos.com
 spec:
   group: monitoring.coreos.com
@@ -24837,8 +25054,8 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.22.0
-    operator.prometheus.io/version: 0.94.2
+    controller-gen.kubebuilder.io/version: v0.23.0
+    operator.prometheus.io/version: 0.96.0
   name: scrapeconfigs.monitoring.coreos.com
 spec:
   group: monitoring.coreos.com
@@ -27417,6 +27634,8 @@ spec:
                   - server
                   type: object
                 type: array
+              extraScrapeMetrics:
+                type: boolean
               fallbackScrapeProtocol:
                 enum:
                 - PrometheusProto
@@ -31761,8 +31980,8 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.22.0
-    operator.prometheus.io/version: 0.94.2
+    controller-gen.kubebuilder.io/version: v0.23.0
+    operator.prometheus.io/version: 0.96.0
   name: servicemonitors.monitoring.coreos.com
 spec:
   group: monitoring.coreos.com
@@ -32300,6 +32519,8 @@ spec:
                       type: boolean
                   type: object
                 type: array
+              extraScrapeMetrics:
+                type: boolean
               fallbackScrapeProtocol:
                 enum:
                 - PrometheusProto
@@ -32497,8 +32718,8 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.22.0
-    operator.prometheus.io/version: 0.94.2
+    controller-gen.kubebuilder.io/version: v0.23.0
+    operator.prometheus.io/version: 0.96.0
   name: thanosrulers.monitoring.coreos.com
 spec:
   group: monitoring.coreos.com
@@ -34969,6 +35190,22 @@ spec:
                       type: boolean
                     followRedirects:
                       type: boolean
+                    googleIAM:
+                      properties:
+                        credentials:
+                          properties:
+                            key:
+                              type: string
+                            name:
+                              default: ""
+                              type: string
+                            optional:
+                              type: boolean
+                          required:
+                          - key
+                          type: object
+                          x-kubernetes-map-type: atomic
+                      type: object
                     headers:
                       additionalProperties:
                         type: string
@@ -34990,6 +35227,12 @@ spec:
                           pattern: ^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
                           type: string
                       type: object
+                    mode:
+                      enum:
+                      - None
+                      - Stateless
+                      - StatelessST
+                      type: string
                     name:
                       type: string
                     noProxy:
@@ -35200,6 +35443,7 @@ spec:
                           pattern: ^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
                           type: string
                         capacity:
+                          minimum: 0
                           type: integer
                         maxBackoff:
                           pattern: ^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
@@ -35207,20 +35451,32 @@ spec:
                         maxRetries:
                           type: integer
                         maxSamplesPerSend:
+                          minimum: 0
                           type: integer
                         maxShards:
+                          minimum: 0
                           type: integer
                         minBackoff:
                           pattern: ^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
                           type: string
                         minShards:
+                          minimum: 0
                           type: integer
                         retryOnRateLimit:
                           type: boolean
                         sampleAgeLimit:
                           pattern: ^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
                           type: string
+                        shardByLabels:
+                          items:
+                            minLength: 1
+                            type: string
+                          type: array
+                          x-kubernetes-list-type: set
                       type: object
+                      x-kubernetes-validations:
+                      - message: minShards must be less than or equal to maxShards (50 if unset or zero)
+                        rule: 'has(self.minShards) ? self.minShards <= (has(self.maxShards) && self.maxShards != 0 ? self.maxShards : 50) : true'
                     remoteTimeout:
                       pattern: ^(0|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)$
                       type: string
@@ -35267,6 +35523,9 @@ spec:
                           - key
                           type: object
                           x-kubernetes-map-type: atomic
+                        serviceName:
+                          minLength: 1
+                          type: string
                         useFIPSSTSEndpoint:
                           type: boolean
                       type: object
@@ -35424,6 +35683,11 @@ spec:
                   required:
                   - url
                   type: object
+                  x-kubernetes-validations:
+                  - message: mode 'Stateless' or 'StatelessST' requires messageVersion to be 'V2.0'
+                    rule: '!has(self.mode) || self.mode == ''None'' || (has(self.messageVersion) && self.messageVersion == ''V2.0'')'
+                  - message: sendNativeHistograms cannot be false when mode is 'Stateless' or 'StatelessST'
+                    rule: '!has(self.mode) || self.mode == ''None'' || !has(self.sendNativeHistograms) || self.sendNativeHistograms'
                 type: array
               replicas:
                 format: int32
@@ -35908,17 +36172,20 @@ spec:
                                     message:
                                       type: string
                                     reason:
+                                      minLength: 1
                                       type: string
                                     status:
                                       enum:
                                       - DataLoss
                                       - Degraded
                                       - Inaccessible
+                                      minLength: 1
                                       type: string
                                   required:
                                   - reason
                                   - status
                                   type: object
+                                maxItems: 16
                                 type: array
                                 x-kubernetes-list-map-keys:
                                 - status
@@ -37021,6 +37288,12 @@ spec:
                             x-kubernetes-map-type: atomic
                         type: object
                       clientAuthType:
+                        enum:
+                        - NoClientCert
+                        - RequestClientCert
+                        - RequireAnyClientCert
+                        - VerifyClientCertIfGiven
+                        - RequireAndVerifyClientCert
                         type: string
                       clientCAFile:
                         type: string
