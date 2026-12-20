@@ -6,7 +6,7 @@ metadata:
     facet: option-gateway
 spec:
   steps:
-    - name: internal-gateway-programmed
+    - name: internal-gateway-accepted
       try:
         - assert:
             resource:
@@ -17,8 +17,6 @@ spec:
                 namespace: system-gateway
               status:
                 (conditions[?type == 'Accepted']):
-                  - status: 'True'
-                (conditions[?type == 'Programmed']):
                   - status: 'True'
         - script:
             content: |

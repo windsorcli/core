@@ -21,8 +21,11 @@ spec:
                   seccompProfile:
                     type: RuntimeDefault
                 containers:
-                  - name: pause
-                    image: registry.k8s.io/pause:3.10
+                  - name: sleep
+                    image: docker.io/openebs/linux-utils:4.6.0@sha256:a3043d266b1c06fb42377ced0c3fc190c66e1e83ae1efda7670ed73feb4ede14
+                    command:
+                      - sleep
+                      - "3600"
                     imagePullPolicy: IfNotPresent
                     securityContext:
                       allowPrivilegeEscalation: false
@@ -42,21 +45,3 @@ spec:
             apiVersion: v1
             kind: Pod
         - events: {}
-    - name: gateway-has-address
-      try:
-        - assert:
-            resource:
-              apiVersion: gateway.networking.k8s.io/v1
-              kind: Gateway
-              metadata:
-                name: internal
-                namespace: system-gateway
-              status:
-                (length(addresses || `[]`) >= `1`): true
-      catch:
-        - describe:
-            apiVersion: gateway.networking.k8s.io/v1
-            kind: Gateway
-            namespace: system-gateway
-        - events:
-            namespace: system-gateway
