@@ -79,6 +79,8 @@ config:
       controlplane_volumes: "${cluster.controlplanes.volumes ?? []}"
       worker_volumes: "${let vols = cluster.workers.volumes ?? []; talos_common.storage_driver == 'mayastor' ? concat(vols, ['/var/local']) : vols}"
       csi_local_volume_path: "${cluster.storage.local_base_path ?? \"/var/mnt/local\"}"
+      # cluster.storage.quota, else on outside docker.
+      csi_local_volume_quota: "${cluster.storage.quota ?? (platform != 'docker')}"
 
       # Data disks Incus compute creates on each node, by default the longhorn disk under longhorn.
       controlplane_disks: "${cluster.controlplanes.disks ?? (talos_common.storage_driver == 'longhorn' ? talos_common.longhorn_default_disk : [])}"

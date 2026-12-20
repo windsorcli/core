@@ -119,7 +119,7 @@ locals {
       }) : yamlencode({
       apiVersion   = "v1alpha1", kind = "UserVolumeConfig", name = coalesce(d.name, "disk-${i}"),
       provisioning = { diskSelector = { match = (d.selector != null && d.selector != "") ? d.selector : "!system_disk && disk.size == ${d.size}u * GB" }, maxSize = "100%" },
-      filesystem   = { type = "xfs" }
+      filesystem   = { type = "xfs", projectQuotaSupport = var.volume_quota }
     })
     if d.size != null || (d.device != null && d.device != "") || (d.selector != null && d.selector != "")
   ]]
@@ -130,7 +130,7 @@ locals {
       }) : yamlencode({
       apiVersion   = "v1alpha1", kind = "UserVolumeConfig", name = coalesce(d.name, "disk-${i}"),
       provisioning = { diskSelector = { match = (d.selector != null && d.selector != "") ? d.selector : "!system_disk && disk.size == ${d.size}u * GB" }, maxSize = "100%" },
-      filesystem   = { type = "xfs" }
+      filesystem   = { type = "xfs", projectQuotaSupport = var.volume_quota }
     })
     if d.size != null || (d.device != null && d.device != "") || (d.selector != null && d.selector != "")
   ]]

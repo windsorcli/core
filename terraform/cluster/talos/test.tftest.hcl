@@ -665,6 +665,70 @@ run "block_docs_follow_node_disks" {
   }
 }
 
+# Verifies that volume_quota turns on project quotas for filesystem volumes only
+run "block_docs_project_quota_on" {
+  command = plan
+
+  variables {
+    cluster_name     = "test-cluster"
+    cluster_endpoint = "https://test.example.com:6443"
+    volume_quota     = true
+    controlplanes = [
+      {
+        hostname = "cp1"
+        endpoint = "https://cp1.example.com:6443"
+        node     = "192.168.1.10"
+        disks    = [{ name = "data", selector = "disk.serial == 'abc'" }, { name = "raw", device = "/dev/sdb" }]
+      }
+    ]
+    workers = [
+      {
+        hostname = "worker1"
+        endpoint = "https://worker1.example.com:6443"
+        node     = "192.168.1.20"
+        disks    = [{ name = "longhorn", size = 30 }]
+      }
+    ]
+  }
+
+  assert {
+    condition     = yamldecode(local.controlplane_block_docs[0][0]).filesystem.projectQuotaSupport == true
+    error_message = "A control plane filesystem volume should enable project quotas"
+  }
+  assert {
+    condition     = yamldecode(local.worker_block_docs[0][0]).filesystem.projectQuotaSupport == true
+    error_message = "A worker filesystem volume should enable project quotas"
+  }
+  assert {
+    condition     = !contains(keys(yamldecode(local.controlplane_block_docs[0][1])), "filesystem")
+    error_message = "A raw block disk should have no filesystem and no project quota setting"
+  }
+}
+
+# Verifies that project quotas stay off by default
+run "block_docs_project_quota_off" {
+  command = plan
+
+  variables {
+    cluster_name     = "test-cluster"
+    cluster_endpoint = "https://test.example.com:6443"
+    controlplanes = [
+      {
+        hostname = "cp1"
+        endpoint = "https://cp1.example.com:6443"
+        node     = "192.168.1.10"
+        disks    = [{ name = "data", selector = "disk.serial == 'abc'" }]
+      }
+    ]
+    workers = []
+  }
+
+  assert {
+    condition     = yamldecode(local.controlplane_block_docs[0][0]).filesystem.projectQuotaSupport == false
+    error_message = "A filesystem volume should disable project quotas when volume_quota is false"
+  }
+}
+
 # Verifies that nodes without disks get no UserVolumeConfig docs
 run "block_docs_empty_without_node_disks" {
   command = plan

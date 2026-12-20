@@ -234,6 +234,7 @@ terraform:
       vip_interface: "${cluster.vip == true ? {deviceSelector: {physical: true}, dhcp: proxmox_effective.dhcp} : null}"
       cluster_name: talos
       talos_version: ${talos.talos_version}
+      volume_quota: "${talos_common.csi_local_volume_quota}"
       upgrade_nodes: ${len(talos_common.extensions ?? []) == 0}
       # Compute's control planes, else declared nodes unless DHCP.
       controlplanes: >-
