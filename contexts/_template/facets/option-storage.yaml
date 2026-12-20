@@ -126,7 +126,7 @@ flux:
       substitutions:
         local_volume_path: ${talos_common.csi_local_volume_path}
         # cluster.storage.quota, else on outside docker.
-        local_volume_quota: "${string(cluster.storage.quota ?? (platform != 'docker'))}"
+        local_volume_quota: "${string(talos_common.csi_local_volume_quota)}"
       timeout: 20m
       interval: 5m
 
@@ -144,7 +144,7 @@ flux:
         - "${chart_registry != '' ? 'longhorn/chart-registry' : ''}"
       substitutions:
         local_volume_path: ${talos_common.csi_local_volume_path}
-        local_volume_quota: "${string(cluster.storage.quota ?? (platform != 'docker'))}"
+        local_volume_quota: "${string(talos_common.csi_local_volume_quota)}"
       timeout: 20m
       interval: 5m
     # longhorn/prometheus in resources, not install: avoids a csi-install <->
@@ -171,7 +171,7 @@ flux:
         # 1 reactor core at or below the worker threshold, 2 once workers are double it or more.
         mayastor_io_engine_cpu: "${string(int(2 - talos_common.worker_factor + 0.5))}"
         local_volume_path: ${talos_common.csi_local_volume_path}
-        local_volume_quota: "${string(cluster.storage.quota ?? (platform != 'docker'))}"
+        local_volume_quota: "${string(talos_common.csi_local_volume_quota)}"
         mayastor_agent_core_tag: "${get(mayastor_images.tags, 'agent_core') ?? ''}"
         mayastor_agent_ha_cluster_tag: "${get(mayastor_images.tags, 'agent_ha_cluster') ?? ''}"
         mayastor_agent_ha_node_tag: "${get(mayastor_images.tags, 'agent_ha_node') ?? ''}"

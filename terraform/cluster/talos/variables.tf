@@ -298,3 +298,9 @@ variable "upgrade_offline_timeout" {
     error_message = "upgrade_offline_timeout must be empty or a duration such as 3m or 10m."
   }
 }
+
+variable "volume_quota" {
+  description = "Mount the XFS filesystem volumes made from node disks with project quotas."
+  type        = bool
+  default     = false
+}

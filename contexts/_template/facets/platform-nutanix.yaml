@@ -155,6 +155,7 @@ terraform:
       vip_interface: "${cluster.vip == true ? {deviceSelector: {physical: true}, dhcp: true} : null}"
       cluster_name: talos
       talos_version: ${talos.talos_version}
+      volume_quota: "${talos_common.csi_local_volume_quota}"
       upgrade_nodes: ${len(talos_common.extensions ?? []) == 0}
       platform: metal
       talos_schematic_id: ${nutanix_effective.talos_schematic_id}
