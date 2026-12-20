@@ -1,0 +1,103 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: addon-identity
+  labels:
+    facet: addon-identity
+spec:
+  timeouts:
+    assert: 15m
+  steps:
+    - name: kustomizations-ready
+      try:
+        - assert:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: identity-install
+                namespace: system-gitops
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - assert:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: identity-resources-database
+                namespace: system-gitops
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - assert:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: identity-resources
+                namespace: system-gitops
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+      catch:
+        - events:
+            namespace: system-gitops
+        - podLogs:
+            namespace: system-gitops
+            selector: app.kubernetes.io/part-of=flux
+            tail: 100
+    - name: database-healthy
+      try:
+        - assert:
+            resource:
+              apiVersion: postgresql.cnpg.io/v1
+              kind: Cluster
+              metadata:
+                name: keycloak-db
+                namespace: system-identity
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+      catch:
+        - events:
+            namespace: system-identity
+        - podLogs:
+            namespace: system-identity
+            tail: 100
+    - name: keycloak-ready
+      try:
+        - assert:
+            resource:
+              apiVersion: k8s.keycloak.org/v2beta1
+              kind: Keycloak
+              metadata:
+                name: keycloak
+                namespace: system-identity
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+      catch:
+        - events:
+            namespace: system-identity
+        - podLogs:
+            namespace: system-identity
+            tail: 100
+    - name: realm-import-complete
+      try:
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: keycloak-realm
+                namespace: system-identity
+              status:
+                succeeded: 1
+      catch:
+        - events:
+            namespace: system-identity
+        - podLogs:
+            namespace: system-identity
+            selector: app.kubernetes.io/name=keycloak-realm
+            tail: 100

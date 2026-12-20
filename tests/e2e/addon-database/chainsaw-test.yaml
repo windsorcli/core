@@ -1,0 +1,63 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: addon-database
+  labels:
+    facet: addon-database
+spec:
+  timeouts:
+    assert: 15m
+  steps:
+    - name: kustomizations-ready
+      try:
+        - assert:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: database-install
+                namespace: system-gitops
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - assert:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: database-resources-catalog
+                namespace: system-gitops
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+      catch:
+        - events:
+            namespace: system-gitops
+        - podLogs:
+            namespace: system-gitops
+            selector: app.kubernetes.io/part-of=flux
+            tail: 100
+    - name: operator-ready
+      try:
+        - assert:
+            resource:
+              apiVersion: helm.toolkit.fluxcd.io/v2
+              kind: HelmRelease
+              metadata:
+                name: cloudnativepg
+                namespace: system-database
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - assert:
+            resource:
+              apiVersion: postgresql.cnpg.io/v1
+              kind: ClusterImageCatalog
+              metadata:
+                name: postgresql
+      catch:
+        - events:
+            namespace: system-database
+        - podLogs:
+            namespace: system-database
+            tail: 100
