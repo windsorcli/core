@@ -88,6 +88,11 @@ tasks:
       - task: test:mqtt-driver
       - task: test:grafana-plugins
 
+  test:e2e:
+    desc: Run the Chainsaw e2e tests against the current kubeconfig (SELECTOR filters by label, e.g. facet=platform-base)
+    cmds:
+      - chainsaw test --config tests/e2e/.chainsaw.yaml --test-dir tests/e2e{{if .SELECTOR}} --selector '{{.SELECTOR}}'{{end}}
+
   test:prometheus-rules:
     desc: Unit-test PrometheusRule alerting rules via promtool
     silent: true

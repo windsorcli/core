@@ -1,0 +1,27 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: platform-base
+  labels:
+    facet: platform-base
+spec:
+  steps:
+    - name: policy-helmrelease-ready
+      try:
+        - assert:
+            resource:
+              apiVersion: helm.toolkit.fluxcd.io/v2
+              kind: HelmRelease
+              metadata:
+                name: kyverno
+                namespace: system-policy
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+      catch:
+        - events:
+            namespace: system-policy
+        - podLogs:
+            namespace: system-policy
+            selector: app.kubernetes.io/part-of=kyverno
+            tail: 100

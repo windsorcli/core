@@ -11,7 +11,7 @@
 # Renovate bump needs no checksum update — verification tracks the new release.
 #
 # Selectable: terraform, task, yq, promtool, kubectl, flux, kustomize, helm,
-# support-bundle, apko.
+# support-bundle, apko, chainsaw.
 name: Setup tools
 description: Install the pinned Windsor CLIs selected by the tools input.
 
@@ -180,6 +180,25 @@ runs:
         tar xzf "$asset"
         sudo install -m 0755 -o root -g root support-bundle /usr/local/bin/
         support-bundle version
+
+    - name: Install Chainsaw
+      if: contains(format(',{0},', inputs.tools), ',chainsaw,')
+      shell: bash
+      env:
+        # renovate: datasource=github-releases depName=chainsaw package=kyverno/chainsaw
+        CHAINSAW_VERSION: v0.2.15
+      run: |
+        cd "$(mktemp -d)"
+        base="https://github.com/kyverno/chainsaw/releases/download/${CHAINSAW_VERSION}"
+        asset="chainsaw_linux_amd64.tar.gz"
+        curl -fsSLO "${base}/${asset}"
+        curl -fsSL "${base}/checksums.txt" -o checksums.txt
+        want=$(awk -v f="$asset" '$2 == f || $2 == "*" f { print $1; exit }' checksums.txt)
+        [ -n "$want" ] || { echo "::error::no checksum listed for $asset"; exit 1; }
+        [ "$want" = "$(sha256sum "$asset" | awk '{print $1}')" ] || { echo "::error::checksum mismatch for $asset"; exit 1; }
+        tar xzf "$asset"
+        sudo install -m 0755 -o root -g root chainsaw /usr/local/bin/
+        chainsaw version
 
     - name: Install apko
       if: contains(format(',{0},', inputs.tools), ',apko,')

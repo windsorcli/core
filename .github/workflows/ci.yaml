@@ -64,12 +64,17 @@ jobs:
       - name: Setup tools
         uses: ./.github/actions/setup-tools
         with:
-          tools: terraform,task,yq,helm,kustomize
+          tools: terraform,task,yq,helm,kustomize,chainsaw
 
       - name: Run yamllint
         run: |
           pip install --require-hashes -r .github/requirements/yamllint.txt
           yamllint .
+
+      - name: Lint Chainsaw tests
+        run: |
+          chainsaw lint configuration -f tests/e2e/.chainsaw.yaml
+          for f in tests/e2e/*/chainsaw-test.yaml; do chainsaw lint test -f "$f"; done
 
       - name: Run shellcheck
         run: |
@@ -411,7 +416,7 @@ jobs:
       - name: Setup tools
         uses: ./.github/actions/setup-tools
         with:
-          tools: terraform,kubectl,support-bundle,flux,yq
+          tools: terraform,task,kubectl,support-bundle,flux,yq,chainsaw
 
       - name: Create bundle directory
         run: mkdir -p support-bundles
@@ -578,6 +583,11 @@ jobs:
         if: steps.infra_diff.outputs.skip != 'true'
         run: .github/scripts/wait-for-ready.sh 300
 
+      - name: Chainsaw e2e
+        id: chainsaw_e2e
+        if: (matrix.mode == 'fresh' || matrix.mode == 'upgrade') && steps.infra_diff.outputs.skip != 'true'
+        run: windsor exec -- task test:e2e SELECTOR=facet=platform-base
+
       - name: Boot a guest
         id: boot_guest
         if: matrix.mode == 'virtualization' && steps.infra_diff.outputs.skip != 'true'
@@ -601,7 +611,7 @@ jobs:
           bad() { [ "$1" = "failure" ] || [ "$1" = "cancelled" ]; }
           if bad "${{ steps.baseline_up.outcome }}" || bad "${{ steps.baseline_health.outcome }}"; then
             echo "phase=baseline" >> $GITHUB_OUTPUT
-          elif bad "${{ steps.windsor_plan.outcome }}" || bad "${{ steps.prepare_registry.outcome }}" || bad "${{ steps.fill_registry.outcome }}" || bad "${{ steps.block_egress.outcome }}" || bad "${{ steps.windsor_up.outcome }}" || bad "${{ steps.windsor_apply_prune.outcome }}" || bad "${{ steps.gitrepo_bump.outcome }}" || bad "${{ steps.windsor_health.outcome }}" || bad "${{ steps.check_egress.outcome }}" || bad "${{ steps.boot_guest.outcome }}"; then
+          elif bad "${{ steps.windsor_plan.outcome }}" || bad "${{ steps.prepare_registry.outcome }}" || bad "${{ steps.fill_registry.outcome }}" || bad "${{ steps.block_egress.outcome }}" || bad "${{ steps.windsor_up.outcome }}" || bad "${{ steps.windsor_apply_prune.outcome }}" || bad "${{ steps.gitrepo_bump.outcome }}" || bad "${{ steps.windsor_health.outcome }}" || bad "${{ steps.chainsaw_e2e.outcome }}" || bad "${{ steps.check_egress.outcome }}" || bad "${{ steps.boot_guest.outcome }}"; then
             if [ "${{ matrix.mode }}" = "upgrade" ]; then
               echo "phase=upgrade" >> $GITHUB_OUTPUT
             else
