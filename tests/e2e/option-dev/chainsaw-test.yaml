@@ -1,0 +1,25 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: option-dev
+  labels:
+    facet: option-dev
+spec:
+  steps:
+    - name: selfsigned-issuer-ready
+      try:
+        - assert:
+            resource:
+              apiVersion: cert-manager.io/v1
+              kind: ClusterIssuer
+              metadata:
+                name: public-selfsigned
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+      catch:
+        - describe:
+            apiVersion: cert-manager.io/v1
+            kind: ClusterIssuer
+        - events:
+            namespace: system-pki

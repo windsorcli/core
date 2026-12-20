@@ -1,0 +1,40 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: option-single-node
+  labels:
+    facet: option-single-node
+spec:
+  steps:
+    - name: controllers-available
+      try:
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: cert-manager
+                namespace: system-pki
+              status:
+                (availableReplicas >= `1`): true
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: kustomize-controller
+                namespace: system-gitops
+              status:
+                (availableReplicas >= `1`): true
+      catch:
+        - events:
+            namespace: system-pki
+        - events:
+            namespace: system-gitops
+        - podLogs:
+            namespace: system-pki
+            tail: 100
+        - podLogs:
+            namespace: system-gitops
+            selector: app=kustomize-controller
+            tail: 100

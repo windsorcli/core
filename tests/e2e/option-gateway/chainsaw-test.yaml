@@ -1,0 +1,34 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: option-gateway
+  labels:
+    facet: option-gateway
+spec:
+  steps:
+    - name: internal-gateway-accepted
+      try:
+        - assert:
+            resource:
+              apiVersion: gateway.networking.k8s.io/v1
+              kind: Gateway
+              metadata:
+                name: internal
+                namespace: system-gateway
+              status:
+                (conditions[?type == 'Accepted']):
+                  - status: 'True'
+        - script:
+            content: |
+              class=$(kubectl get gateway internal -n system-gateway -o jsonpath='{.spec.gatewayClassName}')
+              kubectl get gatewayclass "$class" -o jsonpath='{.status.conditions[?(@.type=="Accepted")].status}' | grep -qx True
+      catch:
+        - describe:
+            apiVersion: gateway.networking.k8s.io/v1
+            kind: Gateway
+            namespace: system-gateway
+        - events:
+            namespace: system-gateway
+        - podLogs:
+            namespace: system-gateway
+            tail: 100

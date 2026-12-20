@@ -1,0 +1,35 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: platform-docker
+  labels:
+    facet: platform-docker
+spec:
+  steps:
+    - name: coredns-serves-the-cluster
+      try:
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: coredns
+                namespace: kube-system
+              status:
+                (availableReplicas >= `1`): true
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Endpoints
+              metadata:
+                name: kube-dns
+                namespace: kube-system
+              subsets:
+                - (length(addresses) >= `1`): true
+      catch:
+        - events:
+            namespace: kube-system
+        - podLogs:
+            namespace: kube-system
+            selector: k8s-app=kube-dns
+            tail: 100

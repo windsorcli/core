@@ -1,0 +1,34 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: config-talos
+  labels:
+    facet: config-talos
+spec:
+  steps:
+    - name: nodes-ready
+      try:
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Node
+              metadata:
+                labels:
+                  node-role.kubernetes.io/control-plane: ''
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - script:
+            content: |
+              not_ready=$(kubectl get nodes -o json | jq '[.items[] | select(([.status.conditions[] | select(.type == "Ready" and .status == "True")] | length) == 0)] | length')
+              [ "$not_ready" = "0" ]
+      catch:
+        - describe:
+            apiVersion: v1
+            kind: Node
+        - events:
+            namespace: kube-system
+        - podLogs:
+            namespace: kube-system
+            selector: component=kube-apiserver
+            tail: 100
