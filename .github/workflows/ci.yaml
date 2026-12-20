@@ -376,7 +376,7 @@ jobs:
           if [ "${{ matrix.mode }}" = "virtualization" ]; then
             git fetch --depth=1 origin main
             if git diff --quiet FETCH_HEAD HEAD -- kustomize/virtualization contexts/virt \
-              contexts/_template/facets/addon-virtualization.yamltests/e2e .github/workflows/ci.yaml; then
+              contexts/_template/facets/addon-virtualization.yaml tests/e2e .github/workflows/ci.yaml; then
               echo "No virtualization changes. Skipping the Chainsaw tests."
               echo "skip=true" >> $GITHUB_OUTPUT
             else
