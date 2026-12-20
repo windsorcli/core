@@ -1,0 +1,26 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: option-backend
+  labels:
+    facet: option-backend
+spec:
+  steps:
+    - name: state-in-kubernetes-backend
+      try:
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Namespace
+              metadata:
+                name: system-terraform
+        - script:
+            content: |
+              kubectl get secrets -n system-terraform -o name | grep -q 'secret/tfstate-'
+      catch:
+        - events:
+            namespace: system-terraform
+        - describe:
+            apiVersion: v1
+            kind: Secret
+            namespace: system-terraform

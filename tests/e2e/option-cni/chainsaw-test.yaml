@@ -1,0 +1,48 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: option-cni
+  labels:
+    facet: option-cni
+spec:
+  steps:
+    - name: cilium-healthy
+      try:
+        - assert:
+            resource:
+              apiVersion: helm.toolkit.fluxcd.io/v2
+              kind: HelmRelease
+              metadata:
+                name: cilium
+                namespace: system-cni
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: DaemonSet
+              metadata:
+                name: cilium
+                namespace: kube-system
+              status:
+                (numberReady == desiredNumberScheduled): true
+                (numberReady >= `1`): true
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: cilium-operator
+                namespace: kube-system
+              status:
+                (availableReplicas >= `1`): true
+      catch:
+        - events:
+            namespace: kube-system
+        - events:
+            namespace: system-cni
+        - podLogs:
+            namespace: kube-system
+            selector: k8s-app=cilium
+            tail: 100

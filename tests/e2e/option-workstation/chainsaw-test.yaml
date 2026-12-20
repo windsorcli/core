@@ -1,0 +1,62 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: option-workstation
+  labels:
+    facet: option-workstation
+spec:
+  steps:
+    - name: workload-schedules
+      try:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                name: e2e-schedule
+              spec:
+                securityContext:
+                  runAsNonRoot: true
+                  runAsUser: 65534
+                  seccompProfile:
+                    type: RuntimeDefault
+                containers:
+                  - name: pause
+                    image: registry.k8s.io/pause:3.10
+                    imagePullPolicy: IfNotPresent
+                    securityContext:
+                      allowPrivilegeEscalation: false
+                      capabilities:
+                        drop:
+                          - ALL
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                name: e2e-schedule
+              status:
+                phase: Running
+      catch:
+        - describe:
+            apiVersion: v1
+            kind: Pod
+        - events: {}
+    - name: gateway-has-address
+      try:
+        - assert:
+            resource:
+              apiVersion: gateway.networking.k8s.io/v1
+              kind: Gateway
+              metadata:
+                name: internal
+                namespace: system-gateway
+              status:
+                (length(addresses || `[]`) >= `1`): true
+      catch:
+        - describe:
+            apiVersion: gateway.networking.k8s.io/v1
+            kind: Gateway
+            namespace: system-gateway
+        - events:
+            namespace: system-gateway
