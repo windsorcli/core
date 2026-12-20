@@ -45,6 +45,7 @@ spec:
               metadata:
                 name: e2e-volume
               spec:
+                terminationGracePeriodSeconds: 0
                 securityContext:
                   runAsNonRoot: true
                   runAsUser: 65534
