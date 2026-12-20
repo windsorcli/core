@@ -30,14 +30,14 @@ existing connectors keep serving until they restart on the new token.
 | Name | Version |
 |------|---------|
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.12.2 |
-| <a name="requirement_cloudflare"></a> [cloudflare](#requirement\_cloudflare) | 5.29.0 |
+| <a name="requirement_cloudflare"></a> [cloudflare](#requirement\_cloudflare) | 5.30.0 |
 | <a name="requirement_random"></a> [random](#requirement\_random) | 3.9.1 |
 
 ## Providers
 
 | Name | Version |
 |------|---------|
-| <a name="provider_cloudflare"></a> [cloudflare](#provider\_cloudflare) | 5.29.0 |
+| <a name="provider_cloudflare"></a> [cloudflare](#provider\_cloudflare) | 5.30.0 |
 | <a name="provider_random"></a> [random](#provider\_random) | 3.9.1 |
 
 ## Modules
@@ -48,12 +48,12 @@ No modules.
 
 | Name | Type |
 |------|------|
-| [cloudflare_dns_record.wildcard](https://registry.terraform.io/providers/cloudflare/cloudflare/5.29.0/docs/resources/dns_record) | resource |
-| [cloudflare_zero_trust_tunnel_cloudflared.this](https://registry.terraform.io/providers/cloudflare/cloudflare/5.29.0/docs/resources/zero_trust_tunnel_cloudflared) | resource |
-| [cloudflare_zero_trust_tunnel_cloudflared_config.this](https://registry.terraform.io/providers/cloudflare/cloudflare/5.29.0/docs/resources/zero_trust_tunnel_cloudflared_config) | resource |
+| [cloudflare_dns_record.wildcard](https://registry.terraform.io/providers/cloudflare/cloudflare/5.30.0/docs/resources/dns_record) | resource |
+| [cloudflare_zero_trust_tunnel_cloudflared.this](https://registry.terraform.io/providers/cloudflare/cloudflare/5.30.0/docs/resources/zero_trust_tunnel_cloudflared) | resource |
+| [cloudflare_zero_trust_tunnel_cloudflared_config.this](https://registry.terraform.io/providers/cloudflare/cloudflare/5.30.0/docs/resources/zero_trust_tunnel_cloudflared_config) | resource |
 | [random_id.tunnel_secret](https://registry.terraform.io/providers/hashicorp/random/3.9.1/docs/resources/id) | resource |
-| [cloudflare_zero_trust_tunnel_cloudflared_token.this](https://registry.terraform.io/providers/cloudflare/cloudflare/5.29.0/docs/data-sources/zero_trust_tunnel_cloudflared_token) | data source |
-| [cloudflare_zone.this](https://registry.terraform.io/providers/cloudflare/cloudflare/5.29.0/docs/data-sources/zone) | data source |
+| [cloudflare_zero_trust_tunnel_cloudflared_token.this](https://registry.terraform.io/providers/cloudflare/cloudflare/5.30.0/docs/data-sources/zero_trust_tunnel_cloudflared_token) | data source |
+| [cloudflare_zone.this](https://registry.terraform.io/providers/cloudflare/cloudflare/5.30.0/docs/data-sources/zone) | data source |
 
 ## Inputs
 

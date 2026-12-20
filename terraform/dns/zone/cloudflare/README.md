@@ -18,13 +18,13 @@ environment variable when the input is empty. Looking up a zone needs
 | Name | Version |
 |------|---------|
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.12.2 |
-| <a name="requirement_cloudflare"></a> [cloudflare](#requirement\_cloudflare) | 5.29.0 |
+| <a name="requirement_cloudflare"></a> [cloudflare](#requirement\_cloudflare) | 5.30.0 |
 
 ## Providers
 
 | Name | Version |
 |------|---------|
-| <a name="provider_cloudflare"></a> [cloudflare](#provider\_cloudflare) | 5.29.0 |
+| <a name="provider_cloudflare"></a> [cloudflare](#provider\_cloudflare) | 5.30.0 |
 
 ## Modules
 
@@ -34,8 +34,8 @@ No modules.
 
 | Name | Type |
 |------|------|
-| [cloudflare_zone.this](https://registry.terraform.io/providers/cloudflare/cloudflare/5.29.0/docs/resources/zone) | resource |
-| [cloudflare_zone.this](https://registry.terraform.io/providers/cloudflare/cloudflare/5.29.0/docs/data-sources/zone) | data source |
+| [cloudflare_zone.this](https://registry.terraform.io/providers/cloudflare/cloudflare/5.30.0/docs/resources/zone) | resource |
+| [cloudflare_zone.this](https://registry.terraform.io/providers/cloudflare/cloudflare/5.30.0/docs/data-sources/zone) | data source |
 
 ## Inputs
 
