@@ -53,26 +53,35 @@ spec:
         - podLogs:
             namespace: system-mqtt
             tail: 100
+    # The driver applies users only in namespaces labeled mqtt.windsorcli.dev/clients.
     - name: user-credentials-issued
       try:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Namespace
+              metadata:
+                name: chainsawmqtt
+                labels:
+                  mqtt.windsorcli.dev/clients: 'true'
         - apply:
             resource:
               apiVersion: mqtt.windsorcli.dev/v1alpha1
               kind: MQTTUser
               metadata:
-                name: chainsaw-e2e
-                namespace: system-mqtt
+                name: e2e
+                namespace: chainsawmqtt
               spec:
                 auth: password
                 topicRoots:
-                  - chainsaw-e2e
+                  - chainsawmqtt
         - assert:
             resource:
               apiVersion: mqtt.windsorcli.dev/v1alpha1
               kind: MQTTUser
               metadata:
-                name: chainsaw-e2e
-                namespace: system-mqtt
+                name: e2e
+                namespace: chainsawmqtt
               status:
                 (conditions[?type == 'Ready']):
                   - status: 'True'
@@ -81,9 +90,11 @@ spec:
               apiVersion: v1
               kind: Secret
               metadata:
-                name: mqtt-user-chainsaw-e2e
-                namespace: system-mqtt
+                name: mqtt-user-e2e
+                namespace: chainsawmqtt
       catch:
+        - events:
+            namespace: chainsawmqtt
         - events:
             namespace: system-mqtt
         - podLogs:
