@@ -7,14 +7,15 @@ metadata:
 spec:
   interval: 5m
   timeout: 10m
+  # RetryOnFailure in both cases: the release owns the object data.
   install:
-    # No uninstall on failed install: the release owns the object data.
     strategy:
       name: RetryOnFailure
       retryInterval: 5m
   upgrade:
-    remediation:
-      retries: 5
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 5m
   chart:
     spec:
       chart: seaweedfs
@@ -70,6 +71,10 @@ spec:
             - ALL
     volume:
       replicas: 1
+      extraArgs:
+        - -concurrentUploadLimitMB=128
+      extraEnvironmentVars:
+        GOMEMLIMIT: 768MiB
       dataDirs:
         - name: data1
           type: persistentVolumeClaim
@@ -83,7 +88,7 @@ spec:
           cpu: 25m
           memory: 128Mi
         limits:
-          memory: 512Mi
+          memory: 1Gi
       podSecurityContext:
         enabled: true
         runAsNonRoot: true
@@ -144,6 +149,9 @@ spec:
         - -iam.readOnly=false
         - -iam.selfServiceRequiresGrant=true
         - -port.iceberg=0
+        - -concurrentUploadLimitMB=128
+      extraEnvironmentVars:
+        GOMEMLIMIT: 768MiB
       logs:
         type: emptyDir
       priorityClassName: windsorcli-platform-critical
@@ -152,7 +160,7 @@ spec:
           cpu: 25m
           memory: 128Mi
         limits:
-          memory: 512Mi
+          memory: 1Gi
       podSecurityContext:
         enabled: true
         runAsNonRoot: true

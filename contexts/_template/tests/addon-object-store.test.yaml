@@ -1,5 +1,4 @@
 # addon-object-store.yaml facet tests
-# Tests MinIO object storage service
 
 # Common configurations
 x-defaults:
@@ -22,63 +21,226 @@ x-defaults:
       volumes:
         - /var/mnt/local
 
+  ha-cluster: &ha-cluster
+    driver: talos
+    endpoint: https://10.5.0.9:6443
+    controlplanes:
+      count: 3
+      nodes:
+        controlplane-1:
+          endpoint: 10.5.0.10:50000
+          node: 10.5.0.10
+          hostname: controlplane-1
+        controlplane-2:
+          endpoint: 10.5.0.11:50000
+          node: 10.5.0.11
+          hostname: controlplane-2
+        controlplane-3:
+          endpoint: 10.5.0.12:50000
+          node: 10.5.0.12
+          hostname: controlplane-3
+    workers:
+      volumes:
+        - /var/mnt/local
+
 
 cases:
-  # Full: Test MinIO with all dependencies (no dev mode implicit enablement)
-  - name: full config creates MinIO object store with ingress dependency
+  - name: enabled alone installs a single SeaweedFS with one copy per object
     values:
       platform: metal
-      workstation:
-        runtime: colima
-      gateway:
-        enabled: true
-        driver: envoy
+      id: ctx1
       network: *default-network
       cluster: *default-cluster
       object_store:
         enabled: true
-        driver: minio
     expect:
+      config:
+        object_store_effective:
+          driver: seaweedfs
+          endpoint: http://seaweedfs-s3.system-object-store:8333
+          region: us-east-1
+          prefix: windsor-ctx1
       flux:
         - name: object-store
           dependsOn:
             - csi-install
           install:
             components:
-              - minio
+              - seaweedfs
+            substitutions:
+              object_store_replication: "000"
             timeout: 10m
             interval: 5m
+    exclude:
+      flux:
+        - name: object-store
+          install:
+            components:
+              - seaweedfs/ha
+        - name: object-store
+          install:
+            components:
+              - seaweedfs/postgres
+        - name: object-store
+          install:
+            components:
+              - seaweedfs/chart-registry
+        - name: database
 
-  # Edge case: object store disabled
-  - name: excludes object store when object store disabled
+  - name: excludes the object store when disabled
     values:
       platform: metal
       network: *default-network
       cluster: *default-cluster
       object_store:
         enabled: false
+    expect:
+      config:
+        object_store_effective:
+          driver: ""
+          endpoint: ""
+          region: ""
+          prefix: ""
     exclude:
       flux:
         - name: object-store
 
-  # Edge case: MinIO does not require ingress/gateway resources for base deployment
-  - name: creates MinIO when enabled without ingress
+  - name: endpoint, region, and prefix override the values consumers read
     values:
       platform: metal
-      workstation:
-        runtime: docker-desktop
-      gateway:
-        enabled: false
       network: *default-network
       cluster: *default-cluster
       object_store:
         enabled: true
-        driver: minio
+        endpoint: https://s3.example.com
+        region: eu-central-1
+        prefix: example
+    expect:
+      config:
+        object_store_effective:
+          driver: seaweedfs
+          endpoint: https://s3.example.com
+          region: eu-central-1
+          prefix: example
+
+  - name: driver alone does not enable the object store
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        driver: seaweedfs
+    exclude:
+      flux:
+        - name: object-store
+
+  - name: postgres filer store turns on the database and waits for its image catalog
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        seaweedfs:
+          filer_store: postgres
     expect:
       flux:
+        - name: database
+          install:
+            components:
+              - cloudnativepg
         - name: object-store
           dependsOn:
             - csi-install
+            - database-resources-catalog
           install:
             components:
-              - minio
+              - seaweedfs
+              - seaweedfs/postgres
+            substitutions:
+              object_store_replication: "000"
+    exclude:
+      flux:
+        - name: object-store
+          install:
+            components:
+              - seaweedfs/postgres/ha
+
+  - name: postgres filer store with the database disabled fails composition
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      database:
+        postgres:
+          enabled: false
+      object_store:
+        enabled: true
+        seaweedfs:
+          filer_store: postgres
+    expectError: true
+
+  - name: ha topology with the leveldb filer store fails composition
+    values:
+      platform: metal
+      topology: ha
+      network: *default-network
+      cluster: *ha-cluster
+      object_store:
+        enabled: true
+    expectError: true
+
+  - name: ha topology with the postgres filer store replicates every component
+    values:
+      platform: metal
+      topology: ha
+      network: *default-network
+      cluster: *ha-cluster
+      object_store:
+        enabled: true
+        seaweedfs:
+          filer_store: postgres
+    expect:
+      flux:
+        - name: object-store
+          install:
+            components:
+              - seaweedfs
+              - seaweedfs/ha
+              - seaweedfs/postgres
+              - seaweedfs/postgres/ha
+            substitutions:
+              object_store_replication: "001"
+
+  - name: explicit replication overrides the topology default
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        seaweedfs:
+          replication: "001"
+    expect:
+      flux:
+        - name: object-store
+          install:
+            substitutions:
+              object_store_replication: "001"
+
+  - name: chart registry installs the chart from OCI
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      charts:
+        registry: registry.example.com/windsor
+      object_store:
+        enabled: true
+    expect:
+      flux:
+        - name: object-store
+          install:
+            components:
+              - seaweedfs
+              - seaweedfs/chart-registry

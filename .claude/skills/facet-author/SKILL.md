@@ -222,7 +222,7 @@ option-gateway    → cluster ingress (nginx or envoy, canonical "gateway-resour
 addon-private-ca  → private CA and trust-manager
 addon-private-dns → self-hosted CoreDNS
 addon-observability → Grafana, Elasticsearch/Kibana
-addon-object-store → MinIO
+addon-object-store → SeaweedFS
 addon-database    → CloudNativePG
 ```
 

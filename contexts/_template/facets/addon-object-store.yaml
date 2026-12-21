@@ -2,24 +2,59 @@ kind: Facet
 apiVersion: blueprints.windsorcli.dev/v1alpha1
 metadata:
   name: object-store
-  description: Object storage service with multiple drivers
+  description: S3-compatible object store for in-cluster consumers
 
-when: object_store.enabled == true
+# Requires
+# =============================================================================
+requires:
+  - when: >-
+      object_store_effective.driver == 'seaweedfs' && topology == 'ha' &&
+      (object_store.seaweedfs.filer_store ?? 'leveldb') != 'postgres'
+    message: object storage HA needs the database service enabled; set object_store.seaweedfs.filer_store to postgres.
+  - when: >-
+      object_store_effective.driver == 'seaweedfs' && object_store.seaweedfs.filer_store == 'postgres' &&
+      database.postgres.enabled == false
+    message: The postgres filer store keeps object metadata in the in-cluster PostgreSQL database; unset database.postgres.enabled or set it to true.
+
+# Config
+# =============================================================================
+config:
+  # The store that consumers read. Every field is empty when object_store.enabled is not true.
+  - name: object_store_effective
+    value:
+      driver: "${object_store.enabled == true ? (object_store.driver ?? 'seaweedfs') : ''}"
+      # The in-cluster S3 gateway Service unless set by object_store.endpoint.
+      endpoint: "${object_store.enabled == true ? (object_store.endpoint ?? 'http://seaweedfs-s3.system-object-store:8333') : ''}"
+      region: "${object_store.enabled == true ? (object_store.region ?? 'us-east-1') : ''}"
+      # Each consumer's bucket is <prefix>-<consumer>.
+      prefix: "${object_store.enabled == true ? (object_store.prefix ?? ('windsor-' + (id ?? 'local'))) : ''}"
+
+  # The postgres filer store turns on the in-cluster PostgreSQL unless database.postgres.enabled is false.
+  - name: database
+    when: object_store.enabled == true && object_store.seaweedfs.filer_store == 'postgres'
+    value:
+      postgres:
+        enabled: "${database.postgres.enabled != false}"
 
 # Flux
 # =============================================================================
-# object_store.driver selects the backend. Only MinIO is wired up.
-# The operator manages Tenant CRs but creates none.
 flux:
 
-  # MinIO operator. Its PVCs require the CSI driver.
+  # SeaweedFS master, volume server, filer, and S3 gateway.
   - name: object-store
-    when: object_store.driver == 'minio'
+    when: object_store_effective.driver == 'seaweedfs'
     dependsOn:
       - csi-install
+      - "${object_store.seaweedfs.filer_store == 'postgres' ? 'database-resources-catalog' : ''}"
     install:
       components:
-        - minio
-        - "${chart_registry != '' ? 'minio/chart-registry' : ''}"
+        - seaweedfs
+        - "${topology == 'ha' ? 'seaweedfs/ha' : ''}"
+        - "${object_store.seaweedfs.filer_store == 'postgres' ? 'seaweedfs/postgres' : ''}"
+        - "${object_store.seaweedfs.filer_store == 'postgres' && topology == 'ha' ? 'seaweedfs/postgres/ha' : ''}"
+        - "${chart_registry != '' ? 'seaweedfs/chart-registry' : ''}"
+      substitutions:
+        # One copy of each object, or a second copy on another volume server with topology ha.
+        object_store_replication: "${object_store.seaweedfs.replication ?? (topology == 'ha' ? '001' : '000')}"
       timeout: 10m
       interval: 5m

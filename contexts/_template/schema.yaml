@@ -2628,13 +2628,43 @@ properties:
       enabled:
         type: boolean
         default: false
-        description: Enable object storage service
+        description: Run an S3-compatible object store.
       driver:
         type: string
         enum:
-          - minio
-        default: minio
-        description: Object storage driver
+          - seaweedfs
+        description: Object storage driver. Unset uses the platform's driver.
+      endpoint:
+        type: string
+        pattern: '^https?://\S+$'
+        description: S3 endpoint URL that consumers use. Unset uses the in-cluster S3 gateway.
+      region:
+        type: string
+        description: S3 region that consumers use. Unset uses us-east-1.
+      prefix:
+        type: string
+        pattern: '^[a-z0-9][a-z0-9-]*$'
+        maxLength: 40
+        description: Bucket name prefix. Each consumer's bucket is <prefix>-<consumer>. Unset uses windsor-<context id>.
+      seaweedfs:
+        type: object
+        properties:
+          filer_store:
+            type: string
+            enum:
+              - leveldb
+              - postgres
+            default: leveldb
+            description: >-
+              Store for object metadata: leveldb on the filer's volume, or postgres in the in-cluster database.
+              topology ha requires postgres. MUST NOT change after install, because the metadata does not move.
+          replication:
+            type: string
+            pattern: '^[0-9]{3}$'
+            description: >-
+              SeaweedFS replication code: extra copies on other data centers, racks, and volume servers.
+              Unset uses 001 with topology ha and 000 otherwise.
+        additionalProperties: false
     additionalProperties: false
 
   mqtt:

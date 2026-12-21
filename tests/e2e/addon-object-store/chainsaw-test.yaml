@@ -1,0 +1,257 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: addon-object-store
+  labels:
+    facet: addon-object-store
+spec:
+  timeouts:
+    assert: 10m
+    delete: 2m
+  steps:
+    - name: store-ready
+      try:
+        - assert:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: object-store-install
+                namespace: system-gitops
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - assert:
+            resource:
+              apiVersion: helm.toolkit.fluxcd.io/v2
+              kind: HelmRelease
+              metadata:
+                name: seaweedfs
+                namespace: system-object-store
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+      catch: &store-catch
+        - events:
+            namespace: system-gitops
+        - events:
+            namespace: system-object-store
+        - podLogs:
+            namespace: system-gitops
+            selector: app.kubernetes.io/part-of=flux
+            tail: 100
+        - podLogs:
+            namespace: system-object-store
+            tail: 100
+
+    # Two consumers of the seaweedfs/bucket component, from the source of the blueprint.
+    - name: consumers-provisioned
+      try:
+        - script:
+            content: |
+              kubectl get kustomizations.kustomize.toolkit.fluxcd.io object-store-install -n system-gitops -o json |
+                jq '{sourceRef: .spec.sourceRef, path: (.spec.path | sub("/install$"; "/resources"))}'
+            outputs:
+              - name: store
+                value: (json_parse($stdout))
+        - apply:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: object-store-e2e-one
+                namespace: system-gitops
+              spec:
+                interval: 5m
+                retryInterval: 15s
+                timeout: 5m
+                prune: true
+                wait: true
+                sourceRef: ($store.sourceRef)
+                path: ($store.path)
+                components:
+                  - seaweedfs/bucket
+                postBuild:
+                  substitute:
+                    object_store_consumer: e2e-one
+                    object_store_namespace: ($namespace)
+                    object_store_bucket: e2e-one
+        - apply:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: object-store-e2e-two
+                namespace: system-gitops
+              spec:
+                interval: 5m
+                retryInterval: 15s
+                timeout: 5m
+                prune: true
+                wait: true
+                sourceRef: ($store.sourceRef)
+                path: ($store.path)
+                components:
+                  - seaweedfs/bucket
+                postBuild:
+                  substitute:
+                    object_store_consumer: e2e-two
+                    object_store_namespace: ($namespace)
+                    object_store_bucket: e2e-two
+        - assert:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: object-store-e2e-one
+                namespace: system-gitops
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - assert:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: object-store-e2e-two
+                namespace: system-gitops
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+      catch: *store-catch
+
+    - name: consumers-isolated
+      try:
+        - apply:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: e2e-s3
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    automountServiceAccountToken: false
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65532
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: s3
+                        # artifact: type=image name=ghcr.io/windsorcli/utils
+                        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                        command: ["/bin/sh", "-ec"]
+                        args:
+                          - |
+                            one="$URL/e2e-one/hello.txt"
+                            two="$URL/e2e-two/hello.txt"
+
+                            # expect <status code> <description> <curl arguments>
+                            expect() {
+                              want="$1"; what="$2"; shift 2
+                              code=$(curl -sS -o /tmp/out -w '%{http_code}' --max-time 30 "$@")
+                              if [ "$code" != "$want" ]; then
+                                echo "FAIL: $what: status $code, want $want"
+                                cat /tmp/out
+                                exit 1
+                              fi
+                              echo "ok: $what: status $code"
+                            }
+                            as_one() { expect "$@" --user "$ONE_ID:$ONE_KEY" --aws-sigv4 aws:amz:us-east-1:s3; }
+                            as_two() { expect "$@" --user "$TWO_ID:$TWO_KEY" --aws-sigv4 aws:amz:us-east-1:s3; }
+
+                            printf 'chainsaw-%s' "$NAMESPACE" > /tmp/in
+
+                            as_one 200 "one writes to its bucket" -X PUT --data-binary @/tmp/in "$one"
+                            as_one 200 "one reads the object back" "$one"
+                            cmp /tmp/in /tmp/out
+                            as_two 200 "two writes to its bucket" -X PUT --data-binary @/tmp/in "$two"
+
+                            expect 403 "read with no credentials" "$one"
+                            expect 403 "list with no credentials" "$URL/e2e-one?list-type=2"
+                            expect 403 "write with no credentials" -X PUT --data-binary @/tmp/in "$one"
+
+                            as_one 403 "one reads from the bucket of two" "$two"
+                            as_one 403 "one lists the bucket of two" "$URL/e2e-two?list-type=2"
+                            as_one 403 "one writes to the bucket of two" -X PUT --data-binary @/tmp/in "$two"
+                            as_one 403 "one deletes from the bucket of two" -X DELETE "$two"
+                            as_one 403 "one creates a bucket" -X PUT "$URL/e2e-three"
+
+                            # 7 is a refused connection and 28 a timeout.
+                            rc=0
+                            curl -s -o /dev/null --max-time 5 "$FILER_URL/" || rc=$?
+                            case "$rc" in
+                              7|28) echo "ok: the filer is not reachable: curl exit $rc" ;;
+                              *) echo "FAIL: connection to the filer: curl exit $rc"; exit 1 ;;
+                            esac
+
+                            as_one 204 "one deletes its object" -X DELETE "$one"
+                            as_two 204 "two deletes its object" -X DELETE "$two"
+                        env:
+                          - name: URL
+                            value: http://seaweedfs-s3.system-object-store:8333
+                          - name: FILER_URL
+                            value: http://seaweedfs-filer-client.system-object-store:8888
+                          - name: NAMESPACE
+                            valueFrom:
+                              fieldRef:
+                                fieldPath: metadata.namespace
+                          - name: ONE_ID
+                            valueFrom:
+                              secretKeyRef:
+                                name: object-store-e2e-one
+                                key: AWS_ACCESS_KEY_ID
+                          - name: ONE_KEY
+                            valueFrom:
+                              secretKeyRef:
+                                name: object-store-e2e-one
+                                key: AWS_SECRET_ACCESS_KEY
+                          - name: TWO_ID
+                            valueFrom:
+                              secretKeyRef:
+                                name: object-store-e2e-two
+                                key: AWS_ACCESS_KEY_ID
+                          - name: TWO_KEY
+                            valueFrom:
+                              secretKeyRef:
+                                name: object-store-e2e-two
+                                key: AWS_SECRET_ACCESS_KEY
+                        volumeMounts:
+                          - name: tmp
+                            mountPath: /tmp
+                        resources:
+                          requests:
+                            cpu: 10m
+                            memory: 32Mi
+                          limits:
+                            memory: 128Mi
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          readOnlyRootFilesystem: true
+                          capabilities:
+                            drop: ["ALL"]
+                    volumes:
+                      - name: tmp
+                        emptyDir: {}
+        - assert:
+            timeout: 3m
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: e2e-s3
+              status:
+                succeeded: 1
+      catch:
+        - describe:
+            apiVersion: v1
+            kind: Pod
+        - podLogs:
+            selector: job-name=e2e-s3
+            tail: 40
+        - podLogs:
+            namespace: system-object-store
+            tail: 100

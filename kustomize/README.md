@@ -27,7 +27,7 @@ composition. Links from there land here.
 | [identity](identity/) | Cluster identity provider (SSO) — hosted Keycloak or an external OIDC issuer. |
 | [lb](lb/) | LoadBalancer Service implementation (AWS LB Controller, MetalLB, or kube-vip) for non-managed clusters. |
 | [mqtt](mqtt/) | Mosquitto MQTT broker that issues credentials and ACLs from MQTTUser resources. |
-| [object-store](object-store/) | MinIO Operator for in-cluster S3-compatible object storage. |
+| [object-store](object-store/) | SeaweedFS object store with an S3 API, and one bucket and S3 identity for each consumer. |
 | [observability](observability/) | Grafana dashboards and the cluster's log store (stdout, Quickwit, or Elasticsearch + Kibana). |
 | [pki](pki/) | cert-manager, trust-manager, and the cluster's ClusterIssuers (selfsigned, private CA, ACME). |
 | [policy](policy/) | Kyverno admission controller and the cluster's baseline policies. |
