@@ -193,6 +193,9 @@ spec:
             namespace: e2e-gateway
         - events:
             namespace: e2e-gateway
-        - podLogs:
-            namespace: e2e-gateway
-            tail: 50
+        - script:
+            content: |
+              kubectl logs -n e2e-gateway -l job-name=client --tail=50
+              kubectl get gateway internal -n system-gateway -o jsonpath='{.status}{"\n"}'
+              kubectl get svc -n system-gateway -o wide
+              kubectl get pods -n system-gateway -o wide

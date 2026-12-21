@@ -95,8 +95,10 @@ spec:
             apiVersion: batch/v1
             kind: Job
         - events: {}
-        - podLogs:
-            tail: 50
-        - podLogs:
-            namespace: system-dns
-            tail: 50
+        - script:
+            content: |
+              kubectl logs -l job-name=resolver --tail=50
+              kubectl get gateway internal -n system-gateway -o jsonpath='{.status.addresses}{"\n"}'
+              kubectl get httproute e2e-dns -o jsonpath='{.status}{"\n"}'
+              kubectl get pods,svc -n system-dns
+              for p in $(kubectl get pods -n system-dns -o name); do echo "== $p"; kubectl logs -n system-dns $p --all-containers --tail=30; done
