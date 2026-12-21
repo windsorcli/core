@@ -657,8 +657,9 @@ config:
   # Pinned Talos version.
   - name: talos
     value:
-      # renovate: datasource=github-releases depName=talos package=siderolabs/talos
-      talos_version: "1.14.7"
+      # artifact: type=image name=ghcr.io/siderolabs/talos
+      talos_image_tag: "v1.14.7"
+      talos_version: "${trimPrefix(talos.talos_image_tag, 'v')}"
 
   - name: talos
     when: platform == 'docker' && workstation.runtime == 'colima'
