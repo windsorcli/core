@@ -71,7 +71,9 @@ Add the tags and the route approval to the tailnet policy file. Replace
 
 Create an OAuth client in the Tailscale admin console with write access to
 Devices Core and Auth Keys, and select the tag `tag:k8s-operator` for each.
-Store its secret in a secret manager and reference it:
+Store its secret in a secret manager. Set `client_secret` to the expression
+`secret("MyVault", "tailscale-operator", "clientSecret")` inside `${...}`, with
+the names of your vault, item, and field:
 
 ```yaml
 dns:
@@ -85,7 +87,7 @@ vpn:
   driver: tailscale
   tailscale:
     client_id: kAbCdEfCNTRL
-    client_secret: ${secret("MyVault", "tailscale-operator", "clientSecret")}
+    client_secret: <secret expression>
 ```
 
 ### Resolve private names on remote devices

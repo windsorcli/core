@@ -7,7 +7,7 @@ metadata:
 spec:
   interval: 10m
   timeout: 5m
-  url: ${chart_registry}/tailscale-operator
+  url: ${chart_registry:-}/tailscale-operator
   ref:
     # artifact: type=chart name=tailscale-operator repo=https://pkgs.tailscale.com/helmcharts
     tag: 1.106.6
