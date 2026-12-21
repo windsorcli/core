@@ -1,8 +1,6 @@
 name: Publish patch lines
 
-# Runs on Monday, one day before the cli workflow. A GitHub App token makes
-# the publish push the tag, which starts the publish job in ci.yaml.
-# The GITHUB_TOKEN would not start it.
+# Runs on Monday, one day before the cli workflow.
 on:
   schedule:
     - cron: '0 9 * * 1'
@@ -10,73 +8,11 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: patch-line-publish
-  cancel-in-progress: false
-
 jobs:
   publish:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Create the app token
-        id: app
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          app-id: ${{ secrets.PATCH_LINE_APP_ID }}
-          private-key: ${{ secrets.PATCH_LINE_APP_PRIVATE_KEY }}
-          permission-contents: write
-
-      - name: Publish each line that has changes and a green head
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-        run: |
-          set -euo pipefail
-          repo="$GITHUB_REPOSITORY"
-          gh api "repos/$repo/contents/.github/renovate.json?ref=main" \
-            -H "Accept: application/vnd.github.raw+json" > renovate.json
-          mapfile -t lines < <(jq -r '.baseBranchPatterns[] | select(startswith("release/v"))' renovate.json | sort -V)
-          if [ "${#lines[@]}" -eq 0 ]; then
-            echo "::error::renovate.json lists no release line."
-            exit 1
-          fi
-          newest="${lines[-1]}"
-          for branch in "${lines[@]}"; do
-            echo "::group::$branch"
-            prefix="${branch#release/}"
-            prefix="${prefix%x}"
-            draft=$(gh api "repos/$repo/releases" --paginate \
-              --jq "[.[] | select(.draft and .target_commitish == \"$branch\")][0] | select(. != null) | .tag_name" | head -n 1)
-            if [ -z "$draft" ]; then
-              echo "No draft. Nothing to publish."
-              echo "::endgroup::"
-              continue
-            fi
-            last=$(gh api "repos/$repo/releases" --paginate \
-              --jq "[.[] | select((.draft | not) and (.tag_name | startswith(\"$prefix\")))][0] | select(. != null) | .tag_name" | head -n 1)
-            if [ -z "$last" ]; then
-              echo "::warning::$branch has no published release. Skipped."
-              echo "::endgroup::"
-              continue
-            fi
-            head=$(gh api "repos/$repo/commits/$branch" --jq .sha)
-            ahead=$(gh api "repos/$repo/compare/$last...$head" --jq .ahead_by)
-            if [ "$ahead" -eq 0 ]; then
-              echo "No change since $last."
-              echo "::endgroup::"
-              continue
-            fi
-            total=$(gh api "repos/$repo/commits/$head/check-runs" --jq .total_count)
-            bad=$(gh api "repos/$repo/commits/$head/check-runs" --paginate \
-              | jq -s '[.[].check_runs[] | select(.status != "completed" or (.conclusion | IN("success","skipped","neutral") | not))] | length')
-            status=$(gh api "repos/$repo/commits/$head/status" --jq 'if .total_count == 0 then "success" else .state end')
-            if [ "$total" -eq 0 ] || [ "$bad" -ne 0 ] || [ "$status" != "success" ]; then
-              echo "::warning::$branch head ${head:0:7} is not green ($bad of $total checks, status $status). Skipped."
-              echo "::endgroup::"
-              continue
-            fi
-            latest=false
-            [ "$branch" = "$newest" ] && latest=true
-            echo "Publish $draft from $branch ($ahead commits since $last, latest=$latest)."
-            gh release edit "$draft" --repo "$repo" --draft=false --latest="$latest"
-            echo "::endgroup::"
-          done
+    permissions: {}
+    uses: windsorcli/.github/.github/workflows/patch-line-publish.yaml@2f229bcfd87d575b668c7ebbb7e9c403cd3119ec # v1.0.0
+    secrets:
+      PATCH_LINE_APP_ID: ${{ secrets.PATCH_LINE_APP_ID }}
+      PATCH_LINE_APP_PRIVATE_KEY: ${{ secrets.PATCH_LINE_APP_PRIVATE_KEY }}
+      SLACK_RELEASE_WEBHOOK_URL: ${{ secrets.SLACK_RELEASE_WEBHOOK_URL }}
