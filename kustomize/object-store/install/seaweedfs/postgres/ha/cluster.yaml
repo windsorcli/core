@@ -1,0 +1,13 @@
+---
+# One instance per node, on at least three nodes.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: seaweedfs-db
+  namespace: system-object-store
+spec:
+  instances: 3
+  enablePDB: true
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required

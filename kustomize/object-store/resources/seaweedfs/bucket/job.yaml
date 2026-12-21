@@ -1,0 +1,128 @@
+---
+# Creates one bucket and an S3 identity limited to it for one consumer.
+# Reads the keys from Secret object-store-<consumer>, or generates them when it is absent.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: object-store-${object_store_consumer}
+  namespace: system-object-store
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: object-store-bucket
+        app.kubernetes.io/instance: object-store-${object_store_consumer}
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: object-store-${object_store_consumer}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: provision
+          # artifact: type=image name=ghcr.io/windsorcli/utils
+          image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+          command: ["/bin/sh", "-ec"]
+          # Flux renders $$ as $.
+          args:
+            - |
+              umask 077
+              secret="object-store-$$CONSUMER"
+
+              # request <iam|s3> <accepted codes> <curl arguments>
+              request() {
+                service="$$1"; accepted="$$2"; shift 2
+                code=$$(curl -sS -o /tmp/body -w '%{http_code}' --connect-timeout 5 --max-time 30 \
+                  --retry 20 --retry-delay 5 --retry-all-errors \
+                  --user "$$ADMIN_ID:$$ADMIN_KEY" --aws-sigv4 "aws:amz:us-east-1:$$service" "$$@")
+                case " $$accepted " in
+                  *" $$code "*) ;;
+                  *) echo "$$service request failed with status $$code:" >&2; cat /tmp/body >&2; exit 1 ;;
+                esac
+              }
+
+              kubectl get secret "$$secret" -n "$$CONSUMER_NAMESPACE" --ignore-not-found -o json > /tmp/secret
+              if [ ! -s /tmp/secret ]; then
+                openssl rand -hex 10 | tr -d '\n' > /tmp/AWS_ACCESS_KEY_ID
+                openssl rand -hex 32 | tr -d '\n' > /tmp/AWS_SECRET_ACCESS_KEY
+                kubectl create secret generic "$$secret" -n "$$CONSUMER_NAMESPACE" \
+                  --from-file=/tmp/AWS_ACCESS_KEY_ID \
+                  --from-file=/tmp/AWS_SECRET_ACCESS_KEY -o json > /tmp/secret
+              fi
+              id=$$(jq -er '.data.AWS_ACCESS_KEY_ID | @base64d' /tmp/secret)
+              key=$$(jq -er '.data.AWS_SECRET_ACCESS_KEY | @base64d' /tmp/secret)
+
+              request s3 "200 409" -X PUT "$$ENDPOINT/$$BUCKET"
+              request iam "200 409" "$$ENDPOINT/" -d Action=CreateUser -d "UserName=$$CONSUMER"
+              jq -cn --arg arn "arn:aws:s3:::$$BUCKET" '{Version: "2012-10-17", Statement: [
+                {Effect: "Allow", Resource: $$arn, Action: [
+                  "s3:ListBucket", "s3:ListBucketVersions", "s3:ListBucketMultipartUploads", "s3:GetBucketLocation"]},
+                {Effect: "Allow", Resource: ($$arn + "/*"), Action: [
+                  "s3:GetObject", "s3:GetObjectVersion", "s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion",
+                  "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]}]}' > /tmp/policy
+              request iam "200" "$$ENDPOINT/" -d Action=PutUserPolicy -d "UserName=$$CONSUMER" \
+                -d PolicyName=bucket --data-urlencode PolicyDocument@/tmp/policy
+              request iam "200 409" "$$ENDPOINT/" -d Action=CreateAccessKey -d "UserName=$$CONSUMER" \
+                --data-urlencode "AccessKeyId=$$id" --data-urlencode "SecretAccessKey=$$key"
+
+              # Revokes every other key of the consumer.
+              request iam "200" "$$ENDPOINT/" -d Action=ListAccessKeys -d "UserName=$$CONSUMER"
+              grep -o '<AccessKeyId>[^<]*' /tmp/body | cut -d '>' -f 2 > /tmp/ids
+              while read -r old; do
+                [ "$$old" = "$$id" ] ||
+                  request iam "200" "$$ENDPOINT/" -d Action=DeleteAccessKey -d "UserName=$$CONSUMER" -d "AccessKeyId=$$old"
+              done < /tmp/ids
+
+              # Waits until the gateway accepts the identity of the consumer.
+              ADMIN_ID="$$id"; ADMIN_KEY="$$key"
+              tries=0
+              until (request s3 "200" "$$ENDPOINT/$$BUCKET?list-type=2&max-keys=1"); do
+                tries=$$((tries + 1))
+                [ "$$tries" -lt 12 ] || exit 1
+                sleep 5
+              done
+          env:
+            - name: HOME
+              value: /tmp
+            - name: ENDPOINT
+              value: http://seaweedfs-s3.system-object-store:8333
+            - name: CONSUMER
+              value: ${object_store_consumer}
+            - name: CONSUMER_NAMESPACE
+              value: ${object_store_namespace}
+            - name: BUCKET
+              value: ${object_store_bucket}
+            - name: ADMIN_ID
+              valueFrom:
+                secretKeyRef:
+                  name: seaweedfs-s3-admin
+                  key: access_key_id
+            - name: ADMIN_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: seaweedfs-s3-admin
+                  key: secret_access_key
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory

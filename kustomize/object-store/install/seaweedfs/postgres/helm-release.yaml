@@ -1,0 +1,38 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: seaweedfs
+  namespace: system-object-store
+spec:
+  values:
+    filer:
+      data:
+        type: emptyDir
+        size: null
+      extraEnvironmentVars:
+        WEED_LEVELDB2_ENABLED: "false"
+        WEED_POSTGRES2_ENABLED: "true"
+        WEED_POSTGRES2_CREATETABLE: >-
+          CREATE TABLE IF NOT EXISTS "%s"
+          (dirhash BIGINT, name VARCHAR(65535), directory VARCHAR(65535), meta bytea, PRIMARY KEY (dirhash, name));
+        WEED_POSTGRES2_HOSTNAME: seaweedfs-db-rw
+        WEED_POSTGRES2_PORT: "5432"
+        WEED_POSTGRES2_DATABASE: seaweedfs
+        WEED_POSTGRES2_SSLMODE: require
+        WEED_POSTGRES2_CONNECTION_MAX_IDLE: "5"
+        WEED_POSTGRES2_CONNECTION_MAX_OPEN: "40"
+        WEED_POSTGRES2_CONNECTION_MAX_LIFETIME_SECONDS: "600"
+        WEED_POSTGRES2_ENABLEUPSERT: "true"
+        WEED_POSTGRES2_UPSERTQUERY: >-
+          INSERT INTO "%[1]s" (dirhash, name, directory, meta) VALUES($1, $2, $3, $4)
+          ON CONFLICT (dirhash, name) DO UPDATE SET directory=EXCLUDED.directory, meta=EXCLUDED.meta
+      secretExtraEnvironmentVars:
+        WEED_POSTGRES2_USERNAME:
+          secretKeyRef:
+            name: seaweedfs-db-app
+            key: username
+        WEED_POSTGRES2_PASSWORD:
+          secretKeyRef:
+            name: seaweedfs-db-app
+            key: password
