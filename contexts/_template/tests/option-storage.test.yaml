@@ -378,6 +378,37 @@ cases:
             - substitutions:
                 mayastor_pool_devices: "data:/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_data minisforum-1-0:/dev/disk/by-id/nvme-minisforum-1 minisforum-1-1:/dev/disk/by-id/nvme-minisforum-2 "
 
+  # A disk name set only on a node gets a pair, and a name shared with the pool appears once.
+  - name: mayastor pool devices include disk names set only on a node
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          disks:
+            - {name: data, size: 650}
+          nodes:
+            worker-1:
+              endpoint: 10.5.0.21:50000
+              node: 10.5.0.21
+              disks:
+                - {name: data, size: 1700}
+                - {name: extra, size: 100}
+        storage:
+          driver: mayastor
+    expect:
+      flux:
+        - name: csi
+          resources:
+            - substitutions:
+                mayastor_pool_devices: "data:/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_data extra:/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_extra "
+
   - name: mayastor adds the io-engine roller beside the diskpool registrar
     values:
       platform: metal
