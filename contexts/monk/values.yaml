@@ -11,8 +11,6 @@ identity:
   enabled: true
 mqtt:
   enabled: true
-object_store:
-  enabled: true
 demo:
   enabled: true
 dns:
