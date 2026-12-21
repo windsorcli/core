@@ -1563,12 +1563,12 @@ cases:
                 extraVolumes: []
 
   # Registry mode needs a talos_images entry for the Talos version of the context.
-  # The docker pin (Talos 1.13) has a table entry.
-  - name: registry mode composes on docker
+  # The colima pin (Talos 1.13) has a table entry.
+  - name: registry mode composes on colima
     values:
       platform: docker
       workstation:
-        runtime: docker-desktop
+        runtime: colima
       charts:
         registry: charts.test:5000/windsor
       dns: *registry-dns
