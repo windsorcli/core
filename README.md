@@ -70,7 +70,7 @@ Other blueprints follow the same shape. They can extend Core, replace it, or com
 
 **Storage (substrate-dependent).** Block storage via EBS on EKS, Azure Disk on AKS, [Longhorn](https://longhorn.io) or [OpenEBS](https://openebs.io) on Talos.
 
-**Optional addons.** [trust-manager](https://cert-manager.io/docs/trust/trust-manager/) with a private CA. Self-hosted CoreDNS for private zones. [MinIO](https://min.io) for object storage. Postgres clusters managed by [CloudNativePG](https://cloudnative-pg.io). An observability stack with [Grafana](https://grafana.com) and prebuilt dashboards, [Elasticsearch](https://www.elastic.co/elasticsearch) with [Kibana](https://www.elastic.co/kibana), or [Quickwit](https://quickwit.io) as a lighter alternative.
+**Optional addons.** [trust-manager](https://cert-manager.io/docs/trust/trust-manager/) with a private CA. Self-hosted CoreDNS for private zones. Postgres clusters managed by [CloudNativePG](https://cloudnative-pg.io). An observability stack with [Grafana](https://grafana.com) and prebuilt dashboards, [Elasticsearch](https://www.elastic.co/elasticsearch) with [Kibana](https://www.elastic.co/kibana), or [Quickwit](https://quickwit.io) as a lighter alternative.
 
 The [demo/](kustomize/demo/) directory has sample applications wired through the gateway and storage.
 

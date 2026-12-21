@@ -2622,21 +2622,6 @@ properties:
           and becomes the resource devices.windsorcli.dev/<name>, mounted at /dev/<name>.
     additionalProperties: false
 
-  object_store:
-    type: object
-    properties:
-      enabled:
-        type: boolean
-        default: false
-        description: Enable object storage service
-      driver:
-        type: string
-        enum:
-          - minio
-        default: minio
-        description: Object storage driver
-    additionalProperties: false
-
   mqtt:
     type: object
     properties:

@@ -226,7 +226,7 @@ Routes fluentd records to the quickwit ingest API with batching and retry tuned 
 
 _Enabled when `observability.logs_driver == 'quickwit'`._
 
-Helm release of the Quickwit chart in `system-observability`. Search-optimized log store backed by object storage (S3 / Azure Blob / GCS via add-on `object-store`).
+Helm release of the Quickwit chart in `system-observability`. Search-optimized log store backed by object storage (S3 / Azure Blob / GCS).
 
 | Variant | Enabled when | Effect |
 |---|---|---|
@@ -271,4 +271,4 @@ Helm release of the Kibana chart, wired to the elasticsearch service.
 - [contexts/_template/facets/option-storage.yaml](../../contexts/_template/facets/option-storage.yaml) for Longhorn dashboard injection.
 - [contexts/_template/facets/option-cni.yaml](../../contexts/_template/facets/option-cni.yaml) for Cilium dashboard injection.
 - [contexts/_template/facets/addon-database.yaml](../../contexts/_template/facets/addon-database.yaml) for CloudNativePG dashboard injection.
-- Related add-ons: [telemetry](../telemetry/), [pki](../pki/), [object-store](../object-store/), [csi](../csi/), [gateway](../gateway/), [dns](../dns/).
+- Related add-ons: [telemetry](../telemetry/), [pki](../pki/), [csi](../csi/), [gateway](../gateway/), [dns](../dns/).
