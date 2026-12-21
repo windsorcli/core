@@ -29,6 +29,13 @@ requires:
       gateway.enabled != false && gateway_exposure.internal == 'LoadBalancer' &&
       !(platform in ['aws', 'azure', 'gcp', 'hetzner']) && (gateway_endpoints.internal_ip ?? '') == ''
     message: A VPN routes to the address in gateway.internal.ip; set it.
+  - when: >-
+      gateway.enabled != false && gateway_exposure.internal == 'LoadBalancer' &&
+      !(platform in ['aws', 'azure', 'gcp', 'hetzner']) &&
+      load_balancer.enabled != true && gateway_endpoints.cilium_lb != true
+    message: >-
+      A VPN needs a load balancer that assigns gateway.internal.ip. Set network.loadbalancer_driver to
+      cilium when cluster.cni.driver is cilium, or to kube-vip or metallb otherwise.
   - when: dns.private.driver in ['pdns-remote', 'none'] && len(vpn.routes ?? []) == 0
     message: >-
       With dns.private.driver pdns-remote or none, the DNS server for dns.private_domain runs outside the

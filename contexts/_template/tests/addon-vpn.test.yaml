@@ -277,6 +277,74 @@ cases:
       cluster: *default-cluster
     expectError: true
 
+  - name: flannel on a colima workstation with kube-vip routes the internal gateway address
+    values:
+      platform: docker
+      dev: true
+      workstation:
+        enabled: true
+        runtime: colima
+      cluster:
+        cni:
+          driver: flannel
+      vpn: *default-vpn
+      network:
+        cidr_block: 10.5.0.0/16
+        loadbalancer_driver: kube-vip
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - endpoint: 10.5.0.10:6443
+            node: 10.5.0.10
+            hostname: controlplane-1
+        workers: []
+      workstation:
+        registries: {}
+    expect:
+      flux:
+        - name: vpn
+          resources:
+            - components:
+                - tailscale
+              substitutions:
+                vpn_routes: '["10.5.1.10/32"]'
+
+  - name: rejects flannel on a colima workstation without a load balancer
+    values:
+      platform: docker
+      dev: true
+      workstation:
+        enabled: true
+        runtime: colima
+      cluster:
+        cni:
+          driver: flannel
+      vpn: *default-vpn
+      network:
+        cidr_block: 10.5.0.0/16
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - endpoint: 10.5.0.10:6443
+            node: 10.5.0.10
+            hostname: controlplane-1
+        workers: []
+      workstation:
+        registries: {}
+    expectError: true
+
+  - name: rejects network.loadbalancer_driver none
+    values:
+      platform: metal
+      dns: *default-dns
+      gateway: *default-gateway
+      vpn: *default-vpn
+      network:
+        cidr_block: 10.5.0.0/16
+        loadbalancer_driver: none
+      cluster: *default-cluster
+    expectError: true
+
   - name: rejects pdns-remote without vpn.routes
     values:
       platform: metal
