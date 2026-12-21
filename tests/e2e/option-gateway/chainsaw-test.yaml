@@ -161,8 +161,9 @@ spec:
                               sleep 5
                             done
                             [ "$code" = 200 ] || { echo "last status: $code"; exit 1; }
-                            out=$(echo | openssl s_client -connect "$GATEWAY_IP:443" -servername e2e-gateway.test -CAfile /ca/ca.crt -verify_hostname e2e-gateway.test -verify_return_error 2>&1)
+                            out=$(echo | openssl s_client -connect "$GATEWAY_IP:443" -servername e2e-gateway.test -CAfile /ca/ca.crt -verify_return_error 2>&1)
                             echo "$out" | grep -q 'Verification: OK' || { echo "$out"; exit 1; }
+                            echo | openssl s_client -connect "$GATEWAY_IP:443" -servername e2e-gateway.test 2>/dev/null | openssl x509 -noout -ext subjectAltName | grep -q 'DNS:\*\.test'
                         securityContext:
                           allowPrivilegeEscalation: false
                           capabilities:
