@@ -1,0 +1,27 @@
+kind: Facet
+apiVersion: blueprints.windsorcli.dev/v1alpha1
+metadata:
+  name: security
+  description: Falco runtime threat detection on every node
+
+when: (security.runtime.enabled ?? false) == true
+
+# Flux
+# =============================================================================
+# Falco runs in system-security. The metrics and alert components need the Prometheus Operator CRDs.
+flux:
+
+  - name: security
+    dependsOn:
+      - "${telemetry.metrics.enabled ? 'telemetry-install' : ''}"
+    install:
+      components:
+        - falco
+      timeout: 10m
+      interval: 5m
+    resources:
+      - components:
+          - "${telemetry.metrics.enabled ? 'falco/prometheus' : ''}"
+          - "${telemetry.metrics.enabled && (telemetry.alerts.enabled ?? true) ? 'falco/alerts' : ''}"
+        timeout: 5m
+        interval: 5m

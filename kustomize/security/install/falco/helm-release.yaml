@@ -1,0 +1,53 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: falco
+  namespace: system-security
+spec:
+  interval: 5m
+  timeout: 10m
+  install:
+    remediation:
+      retries: 5
+  upgrade:
+    remediation:
+      retries: 5
+  chartRef:
+    kind: OCIRepository
+    name: falco
+  values:
+    image:
+      registry: docker.io
+      repository: falcosecurity/falco
+      # artifact: type=image name=docker.io/falcosecurity/falco
+      tag: 0.45.2@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e
+    driver:
+      kind: modern_ebpf
+      modernEbpf:
+        leastPrivileged: true
+      loader:
+        enabled: false
+    # The image carries the default rules and the container plugin.
+    falcoctl:
+      artifact:
+        install:
+          enabled: false
+        follow:
+          enabled: false
+    tolerations:
+      - operator: Exists
+    priorityClassName: windsorcli-platform-critical
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 512Mi
+    metrics:
+      enabled: true
+      interval: 1m
+    falco:
+      json_output: true
+      syslog_output:
+        enabled: false
+      log_syslog: false
