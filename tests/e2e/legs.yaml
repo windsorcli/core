@@ -17,13 +17,13 @@ monk:
   - addon-mqtt
   - addon-observability
   - addon-database
+  - addon-security
   - option-demo
 brodie:
   - option-cni
   - addon-private-dns
   - addon-observability
   - addon-database
-  - addon-security
 virt:
   - option-cni
   - addon-private-dns
