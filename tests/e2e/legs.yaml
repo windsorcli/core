@@ -17,6 +17,7 @@ monk:
   - addon-observability
   - addon-database
   - addon-object-store
+  - option-demo
 brodie:
   - option-cni
   - addon-observability

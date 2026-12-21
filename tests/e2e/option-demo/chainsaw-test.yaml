@@ -1,0 +1,71 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: option-demo
+  labels:
+    facet: option-demo
+spec:
+  timeouts:
+    assert: 10m
+  steps:
+    - name: kustomization-ready
+      try:
+        - assert:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: demo-resources
+                namespace: system-gitops
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+      catch:
+        - events:
+            namespace: system-gitops
+        - podLogs:
+            namespace: system-gitops
+            selector: app.kubernetes.io/part-of=flux
+            tail: 100
+    - name: database-ready
+      try:
+        - assert:
+            resource:
+              apiVersion: postgresql.cnpg.io/v1
+              kind: Cluster
+              metadata:
+                name: demo-cluster
+                namespace: demo-database
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+      catch:
+        - describe:
+            apiVersion: postgresql.cnpg.io/v1
+            kind: Cluster
+            namespace: demo-database
+        - events:
+            namespace: demo-database
+        - podLogs:
+            namespace: system-database
+            tail: 100
+    # CloudNativePG generates the app credential in the demo-cluster-app Secret.
+    - name: app-credential-queries
+      try:
+        - script:
+            content: |
+              ns=demo-database
+              user=$(kubectl get secret demo-cluster-app -n $ns -o jsonpath='{.data.username}' | base64 -d)
+              pass=$(kubectl get secret demo-cluster-app -n $ns -o jsonpath='{.data.password}' | base64 -d)
+              db=$(kubectl get secret demo-cluster-app -n $ns -o jsonpath='{.data.dbname}' | base64 -d)
+              pod=$(kubectl get pod -n $ns -l cnpg.io/cluster=demo-cluster,cnpg.io/instanceRole=primary -o jsonpath='{.items[0].metadata.name}')
+              out=$(kubectl exec -n $ns "$pod" -c postgres -- env PGPASSWORD="$pass" \
+                psql -h demo-cluster-rw -U "$user" -d "$db" -tAc 'select 1 + 1')
+              test "$out" = 2
+      catch:
+        - describe:
+            apiVersion: v1
+            kind: Pod
+            namespace: demo-database
+        - events:
+            namespace: demo-database

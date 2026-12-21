@@ -18,7 +18,7 @@ Location: `contexts/_template/facets/<type>-<name>.yaml`
 Naming convention:
 - `provider-<name>.yaml` — adds infrastructure for a specific cloud/platform
 - `option-<name>.yaml` — a user-toggleable feature (gateway, dev mode, workstation)
-- `addon-<name>.yaml` — an optional addon (private-dns, observability, object-store)
+- `addon-<name>.yaml` — an optional addon (private-dns, observability, database)
 - `config-<name>.yaml` — low-level configuration helpers (talos config)
 
 ```yaml
@@ -240,7 +240,6 @@ Kustomization `name` values are the stable identifiers that `dependsOn` and face
 - `telemetry-install`, `telemetry-resources` (compiled from a `flux:` system entry)
 - `gateway-install`, `gateway-resources` (compiled from a `flux:` system entry; canonical traffic entrypoint)
 - `observability`, `observability-kibana`
-- `addon-object-store`
 
 **Canonical names matter.** Dependent facets use `dependsOn: [gateway-resources]` regardless of which driver is active. Both nginx and envoy modes must emit a kustomization named `gateway-resources`.
 
