@@ -77,7 +77,8 @@ while IFS= read -r file; do
     tag=$(yq 'select(.kind == "OCIRepository") | .spec.ref.tag' "$oci")
     [ "$oci_name" = "$name" ] || fail "$oci: OCIRepository is $oci_name, HelmRelease is $name"
     [ "$tag" = "$version" ] || fail "$oci: tag $tag does not match HelmRelease version $version"
-    [ "$url" = "\${chart_registry}/$chart" ] || fail "$oci: url must be \${chart_registry}/$chart, got $url"
+    [ "$url" = "\${chart_registry}/$chart" ] || [ "$url" = "\${chart_registry:-}/$chart" ] ||
+      fail "$oci: url must be \${chart_registry:-}/$chart, got $url"
     rows+=("$chart	$tag	${upstream_url%/} $chart")
     check_tag "$file" "$chart" "$upstream_url"
     check_tag "$oci" "$chart" "$upstream_url"
