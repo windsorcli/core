@@ -25,3 +25,51 @@ spec:
             namespace: system-policy
             selector: app.kubernetes.io/part-of=kyverno
             tail: 100
+    - name: cert-manager-available
+      try:
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: cert-manager
+                namespace: system-pki
+              status:
+                (conditions[?type == 'Available']):
+                  - status: 'True'
+      catch:
+        - events:
+            namespace: system-pki
+        - podLogs:
+            namespace: system-pki
+            tail: 100
+    - name: policy-rejects-unpinned-image
+      try:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Namespace
+              metadata:
+                name: e2e-policy
+                labels:
+                  policy.windsorcli.dev/managed: 'true'
+        - script:
+            content: |
+              for i in $(seq 1 30); do
+                if out=$(kubectl run unpinned -n e2e-policy --image=registry.invalid/unpinned:1 --restart=Never 2>&1); then
+                  kubectl delete pod unpinned -n e2e-policy --wait=false
+                  sleep 5
+                else
+                  echo "$out" | grep -q 'SHA256 digest' && exit 0
+                  echo "$out"
+                  exit 1
+                fi
+              done
+              echo "pod without a digest was admitted"
+              exit 1
+      catch:
+        - events:
+            namespace: system-policy
+        - podLogs:
+            namespace: system-policy
+            tail: 100

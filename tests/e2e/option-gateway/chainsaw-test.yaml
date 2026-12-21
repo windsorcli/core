@@ -32,3 +32,172 @@ spec:
         - podLogs:
             namespace: system-gateway
             tail: 100
+    - name: route-serves-https
+      try:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Namespace
+              metadata:
+                name: e2e-gateway
+                labels:
+                  use-custom-ca: 'true'
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                name: backend
+                namespace: e2e-gateway
+                labels:
+                  app: backend
+              spec:
+                terminationGracePeriodSeconds: 0
+                securityContext:
+                  runAsNonRoot: true
+                  seccompProfile:
+                    type: RuntimeDefault
+                containers:
+                  - name: backend
+                    image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                    command: ['/usr/sbin/kubectl', 'proxy', '--address=0.0.0.0', '--port=8001', '--accept-hosts=.*']
+                    ports:
+                      - containerPort: 8001
+                    readinessProbe:
+                      httpGet:
+                        path: /version
+                        port: 8001
+                    securityContext:
+                      allowPrivilegeEscalation: false
+                      capabilities:
+                        drop: [ALL]
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Service
+              metadata:
+                name: backend
+                namespace: e2e-gateway
+              spec:
+                selector:
+                  app: backend
+                ports:
+                  - port: 8001
+        - apply:
+            resource:
+              apiVersion: gateway.networking.k8s.io/v1
+              kind: HTTPRoute
+              metadata:
+                name: backend
+                namespace: e2e-gateway
+              spec:
+                hostnames:
+                  - e2e-gateway.test
+                parentRefs:
+                  - name: internal
+                    namespace: system-gateway
+                    sectionName: web-https
+                rules:
+                  - backendRefs:
+                      - name: backend
+                        port: 8001
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                name: backend
+                namespace: e2e-gateway
+              status:
+                phase: Running
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - assert:
+            resource:
+              apiVersion: gateway.networking.k8s.io/v1
+              kind: HTTPRoute
+              metadata:
+                name: backend
+                namespace: e2e-gateway
+              status:
+                parents:
+                  - (conditions[?type == 'Accepted']):
+                      - status: 'True'
+        - script:
+            content: |
+              kubectl get svc -n system-gateway -o json | jq -j '[.items[] | select((.metadata.name | test("^(envoy|cilium-gateway)-")) and any(.spec.ports[]?; .port == 443))][0].spec.clusterIP'
+            outputs:
+              - name: envoy_ip
+                value: ($stdout)
+        - apply:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: client
+                namespace: e2e-gateway
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    securityContext:
+                      runAsNonRoot: true
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: client
+                        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                        env:
+                          - name: GATEWAY_IP
+                            value: ($envoy_ip)
+                        command:
+                          - /bin/sh
+                          - -c
+                          - |
+                            for i in $(seq 1 30); do
+                              code=$(curl -sS -k --max-time 10 --resolve "e2e-gateway.test:443:$GATEWAY_IP" -o /tmp/body -w '%{http_code}' https://e2e-gateway.test/version || true)
+                              [ "$code" = 200 ] && grep -q gitVersion /tmp/body && break
+                              sleep 5
+                            done
+                            [ "$code" = 200 ] || { echo "last status: $code"; exit 1; }
+                            out=$(echo | openssl s_client -connect "$GATEWAY_IP:443" -servername e2e-gateway.test -CAfile /ca/ca.crt -verify_return_error 2>&1)
+                            echo "$out" | grep -q 'Verification: OK' || { echo "$out"; exit 1; }
+                            echo | openssl s_client -connect "$GATEWAY_IP:443" -servername e2e-gateway.test 2>/dev/null | openssl x509 -noout -ext subjectAltName | grep -q 'DNS:\*\.test'
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          capabilities:
+                            drop: [ALL]
+                        volumeMounts:
+                          - name: ca
+                            mountPath: /ca
+                    volumes:
+                      - name: ca
+                        configMap:
+                          name: cluster-ca
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: client
+                namespace: e2e-gateway
+              status:
+                succeeded: 1
+      catch:
+        - describe:
+            apiVersion: gateway.networking.k8s.io/v1
+            kind: HTTPRoute
+            namespace: e2e-gateway
+        - describe:
+            apiVersion: batch/v1
+            kind: Job
+            namespace: e2e-gateway
+        - events:
+            namespace: e2e-gateway
+        - script:
+            content: |
+              kubectl logs -n e2e-gateway -l job-name=client --tail=50
+              kubectl get gateway internal -n system-gateway -o jsonpath='{.status}{"\n"}'
+              kubectl get svc -n system-gateway -o wide
+              kubectl get pods -n system-gateway -o wide

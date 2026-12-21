@@ -23,3 +23,40 @@ spec:
             kind: ClusterIssuer
         - events:
             namespace: system-pki
+    - name: selfsigned-issuer-signs-certificate
+      try:
+        - apply:
+            resource:
+              apiVersion: cert-manager.io/v1
+              kind: Certificate
+              metadata:
+                name: e2e-dev
+              spec:
+                secretName: e2e-dev-tls
+                commonName: e2e-dev.test
+                dnsNames:
+                  - e2e-dev.test
+                issuerRef:
+                  name: public-selfsigned
+                  kind: ClusterIssuer
+        - assert:
+            resource:
+              apiVersion: cert-manager.io/v1
+              kind: Certificate
+              metadata:
+                name: e2e-dev
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - script:
+            content: |
+              set -eu
+              pem=$(kubectl get secret e2e-dev-tls -n "$NAMESPACE" -o jsonpath='{.data.tls\.crt}' | base64 -d)
+              subject=$(echo "$pem" | openssl x509 -noout -subject | sed 's/^subject= *//')
+              issuer=$(echo "$pem" | openssl x509 -noout -issuer | sed 's/^issuer= *//')
+              [ "$subject" = "$issuer" ]
+      catch:
+        - describe:
+            apiVersion: cert-manager.io/v1
+            kind: Certificate
+        - events: {}

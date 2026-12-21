@@ -1,0 +1,104 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: addon-private-dns
+  labels:
+    facet: addon-private-dns
+spec:
+  timeouts:
+    assert: 7m
+  steps:
+    - name: route-hostname-resolves
+      try:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Service
+              metadata:
+                name: backend
+              spec:
+                ports:
+                  - port: 80
+        - apply:
+            resource:
+              apiVersion: gateway.networking.k8s.io/v1
+              kind: HTTPRoute
+              metadata:
+                name: e2e-dns
+              spec:
+                hostnames:
+                  - e2e-dns.test
+                parentRefs:
+                  - name: internal
+                    namespace: system-gateway
+                    sectionName: web-https
+                rules:
+                  - backendRefs:
+                      - name: backend
+                        port: 80
+        - script:
+            content: |
+              kubectl get svc -n system-dns -o json | jq -j '[.items[] | select(any(.spec.ports[]?; .port == 53))][0].spec.clusterIP'
+            outputs:
+              - name: dns_ip
+                value: ($stdout)
+        - apply:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: resolver
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    dnsPolicy: None
+                    dnsConfig:
+                      nameservers:
+                        - ($dns_ip)
+                      options:
+                        - name: ndots
+                          value: '1'
+                    securityContext:
+                      runAsNonRoot: true
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: resolver
+                        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                        command:
+                          - /bin/sh
+                          - -c
+                          - |
+                            for i in $(seq 1 45); do
+                              curl -s -o /dev/null --connect-timeout 2 --max-time 3 -w '%{remote_ip}\n' http://e2e-dns.test/
+                              [ $? -ne 6 ] && exit 0
+                              sleep 5
+                            done
+                            echo "e2e-dns.test did not resolve"
+                            exit 1
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          capabilities:
+                            drop: [ALL]
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: resolver
+              status:
+                succeeded: 1
+      catch:
+        - describe:
+            apiVersion: batch/v1
+            kind: Job
+        - events: {}
+        - script:
+            content: |
+              kubectl logs -l job-name=resolver --tail=50
+              kubectl get gateway internal -n system-gateway -o jsonpath='{.status.addresses}{"\n"}'
+              kubectl get httproute e2e-dns -o jsonpath='{.status}{"\n"}'
+              kubectl get pods,svc -n system-dns
+              for p in $(kubectl get pods -n system-dns -o name); do echo "== $p"; kubectl logs -n system-dns $p --all-containers --tail=30; done

@@ -8,9 +8,10 @@ base:
   - option-gateway
   - option-storage
   - config-talos
-  - addon-private-dns
+  - addon-private-ca
 monk:
   - option-cni
+  - addon-private-dns
   - option-backend
   - addon-identity
   - addon-mqtt
@@ -19,9 +20,12 @@ monk:
   - option-demo
 brodie:
   - option-cni
+  - addon-private-dns
   - addon-observability
   - addon-database
 virt:
   - option-cni
+  - addon-private-dns
   - addon-virtualization
-butcher: []
+butcher:
+  - option-cni-flannel
