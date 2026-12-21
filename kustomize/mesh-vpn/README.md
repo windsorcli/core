@@ -36,7 +36,7 @@ flowchart LR
   operator -.watches.-> connector
   operator ==>|creates| router
   operator -->|creates auth keys| tailnet
-  device <-->|WireGuard| router
+  device <-->|encrypted traffic| router
   router -->|gateway.internal.ip| gateway
   router -->|gateway.internal.ip| resolver
 ```
@@ -115,7 +115,7 @@ Each route in `mesh_vpn.routes` needs its own approval in `autoApprovers`.
 ## Operations
 
 - `kubectl get connector subnet-router` shows the advertised routes and the `ConnectorReady` status. The status reports that the operator created the router's resources. The Machines page of the admin console shows whether the device is connected.
-- If the operator pod restarts with an `invalid_client` or `403` error in its log, the OAuth client is wrong, or lacks a scope or the tag `tag:k8s-operator`.
+- If the operator pod restarts with `creating operator authkey` in its log, Tailscale refused the OAuth client. `401 Unauthorized` with `API token invalid` means that the client ID or secret is wrong. For any other error, check the client's scopes and its tag `tag:k8s-operator`.
 - If the device is connected but services time out, its route awaits approval. Approve it on the Machines page, under the route settings of `<context>-router`. `autoApprovers` applies only when a device first advertises a route.
 - The operator reads the OAuth client at startup. After a rotation, restart the `operator` Deployment.
 - `windsor destroy` removes the `<context>-router` device while the operator still runs. The `<context>-operator` device stays in the tailnet. Remove it on the Machines page, along with the OAuth client, the split DNS entry, and the policy file entries.
