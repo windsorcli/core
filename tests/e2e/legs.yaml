@@ -23,6 +23,7 @@ brodie:
   - addon-private-dns
   - addon-observability
   - addon-database
+  - addon-security
 virt:
   - option-cni
   - addon-private-dns

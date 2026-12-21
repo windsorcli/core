@@ -7,3 +7,6 @@ cluster:
     memory: 8
 gitops:
   concurrency: 2
+security:
+  runtime:
+    enabled: true
