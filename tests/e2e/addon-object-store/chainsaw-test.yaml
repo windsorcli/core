@@ -1,0 +1,183 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: addon-object-store
+  labels:
+    facet: addon-object-store
+spec:
+  timeouts:
+    assert: 10m
+  steps:
+    - name: operator-ready
+      try:
+        - assert:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: object-store-install
+                namespace: system-gitops
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - assert:
+            resource:
+              apiVersion: helm.toolkit.fluxcd.io/v2
+              kind: HelmRelease
+              metadata:
+                name: minio-operator
+                namespace: system-object-store
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+      catch:
+        - events:
+            namespace: system-gitops
+        - events:
+            namespace: system-object-store
+        - podLogs:
+            namespace: system-object-store
+            tail: 100
+    # The credentials are generated here and live only in the test namespace.
+    - name: tenant-initialized
+      try:
+        - script:
+            content: |
+              user=$(openssl rand -hex 8)
+              pass=$(openssl rand -hex 16)
+              kubectl create secret generic e2e-config -n "$NAMESPACE" \
+                --from-literal=config.env="export MINIO_ROOT_USER=$user
+              export MINIO_ROOT_PASSWORD=$pass"
+              kubectl create secret generic e2e-creds -n "$NAMESPACE" \
+                --from-literal=user="$user" --from-literal=password="$pass"
+        - apply:
+            resource:
+              apiVersion: minio.min.io/v2
+              kind: Tenant
+              metadata:
+                name: e2e
+              spec:
+                configuration:
+                  name: e2e-config
+                requestAutoCert: false
+                mountPath: /export
+                subPath: /data
+                pools:
+                  - name: pool-0
+                    servers: 1
+                    volumesPerServer: 1
+                    volumeClaimTemplate:
+                      metadata:
+                        name: data
+                      spec:
+                        accessModes:
+                          - ReadWriteOnce
+                        resources:
+                          requests:
+                            storage: 1Gi
+        - assert:
+            timeout: 10m
+            resource:
+              apiVersion: minio.min.io/v2
+              kind: Tenant
+              metadata:
+                name: e2e
+              status:
+                currentState: Initialized
+      catch:
+        - describe:
+            apiVersion: minio.min.io/v2
+            kind: Tenant
+        - describe:
+            apiVersion: v1
+            kind: Pod
+        - events: {}
+        - podLogs:
+            namespace: system-object-store
+            tail: 100
+    # The Job creates a bucket and writes an object through the tenant's S3 API, then reads it back.
+    - name: object-round-trip
+      try:
+        - apply:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: e2e-s3
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65532
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: s3
+                        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                        command:
+                          - /bin/sh
+                          - -ec
+                          - |
+                            url="http://minio.${NAMESPACE}.svc.cluster.local"
+                            s3() { curl -sS --fail --retry 12 --retry-delay 5 --retry-all-errors \
+                              --user "$S3_USER:$S3_PASSWORD" --aws-sigv4 aws:amz:us-east-1:s3 "$@"; }
+                            printf 'chainsaw-%s' "$NAMESPACE" > /tmp/in
+                            s3 -X PUT "$url/e2e-bucket"
+                            s3 -X PUT --data-binary @/tmp/in "$url/e2e-bucket/hello.txt"
+                            s3 "$url/e2e-bucket/hello.txt" > /tmp/out
+                            cmp /tmp/in /tmp/out
+                            s3 -X DELETE "$url/e2e-bucket/hello.txt"
+                        env:
+                          - name: NAMESPACE
+                            valueFrom:
+                              fieldRef:
+                                fieldPath: metadata.namespace
+                          - name: S3_USER
+                            valueFrom:
+                              secretKeyRef:
+                                name: e2e-creds
+                                key: user
+                          - name: S3_PASSWORD
+                            valueFrom:
+                              secretKeyRef:
+                                name: e2e-creds
+                                key: password
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          capabilities:
+                            drop:
+                              - ALL
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: e2e-s3
+              status:
+                succeeded: 1
+      catch:
+        - podLogs:
+            selector: job-name=e2e-s3
+        - describe:
+            apiVersion: v1
+            kind: Pod
+        - podLogs:
+            selector: v1.min.io/tenant=e2e
+            tail: 100
+        - events: {}
+    - name: tenant-deleted
+      try:
+        - delete:
+            ref:
+              apiVersion: minio.min.io/v2
+              kind: Tenant
+              name: e2e
+        - error:
+            resource:
+              apiVersion: minio.min.io/v2
+              kind: Tenant
+              metadata:
+                name: e2e
