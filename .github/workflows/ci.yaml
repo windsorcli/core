@@ -7,11 +7,13 @@ on:
   push:
     branches:
       - main
+      - 'release/**'
     tags:
       - 'v*.*.*'
   pull_request:
     branches:
       - main
+      - 'release/**'
   schedule:
     - cron: '0 6 * * *'
   workflow_dispatch:
@@ -230,7 +232,7 @@ jobs:
         gpg --batch --pinentry-mode loopback --passphrase probe -d /tmp/probe.gpg
         openssl rand -hex 4
 
-  # fresh runs `windsor up` on HEAD; upgrade converges origin/main first,
+  # fresh runs `windsor up` on HEAD; upgrade converges the PR base branch first,
   # then applies HEAD on top without reinit. registry runs fresh with every
   # chart and image pulled from a workstation registry.
   # Each leg is a checked-in context under contexts/<name>/values.yaml:
@@ -241,6 +243,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: [grafana-plugins, utils-image]
     timeout-minutes: ${{ matrix.mode == 'registry' && 90 || 45 }}
+    env:
+      BASE_BRANCH: ${{ github.base_ref || 'main' }}
     strategy:
       fail-fast: false
       matrix:
@@ -267,18 +271,18 @@ jobs:
           fi
           # Upgrade mode requires a PR context.
           if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "::error::upgrade mode requires a PR context (origin/main == HEAD on push events)"
+            echo "::error::upgrade mode requires a PR context (the base branch equals HEAD on push events)"
             exit 1
           fi
-          git fetch origin main
-          if git diff --quiet origin/main HEAD -- terraform kustomize contexts windsor.yaml; then
+          git fetch origin "$BASE_BRANCH"
+          if git diff --quiet "origin/$BASE_BRANCH" HEAD -- terraform kustomize contexts windsor.yaml; then
             echo "No infra changes (terraform, kustomize, contexts, windsor.yaml). Skipping upgrade test."
             echo "skip=true" >> $GITHUB_OUTPUT
             echo "expect_bump=false" >> $GITHUB_OUTPUT
           else
             echo "Infra changes detected. Running upgrade test."
             echo "skip=false" >> $GITHUB_OUTPUT
-            if git diff --quiet origin/main HEAD -- kustomize; then
+            if git diff --quiet "origin/$BASE_BRANCH" HEAD -- kustomize; then
               echo "No kustomize/ changes — GitRepository revision bump not expected."
               echo "expect_bump=false" >> $GITHUB_OUTPUT
             else
@@ -324,15 +328,15 @@ jobs:
       # -----------------------------------------------------------------------
       # Baseline phase — upgrade mode only
       # -----------------------------------------------------------------------
-      # Converges origin/main, then captures the Flux GitRepository revision.
+      # Converges the PR base branch, then captures the Flux GitRepository revision.
       - name: Checkout baseline
         if: matrix.mode == 'upgrade' && steps.infra_diff.outputs.skip != 'true'
         run: |
-          git fetch origin main
-          git checkout origin/main
+          git fetch origin "$BASE_BRANCH"
+          git checkout "origin/$BASE_BRANCH"
 
-      # origin/main has no contexts/${{ matrix.name }}, so the baseline reads HEAD's values.yaml.
-      # Falls back without gitops.concurrency if origin/main predates it.
+      # The base branch has no contexts/${{ matrix.name }}, so the baseline reads HEAD's values.yaml.
+      # Falls back without gitops.concurrency if the base branch predates it.
       - name: Baseline — Windsor Init
         if: matrix.mode == 'upgrade' && steps.infra_diff.outputs.skip != 'true'
         run: |
@@ -580,7 +584,7 @@ jobs:
             MODE=`$MODE`:
               - `fresh`   — a single `windsor up` on this commit. Simulates
                             a new user bringing up the cluster.
-              - `upgrade` — apply the `origin/main` baseline, then apply this
+              - `upgrade` — apply the PR base branch baseline, then apply this
                             commit on top of the converged baseline. Simulates
                             an existing user upgrading.
 

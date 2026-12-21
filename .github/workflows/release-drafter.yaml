@@ -4,16 +4,13 @@ on:
   push:
     branches:
       - main
+      - 'release/**'
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
-  update-release-draft:
+  release-drafter:
     permissions:
       contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      pull-requests: read
+    uses: windsorcli/.github/.github/workflows/release-drafter.yaml@3da2f83bcce5713c0f062b91913844454ac21256 # v1.0.1
