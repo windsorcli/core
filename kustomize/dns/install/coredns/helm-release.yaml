@@ -15,8 +15,9 @@ spec:
       name: RetryOnFailure
       retryInterval: 5m
   upgrade:
-    remediation:
-      retries: 5
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 5m
   chartRef:
     kind: OCIRepository
     name: coredns
