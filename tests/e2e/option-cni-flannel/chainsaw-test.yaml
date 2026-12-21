@@ -65,7 +65,7 @@ spec:
               kubectl get pod server -n "$NAMESPACE" -o jsonpath='{.status.podIP}'
             outputs:
               - name: server_ip
-                value: (trim($stdout))
+                value: ($stdout)
         - apply:
             resource:
               apiVersion: batch/v1

@@ -128,7 +128,7 @@ spec:
               kubectl get svc -A -l gateway.envoyproxy.io/owning-gateway-name=internal,gateway.envoyproxy.io/owning-gateway-namespace=system-gateway -o jsonpath='{.items[0].spec.clusterIP}'
             outputs:
               - name: envoy_ip
-                value: (trim($stdout))
+                value: ($stdout)
         - apply:
             resource:
               apiVersion: batch/v1

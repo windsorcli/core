@@ -38,10 +38,10 @@ spec:
                         port: 80
         - script:
             content: |
-              kubectl get svc -n system-dns -o json | jq -r '[.items[] | select(any(.spec.ports[]?; .port == 53))][0].spec.clusterIP'
+              kubectl get svc -n system-dns -o json | jq -j '[.items[] | select(any(.spec.ports[]?; .port == 53))][0].spec.clusterIP'
             outputs:
               - name: dns_ip
-                value: (trim($stdout))
+                value: ($stdout)
         - apply:
             resource:
               apiVersion: batch/v1
