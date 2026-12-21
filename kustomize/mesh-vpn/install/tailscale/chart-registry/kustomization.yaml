@@ -1,0 +1,23 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - oci-repository.yaml
+patches:
+  - patch: |-
+      $patch: delete
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: HelmRepository
+      metadata:
+        name: tailscale-operator
+        namespace: system-mesh-vpn
+  - patch: |-
+      apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      metadata:
+        name: tailscale-operator
+        namespace: system-mesh-vpn
+      spec:
+        chart: null
+        chartRef:
+          kind: OCIRepository
+          name: tailscale-operator

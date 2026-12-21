@@ -1,0 +1,307 @@
+# addon-mesh-vpn.yaml facet tests
+# Mesh VPN framework and the tailscale driver: operator, subnet router routes,
+# OAuth client Secret, and rejected combinations.
+
+x-defaults:
+  network: &default-network
+    cidr_block: 10.5.0.0/16
+    loadbalancer_mode: arp
+    loadbalancer_ips:
+      start: "10.5.1.20"
+      end: "10.5.1.100"
+
+  cluster: &default-cluster
+    driver: talos
+    controlplanes:
+      nodes:
+        controlplane-1:
+          endpoint: 10.5.0.10:50000
+          node: 10.5.0.10
+          hostname: controlplane-1
+    workers:
+      volumes:
+        - /var/mnt/local
+
+  dns: &default-dns
+    private_domain: home.lab
+
+  gateway: &default-gateway
+    driver: envoy
+    external:
+      enabled: false
+    internal:
+      ip: 10.5.1.10
+
+  mesh_vpn: &default-mesh-vpn
+    driver: tailscale
+    tailscale:
+      client_id: client-1
+      client_secret: placeholder
+
+cases:
+  - name: tailscale on metal routes only the internal gateway address
+    values:
+      platform: metal
+      dns: *default-dns
+      gateway: *default-gateway
+      mesh_vpn: *default-mesh-vpn
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: mesh-vpn
+          dependsOn:
+            - gateway-resources-internal
+          secrets:
+            operator-oauth:
+              namespaces: [system-mesh-vpn]
+              data:
+                client_id: "${mesh_vpn.tailscale.client_id}"
+                client_secret: "${mesh_vpn.tailscale.client_secret}"
+          install:
+            components:
+              - tailscale
+            substitutions:
+              mesh_vpn_device_prefix: test
+          resources:
+            - components:
+                - tailscale
+              substitutions:
+                mesh_vpn_device_prefix: test
+                mesh_vpn_routes: '["10.5.1.10/32"]'
+
+  - name: mesh_vpn.routes adds the address of a remote PowerDNS server
+    values:
+      platform: incus
+      dns:
+        private_domain: home.lab
+        private:
+          driver: pdns-remote
+          pdns:
+            url: https://10.5.0.2:8443
+            api_key: placeholder
+      gateway: *default-gateway
+      mesh_vpn:
+        driver: tailscale
+        routes:
+          - 10.5.0.2/32
+        tailscale:
+          client_id: client-1
+          client_secret: placeholder
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: mesh-vpn
+          resources:
+            - components:
+                - tailscale
+              substitutions:
+                mesh_vpn_routes: '["10.5.1.10/32","10.5.0.2/32"]'
+
+  - name: colima workstation routes the workstation gateway address
+    values:
+      platform: docker
+      dev: true
+      workstation:
+        enabled: true
+        runtime: colima
+      mesh_vpn: *default-mesh-vpn
+      network: *default-network
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - endpoint: 10.5.0.10:6443
+            node: 10.5.0.10
+            hostname: controlplane-1
+        workers: []
+      workstation:
+        registries: {}
+    expect:
+      flux:
+        - name: mesh-vpn
+          resources:
+            - components:
+                - tailscale
+              substitutions:
+                mesh_vpn_routes: '["10.5.1.10/32"]'
+
+  - name: chart registry serves the operator chart from the mirror
+    values:
+      platform: metal
+      dns: *default-dns
+      gateway: *default-gateway
+      mesh_vpn: *default-mesh-vpn
+      network: *default-network
+      cluster: *default-cluster
+      charts:
+        registry: registry.example.com/windsor
+    expect:
+      flux:
+        - name: mesh-vpn
+          install:
+            components:
+              - tailscale
+              - tailscale/chart-registry
+
+  - name: no mesh VPN without mesh_vpn.driver
+    values:
+      platform: metal
+      dns: *default-dns
+      gateway: *default-gateway
+      network: *default-network
+      cluster: *default-cluster
+    exclude:
+      flux:
+        - name: mesh-vpn
+
+  - name: rejects a missing OAuth client secret
+    values:
+      platform: metal
+      dns: *default-dns
+      gateway: *default-gateway
+      mesh_vpn:
+        driver: tailscale
+        tailscale:
+          client_id: client-1
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: rejects a missing OAuth client ID
+    values:
+      platform: metal
+      dns: *default-dns
+      gateway: *default-gateway
+      mesh_vpn:
+        driver: tailscale
+        tailscale:
+          client_secret: placeholder
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: rejects an unset dns.private_domain
+    values:
+      platform: metal
+      gateway:
+        driver: envoy
+        external:
+          enabled: false
+        internal:
+          ip: 10.5.1.10
+          https: false
+      mesh_vpn:
+        driver: tailscale
+        routes:
+          - 10.5.0.2/32
+        tailscale:
+          client_id: client-1
+          client_secret: placeholder
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: rejects a disabled gateway
+    values:
+      platform: metal
+      dns: *default-dns
+      gateway:
+        enabled: false
+      mesh_vpn: *default-mesh-vpn
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: rejects a cloud platform
+    values:
+      platform: aws
+      dns:
+        private_domain: home.lab
+      aws:
+        region: us-east-1
+      mesh_vpn: *default-mesh-vpn
+    expectError: true
+
+  - name: rejects a NodePort internal gateway
+    values:
+      platform: metal
+      dns:
+        private_domain: home.lab
+        private:
+          driver: pdns-remote
+          pdns:
+            url: https://10.5.0.2:8443
+            api_key: placeholder
+      gateway:
+        driver: envoy
+        internal:
+          service_type: NodePort
+      mesh_vpn:
+        driver: tailscale
+        routes:
+          - 10.5.0.2/32
+        tailscale:
+          client_id: client-1
+          client_secret: placeholder
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: rejects docker-desktop
+    values:
+      platform: docker
+      dev: true
+      workstation:
+        enabled: true
+        runtime: docker-desktop
+      mesh_vpn: *default-mesh-vpn
+    expectError: true
+
+  - name: rejects an internal gateway without an address on the docker platform
+    values:
+      platform: docker
+      dns: *default-dns
+      gateway:
+        driver: envoy
+        external:
+          enabled: false
+      mesh_vpn:
+        driver: tailscale
+        routes:
+          - 10.5.0.2/32
+        tailscale:
+          client_id: client-1
+          client_secret: placeholder
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: rejects pdns-remote without mesh_vpn.routes
+    values:
+      platform: metal
+      dns:
+        private_domain: home.lab
+        private:
+          driver: pdns-remote
+          pdns:
+            url: https://10.5.0.2:8443
+            api_key: placeholder
+      gateway: *default-gateway
+      mesh_vpn: *default-mesh-vpn
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: rejects dns.private.driver none without mesh_vpn.routes
+    values:
+      platform: metal
+      dns:
+        private_domain: home.lab
+        private:
+          driver: none
+      gateway: *default-gateway
+      mesh_vpn: *default-mesh-vpn
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true

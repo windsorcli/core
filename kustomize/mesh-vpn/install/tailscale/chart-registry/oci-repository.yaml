@@ -1,0 +1,17 @@
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: tailscale-operator
+  namespace: system-mesh-vpn
+spec:
+  interval: 10m
+  timeout: 5m
+  url: ${chart_registry}/tailscale-operator
+  ref:
+    # artifact: type=chart name=tailscale-operator repo=https://pkgs.tailscale.com/helmcharts
+    tag: 1.106.6
+  insecure: ${chart_registry_insecure:=false}
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy

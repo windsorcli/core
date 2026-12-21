@@ -2060,6 +2060,35 @@ properties:
         additionalProperties: false
     additionalProperties: false
 
+  mesh_vpn:
+    type: object
+    description: Connects devices on a mesh VPN to the private services of the cluster from outside the site.
+    properties:
+      driver:
+        type: string
+        enum:
+          - tailscale
+        description: Mesh VPN driver. Unset means no mesh VPN. Needs dns.private_domain, and the VPN routes only the internal gateway address and mesh_vpn.routes.
+      routes:
+        type: array
+        items:
+          type: string
+          pattern: "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"
+        description: Extra CIDRs that VPN devices reach through the cluster, for example 10.5.0.2/32 for a DNS server outside it.
+      tailscale:
+        type: object
+        description: Settings for the tailscale driver.
+        properties:
+          client_id:
+            type: string
+            description: ID of a Tailscale OAuth client with write access to Devices Core and Auth Keys and the tag tag:k8s-operator.
+          client_secret:
+            type: string
+            sensitive: true
+            description: Secret of the OAuth client, as a secret reference.
+        additionalProperties: false
+    additionalProperties: false
+
   # Ingress configuration
   ingress:
     type: object
