@@ -26,7 +26,6 @@ composition. Links from there land here.
 | [gateway](gateway/) | Gateway API implementation (Envoy Gateway or Cilium) and the cluster's external and internal Gateways. |
 | [identity](identity/) | Cluster identity provider (SSO) — hosted Keycloak or an external OIDC issuer. |
 | [lb](lb/) | LoadBalancer Service implementation (AWS LB Controller, MetalLB, or kube-vip) for non-managed clusters. |
-| [mesh-vpn](mesh-vpn/) | Mesh VPN that lets remote devices reach private services by their private domain names. |
 | [mqtt](mqtt/) | Mosquitto MQTT broker that issues credentials and ACLs from MQTTUser resources. |
 | [observability](observability/) | Grafana dashboards and the cluster's log store (stdout, Quickwit, or Elasticsearch + Kibana). |
 | [pki](pki/) | cert-manager, trust-manager, and the cluster's ClusterIssuers (selfsigned, private CA, ACME). |
@@ -34,4 +33,5 @@ composition. Links from there land here.
 | [provisioning](provisioning/) | Crossplane, provider-aws-rds, provider-azure-dbforpostgresql, and provider-gcp-sql for application-requested cloud databases. |
 | [telemetry](telemetry/) | kube-prometheus-stack and FluentBit for cluster-level metrics and log collection. |
 | [virtualization](virtualization/) | KubeVirt and the Containerized Data Importer, which run virtual machines on the cluster and import their disk images into volumes. |
+| [vpn](vpn/) | Remote access VPN that lets devices outside the site reach private services by their private domain names. |
 <!-- END_INDEX -->

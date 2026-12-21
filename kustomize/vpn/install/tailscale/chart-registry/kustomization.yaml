@@ -9,13 +9,13 @@ patches:
       kind: HelmRepository
       metadata:
         name: tailscale-operator
-        namespace: system-mesh-vpn
+        namespace: system-vpn
   - patch: |-
       apiVersion: helm.toolkit.fluxcd.io/v2
       kind: HelmRelease
       metadata:
         name: tailscale-operator
-        namespace: system-mesh-vpn
+        namespace: system-vpn
       spec:
         chart: null
         chartRef:

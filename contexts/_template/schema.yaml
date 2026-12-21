@@ -2060,15 +2060,15 @@ properties:
         additionalProperties: false
     additionalProperties: false
 
-  mesh_vpn:
+  vpn:
     type: object
-    description: Connects devices on a mesh VPN to the private services of the cluster from outside the site.
+    description: Remote access VPN. Lets devices outside the site reach the private services of the cluster.
     properties:
       driver:
         type: string
         enum:
           - tailscale
-        description: Mesh VPN driver. Unset means no mesh VPN. Needs dns.private_domain, and the VPN routes only the internal gateway address and mesh_vpn.routes.
+        description: VPN driver. Unset means no VPN. Needs dns.private_domain, and the VPN routes only the internal gateway address and vpn.routes.
       routes:
         type: array
         items:

@@ -4,9 +4,9 @@ kind: Connector
 metadata:
   name: subnet-router
 spec:
-  hostname: ${mesh_vpn_device_prefix:=windsor}-router
+  hostname: ${vpn_device_prefix:=windsor}-router
   tags:
     - tag:k8s
   proxyClass: subnet-router
   subnetRouter:
-    advertiseRoutes: ${mesh_vpn_routes:=[]}
+    advertiseRoutes: ${vpn_routes:=[]}

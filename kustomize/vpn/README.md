@@ -1,14 +1,14 @@
 ---
-title: Mesh VPN
-description: Mesh VPN that lets remote devices reach private services by their private domain names.
+title: VPN
+description: Remote access VPN that lets devices outside the site reach private services by their private domain names.
 ---
 
-A subnet router in the cluster joins the mesh VPN and advertises the address
+A subnet router in the cluster joins the VPN and advertises the address
 of the internal gateway. A remote device on the same VPN then reaches every
 service under `dns.private_domain`, including when the site is behind CGNAT or
 has a dynamic IP address. The site opens no inbound port.
 
-`mesh_vpn.driver` selects the driver. The only driver is `tailscale`.
+`vpn.driver` selects the driver. The only driver is `tailscale`.
 
 ## Architecture
 
@@ -17,7 +17,7 @@ flowchart LR
   device[Remote device]
   tailnet[Tailscale control plane]
 
-  subgraph ns[system-mesh-vpn]
+  subgraph ns[system-vpn]
     operator[Deployment operator]
     connector[Connector subnet-router]
     router[StatefulSet<br/>subnet router]
@@ -44,7 +44,7 @@ flowchart LR
 The Tailscale operator reads the `Connector` resource, creates an auth key with
 the OAuth client, and runs the subnet router as a StatefulSet. The router
 advertises `gateway.internal.ip` as a `/32`, plus each CIDR in
-`mesh_vpn.routes`. The cluster's private DNS server answers on
+`vpn.routes`. The cluster's private DNS server answers on
 `gateway.internal.ip`, so one route carries both the DNS queries and the
 traffic to the services.
 
@@ -81,7 +81,7 @@ gateway:
   internal:
     ip: 10.5.1.10
 
-mesh_vpn:
+vpn:
   driver: tailscale
   tailscale:
     client_id: kAbCdEfCNTRL
@@ -105,12 +105,12 @@ outside the cluster. Route its address too, and enter it as the split DNS
 nameserver:
 
 ```yaml
-mesh_vpn:
+vpn:
   routes:
     - 10.5.0.2/32
 ```
 
-Each route in `mesh_vpn.routes` needs its own approval in `autoApprovers`.
+Each route in `vpn.routes` needs its own approval in `autoApprovers`.
 
 ## Operations
 
@@ -122,24 +122,24 @@ Each route in `mesh_vpn.routes` needs its own approval in `autoApprovers`.
 
 ## Security
 
-- The `system-mesh-vpn` namespace enforces the `privileged` Pod Security level. The operator adds a privileged init container to the subnet router, which turns on IP forwarding.
+- The `system-vpn` namespace enforces the `privileged` Pod Security level. The operator adds a privileged init container to the subnet router, which turns on IP forwarding.
 - The operator and the router's main container run as a non-root user with no capabilities. The router uses userspace networking, so it needs no TUN device.
 - The router advertises no node, pod, or service network. The tailnet policy decides which devices and ports can use the advertised routes.
 - The operator's API server proxy and its IngressClass are off. Tailscale Funnel is not used.
-- Windsor writes the OAuth client to the Secret `operator-oauth` in `system-mesh-vpn`.
+- Windsor writes the OAuth client to the Secret `operator-oauth` in `system-vpn`.
 
 ## Substitutions
 
 | Name | Required when | Description |
 |---|---|---|
-| `mesh_vpn_device_prefix` | always | Context name in lowercase, with `_` as `-`. The devices are named `<prefix>-operator` and `<prefix>-router`. |
-| `mesh_vpn_routes` | always | JSON list of the advertised CIDRs. |
+| `vpn_device_prefix` | always | Context name in lowercase, with `_` as `-`. The devices are named `<prefix>-operator` and `<prefix>-router`. |
+| `vpn_routes` | always | JSON list of the advertised CIDRs. |
 
 ## Components
 
 ### `tailscale`
 
-_Enabled when `mesh_vpn.driver == 'tailscale'`._
+_Enabled when `vpn.driver == 'tailscale'`._
 
 The install tier holds the Tailscale operator HelmRelease. The resources tier holds the `subnet-router` Connector and the ProxyClass that sets its container settings.
 
@@ -157,5 +157,5 @@ Pulls the operator chart from the chart registry.
 
 ## See also
 
-- [contexts/_template/facets/addon-mesh-vpn.yaml](../../contexts/_template/facets/addon-mesh-vpn.yaml) for the facet wiring.
+- [contexts/_template/facets/addon-vpn.yaml](../../contexts/_template/facets/addon-vpn.yaml) for the facet wiring.
 - Related add-ons: [dns](../dns/), [gateway](../gateway/).
