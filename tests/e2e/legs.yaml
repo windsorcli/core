@@ -16,6 +16,7 @@ monk:
   - addon-mqtt
   - addon-observability
   - addon-database
+  - option-demo
 brodie:
   - option-cni
   - addon-observability

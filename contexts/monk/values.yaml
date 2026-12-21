@@ -11,6 +11,8 @@ identity:
   enabled: true
 mqtt:
   enabled: true
+demo:
+  enabled: true
 dns:
   domain: test
 terraform:
