@@ -85,6 +85,34 @@ Choose `filer_store` before the first install. The add-on does not move object
 metadata between stores, so a later change leaves every bucket empty and its
 data unreachable.
 
+### Set the size and the StorageClass
+
+```yaml
+object_store:
+  enabled: true
+  seaweedfs:
+    storage_size: 100Gi
+    storage_class: replicated
+```
+
+`storage_size` is the size of the PVC that holds object data. The default is
+20Gi and the minimum is 10Gi. With `topology: ha` each of the three volume
+servers has a PVC of that size and each object has two copies, so 20Gi stores
+about 30Gi of objects.
+
+SeaweedFS keeps objects in volumes of 1 GB and never puts two buckets in one
+volume. Each bucket takes at least one volume, and the filer's log takes up to
+four. A 10Gi PVC therefore has room for six buckets with one copy of each
+object.
+
+The volume server takes its limit from the free space of the filesystem that
+backs the PVC. On a hostpath class with `cluster.storage.quota` off, that is
+the whole disk of the node, and `storage_size` does not limit the store.
+
+`storage_class` applies to every PVC of the store, and to the PostgreSQL volume
+with the `postgres` filer store. Set it before the first install, because
+Kubernetes cannot change the class of a PVC.
+
 ### Add a consumer
 
 The facet of the consumer adds a `resources` entry to the `object-store` system:
@@ -118,6 +146,32 @@ Clients MUST use path-style addressing. Take the endpoint and the region from
 `object_store_effective`.
 
 ## Operations
+
+### Grow the object data volume
+
+Increase `object_store.seaweedfs.storage_size`. A Job of the Helm release
+deletes the volume server StatefulSet without its pods, sets the new size on the
+PVCs, and Helm creates the StatefulSet again. The StorageClass MUST have
+`allowVolumeExpansion: true`:
+
+```bash
+windsor exec -- kubectl get storageclass
+```
+
+On a class without expansion the Job fails, the HelmRelease reports the failure,
+and the volume server pod keeps running at the old size without a StatefulSet.
+Set `storage_size` back to the old value to recover. Flux applies it after its
+current health check ends, which can take 10 minutes.
+
+A PVC cannot shrink. A smaller `storage_size` leaves the PVCs at their size.
+
+### Respond to a full store
+
+With `telemetry.metrics.enabled`, Prometheus alerts on the free volumes of the
+volume servers: `ObjectStoreSpaceLow` when less than 20% are left, and
+`ObjectStoreFull` when none is left. A write that needs a new volume then fails
+with status 500, even when other buckets have unused space in their volumes.
+Increase `storage_size`, or delete objects.
 
 ### Rotate the keys of a consumer
 
@@ -180,7 +234,7 @@ instance with a request of 256Mi and a limit of 512Mi.
 
 ## Security
 
-- The master, volume server, and filer ports have no authentication, and the filer holds the S3 keys in clear text. A NetworkPolicy admits only port 8333 from other pods. A cluster whose CNI does not enforce NetworkPolicy leaves the other ports open to every pod.
+- The master, volume server, and filer ports have no authentication, and the filer holds the S3 keys in clear text. NetworkPolicies admit port 8333 from every pod, and the metrics port 9327 from `system-telemetry` when `telemetry.metrics.enabled` is true. A cluster whose CNI does not enforce NetworkPolicy leaves the other ports open to every pod.
 - Traffic to the S3 gateway is plain HTTP. Requests are signed, and object data is not encrypted in transit.
 - A consumer identity can list its bucket, and read, write, and delete its objects. It cannot create a bucket, change the bucket policy or versioning, or call the IAM API.
 - The Secret `seaweedfs-s3-admin` holds an identity with full access to every bucket. Only the gateway and the consumer Jobs use it.
@@ -191,6 +245,8 @@ instance with a request of 256Mi and a limit of 512Mi.
 | Name | Required when | Description |
 |---|---|---|
 | `object_store_replication` | always | SeaweedFS replication code: `000` for one copy, `001` for a second copy on another volume server. From `object_store.seaweedfs.replication`. |
+| `object_store_volume_size` | always | Size of each object data PVC. From `object_store.seaweedfs.storage_size`. |
+| `object_store_storage_class` | always | StorageClass of the PVCs, or an empty string for the default class. From `object_store.seaweedfs.storage_class`. |
 | `object_store_consumer` | `seaweedfs/bucket` is enabled | Name of the consumer. The Job, the identity, and the Secret take their names from it. |
 | `object_store_namespace` | `seaweedfs/bucket` is enabled | Namespace that receives the consumer Secret. |
 | `object_store_bucket` | `seaweedfs/bucket` is enabled | Name of the bucket. |
@@ -201,7 +257,7 @@ instance with a request of 256Mi and a limit of 512Mi.
 
 _Enabled when `object_store.enabled` is true._
 
-Helm release of the SeaweedFS chart with one master, volume server, filer, and S3 gateway, their NetworkPolicies, and the Job that generates the admin identity. The PVCs are 1Gi for the master, 20Gi for the volume server, and 5Gi for the filer.
+Helm release of the SeaweedFS chart with one master, volume server, filer, and S3 gateway, their NetworkPolicies, and the Job that generates the admin identity. The PVCs are 1Gi for the master, `object_store_volume_size` for the volume server, and 5Gi for the filer.
 
 ### `seaweedfs/ha`
 
@@ -221,6 +277,18 @@ _Enabled when `topology` is `ha` and `object_store.seaweedfs.filer_store` is `po
 
 Three PostgreSQL instances, one per node.
 
+### `seaweedfs/postgres/storage-class`
+
+_Enabled when `object_store.seaweedfs.storage_class` is set and `object_store.seaweedfs.filer_store` is `postgres`._
+
+Sets the StorageClass of the PostgreSQL volumes.
+
+### `seaweedfs/prometheus`
+
+_Enabled when `telemetry.metrics.enabled` is true._
+
+PodMonitor for the volume server, filer, and S3 gateway, and a NetworkPolicy that admits scrapes from `system-telemetry`.
+
 ### `seaweedfs/chart-registry`
 
 _Enabled when `charts.registry` is set._
@@ -237,10 +305,11 @@ One bucket, one S3 identity, and the consumer Secret.
 
 | Add-on | Required when | Reason |
 |---|---|---|
-| `csi` | always | The PVCs bind to the default StorageClass. |
+| `csi` | always | The PVCs bind to `object_store.seaweedfs.storage_class`, or to the default StorageClass. |
 | `database` | `seaweedfs/postgres` is enabled | CloudNativePG runs the metadata database. |
+| `telemetry` | `seaweedfs/prometheus` is enabled | Prometheus scrapes the PodMonitor and evaluates the alerts. |
 
 ## See also
 
 - [contexts/_template/facets/addon-object-store.yaml](../../contexts/_template/facets/addon-object-store.yaml) for the facet wiring.
-- Related add-ons: [csi](../csi/), [database](../database/).
+- Related add-ons: [csi](../csi/), [database](../database/), [telemetry](../telemetry/).

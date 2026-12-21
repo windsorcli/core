@@ -2634,10 +2634,6 @@ properties:
         enum:
           - seaweedfs
         description: Object storage driver. Unset uses the platform's driver.
-      endpoint:
-        type: string
-        pattern: '^https?://\S+$'
-        description: S3 endpoint URL that consumers use. Unset uses the in-cluster S3 gateway.
       region:
         type: string
         description: S3 region that consumers use. Unset uses us-east-1.
@@ -2664,6 +2660,18 @@ properties:
             description: >-
               SeaweedFS replication code: extra copies on other data centers, racks, and volume servers.
               Unset uses 001 with topology ha and 000 otherwise.
+          storage_size:
+            type: string
+            pattern: '^([1-9][0-9]+Gi|[1-9][0-9]*Ti)$'
+            default: 20Gi
+            description: >-
+              Size of the object data volume, such as "50Gi". The minimum is 10Gi. Topology ha has three of these volumes.
+              The volume can grow but not shrink, and only on a StorageClass that allows expansion.
+          storage_class:
+            type: string
+            description: >-
+              StorageClass of the object store's volumes. Unset uses the cluster default.
+              MUST NOT change after install.
         additionalProperties: false
     additionalProperties: false
 

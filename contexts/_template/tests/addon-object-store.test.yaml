@@ -69,6 +69,8 @@ cases:
               - seaweedfs
             substitutions:
               object_store_replication: "000"
+              object_store_volume_size: 20Gi
+              object_store_storage_class: ""
             timeout: 10m
             interval: 5m
     exclude:
@@ -105,21 +107,20 @@ cases:
       flux:
         - name: object-store
 
-  - name: endpoint, region, and prefix override the values consumers read
+  - name: region and prefix override the values consumers read
     values:
       platform: metal
       network: *default-network
       cluster: *default-cluster
       object_store:
         enabled: true
-        endpoint: https://s3.example.com
         region: eu-central-1
         prefix: example
     expect:
       config:
         object_store_effective:
           driver: seaweedfs
-          endpoint: https://s3.example.com
+          endpoint: http://seaweedfs-s3.system-object-store:8333
           region: eu-central-1
           prefix: example
 
@@ -227,6 +228,94 @@ cases:
           install:
             substitutions:
               object_store_replication: "001"
+
+  - name: storage size and class set the volumes of the leveldb install
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        seaweedfs:
+          storage_size: 1Ti
+          storage_class: replicated
+    expect:
+      flux:
+        - name: object-store
+          install:
+            substitutions:
+              object_store_volume_size: 1Ti
+              object_store_storage_class: replicated
+    exclude:
+      flux:
+        - name: object-store
+          install:
+            components:
+              - seaweedfs/postgres/storage-class
+
+  - name: storage class sets the PostgreSQL volume with the postgres filer store
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        seaweedfs:
+          filer_store: postgres
+          storage_class: replicated
+    expect:
+      flux:
+        - name: object-store
+          install:
+            components:
+              - seaweedfs/postgres/storage-class
+            substitutions:
+              object_store_storage_class: replicated
+
+  - name: storage size below 10Gi fails validation
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        seaweedfs:
+          storage_size: 5Gi
+    expectError: true
+
+  - name: metrics add the pod monitor
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      telemetry:
+        metrics:
+          enabled: true
+      object_store:
+        enabled: true
+    expect:
+      flux:
+        - name: object-store
+          install:
+            components:
+              - seaweedfs/prometheus
+
+  - name: disabled metrics leave out the pod monitor
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      telemetry:
+        metrics:
+          enabled: false
+      object_store:
+        enabled: true
+    exclude:
+      flux:
+        - name: object-store
+          install:
+            components:
+              - seaweedfs/prometheus
 
   - name: chart registry installs the chart from OCI
     values:

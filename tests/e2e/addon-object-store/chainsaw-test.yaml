@@ -255,3 +255,42 @@ spec:
         - podLogs:
             namespace: system-object-store
             tail: 100
+
+    # Prometheus scrapes the four parts and has a value for each side of the object store alerts.
+    - name: metrics-scraped
+      try:
+        - assert:
+            resource:
+              apiVersion: monitoring.coreos.com/v1
+              kind: PrometheusRule
+              metadata:
+                name: object-store-alerts
+                namespace: system-telemetry
+        - script:
+            timeout: 5m30s
+            content: |
+              set -eu
+              api=/api/v1/namespaces/system-telemetry/services/kube-prometheus-stack-prometheus:9090/proxy/api/v1/query
+
+              # query <PromQL> prints the value of the first series, or 0 when there is none.
+              query() {
+                kubectl get --raw "$api?query=$(printf '%s' "$1" | jq -sRr @uri)" |
+                  jq -r '.data.result[0].value[1] // "0"'
+              }
+
+              parts='count(count by (pod) (up{namespace="system-object-store",pod=~"seaweedfs-(volume|filer|s3)-.*"} == 1))'
+              max='sum(SeaweedFS_volumeServer_max_volumes{namespace="system-object-store"})'
+              used='sum(SeaweedFS_volumeServer_volumes{namespace="system-object-store",type="volume"})'
+
+              for i in $(seq 1 30); do
+                p=$(query "$parts"); m=$(query "$max"); u=$(query "$used")
+                echo "pods scraped: $p, volumes allowed: $m, volumes used: $u"
+                if [ "$p" -ge 3 ] && [ "$m" -gt 0 ] && [ "$u" -gt 0 ]; then exit 0; fi
+                sleep 10
+              done
+              exit 1
+      catch:
+        - podLogs:
+            namespace: system-telemetry
+            selector: app.kubernetes.io/name=prometheus
+            tail: 100

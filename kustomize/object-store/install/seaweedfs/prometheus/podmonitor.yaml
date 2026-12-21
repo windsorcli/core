@@ -1,0 +1,18 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: seaweedfs
+  namespace: system-object-store
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: seaweedfs
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values:
+          - volume
+          - filer
+          - s3
+  podMetricsEndpoints:
+    - port: metrics

@@ -44,6 +44,7 @@ spec:
       data:
         type: persistentVolumeClaim
         size: 1Gi
+        storageClass: "${object_store_storage_class:=}"
       logs:
         type: emptyDir
       priorityClassName: windsorcli-platform-critical
@@ -78,10 +79,14 @@ spec:
       dataDirs:
         - name: data1
           type: persistentVolumeClaim
-          size: 20Gi
+          size: ${object_store_volume_size:=20Gi}
+          storageClass: "${object_store_storage_class:=}"
           maxVolumes: 0
+      # Grows the PVCs when the size of data1 grows.
       resizeHook:
-        enabled: false
+        enabled: true
+        # artifact: type=image name=ghcr.io/windsorcli/utils
+        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
       priorityClassName: windsorcli-platform-critical
       resources:
         requests:
@@ -112,6 +117,7 @@ spec:
       data:
         type: persistentVolumeClaim
         size: 5Gi
+        storageClass: "${object_store_storage_class:=}"
       logs:
         type: emptyDir
       priorityClassName: windsorcli-platform-critical

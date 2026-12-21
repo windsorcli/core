@@ -1,0 +1,36 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: object-store-alerts
+  namespace: system-telemetry
+spec:
+  groups:
+    - name: object-store.rules
+      rules:
+        # A SeaweedFS volume is a 1 GB file. Each bucket writes to its own volumes.
+        - alert: ObjectStoreSpaceLow
+          expr: |
+            (
+              sum by (namespace) (SeaweedFS_volumeServer_max_volumes{namespace="system-object-store"})
+              - sum by (namespace) (SeaweedFS_volumeServer_volumes{namespace="system-object-store",type="volume"})
+            )
+            / sum by (namespace) (SeaweedFS_volumeServer_max_volumes{namespace="system-object-store"})
+            * 100 < 20
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Object store space low
+            description: "{{ $value | printf \"%.0f\" }}% of the object store's space is free. Increase object_store.seaweedfs.storage_size or delete objects."
+
+        - alert: ObjectStoreFull
+          expr: |
+            sum by (namespace) (SeaweedFS_volumeServer_max_volumes{namespace="system-object-store"})
+            - sum by (namespace) (SeaweedFS_volumeServer_volumes{namespace="system-object-store",type="volume"})
+            <= 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: Object store full
+            description: "The object store cannot create a volume. Writes to a new bucket fail, and writes to an existing bucket fail when its volumes are full. Increase object_store.seaweedfs.storage_size."

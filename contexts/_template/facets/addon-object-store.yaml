@@ -23,8 +23,7 @@ config:
   - name: object_store_effective
     value:
       driver: "${object_store.enabled == true ? (object_store.driver ?? 'seaweedfs') : ''}"
-      # The in-cluster S3 gateway Service unless set by object_store.endpoint.
-      endpoint: "${object_store.enabled == true ? (object_store.endpoint ?? 'http://seaweedfs-s3.system-object-store:8333') : ''}"
+      endpoint: "${object_store.enabled == true ? 'http://seaweedfs-s3.system-object-store:8333' : ''}"
       region: "${object_store.enabled == true ? (object_store.region ?? 'us-east-1') : ''}"
       # Each consumer's bucket is <prefix>-<consumer>.
       prefix: "${object_store.enabled == true ? (object_store.prefix ?? ('windsor-' + (id ?? 'local'))) : ''}"
@@ -52,9 +51,14 @@ flux:
         - "${topology == 'ha' ? 'seaweedfs/ha' : ''}"
         - "${object_store.seaweedfs.filer_store == 'postgres' ? 'seaweedfs/postgres' : ''}"
         - "${object_store.seaweedfs.filer_store == 'postgres' && topology == 'ha' ? 'seaweedfs/postgres/ha' : ''}"
+        - "${object_store.seaweedfs.filer_store == 'postgres' && (object_store.seaweedfs.storage_class ?? '') != '' ? 'seaweedfs/postgres/storage-class' : ''}"
+        - "${telemetry.metrics.enabled ? 'seaweedfs/prometheus' : ''}"
         - "${chart_registry != '' ? 'seaweedfs/chart-registry' : ''}"
       substitutions:
         # One copy of each object, or a second copy on another volume server with topology ha.
         object_store_replication: "${object_store.seaweedfs.replication ?? (topology == 'ha' ? '001' : '000')}"
+        object_store_volume_size: "${object_store.seaweedfs.storage_size ?? '20Gi'}"
+        # Empty uses the default StorageClass.
+        object_store_storage_class: "${object_store.seaweedfs.storage_class ?? ''}"
       timeout: 10m
       interval: 5m
