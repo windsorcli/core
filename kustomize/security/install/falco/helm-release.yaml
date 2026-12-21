@@ -46,6 +46,15 @@ spec:
     metrics:
       enabled: true
       interval: 1m
+    customRules:
+      platform-exceptions.yaml: |-
+        - macro: user_known_contact_k8s_api_server_activities
+          condition: >-
+            (k8s.ns.name = "system-telemetry" and proc.name = "fluent-bit") or
+            (k8s.ns.name = "system-pki-trust" and proc.name = "trust-manager") or
+            (k8s.ns.name = "system-dns" and proc.name = "external-dns")
+          override:
+            condition: replace
     falco:
       json_output: true
       syslog_output:

@@ -9,11 +9,11 @@ spec:
       rules:
         - alert: FalcoHighPriorityRule
           expr: |
-            sum by (rule, priority) (
-              increase(falcosecurity_falco_rules_matches_total{priority=~"(?i)(emergency|alert|critical|error)"}[5m])
+            sum by (rule_name, priority) (
+              increase(falcosecurity_falco_rules_matches_total{priority=~"[0-3]"}[5m])
             ) > 0
           labels:
             severity: critical
           annotations:
             summary: Falco rule matched
-            description: "Falco rule {{ $labels.rule }} at priority {{ $labels.priority }} matched in the last 5 minutes. Read the Falco logs in system-security for the event."
+            description: "Falco rule {{ $labels.rule_name }} at syslog priority {{ $labels.priority }} matched in the last 5 minutes. Read the Falco logs in system-security for the event."
