@@ -125,7 +125,7 @@ spec:
                       - status: 'True'
         - script:
             content: |
-              kubectl get svc -A -l gateway.envoyproxy.io/owning-gateway-name=internal,gateway.envoyproxy.io/owning-gateway-namespace=system-gateway -o jsonpath='{.items[0].spec.clusterIP}'
+              kubectl get svc -n system-gateway -o json | jq -j '[.items[] | select((.metadata.name | startswith("envoy-")) and any(.spec.ports[]?; .port == 443))][0].spec.clusterIP'
             outputs:
               - name: envoy_ip
                 value: ($stdout)
