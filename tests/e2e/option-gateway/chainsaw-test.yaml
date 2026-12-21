@@ -156,13 +156,12 @@ spec:
                           - -c
                           - |
                             for i in $(seq 1 30); do
-                              code=$(curl -sS --max-time 10 --cacert /ca/ca.crt --resolve "e2e-gateway.test:443:$GATEWAY_IP" -o /tmp/body -w '%{http_code}' https://e2e-gateway.test/version || true)
-                              [ "$code" = 200 ] && grep -q gitVersion /tmp/body && exit 0
+                              code=$(curl -sS -k --max-time 10 --resolve "e2e-gateway.test:443:$GATEWAY_IP" -o /tmp/body -w '%{http_code}' https://e2e-gateway.test/version || true)
+                              [ "$code" = 200 ] && grep -q gitVersion /tmp/body && break
                               sleep 5
                             done
-                            echo "last status: $code"
-                            openssl s_client -connect "$GATEWAY_IP:443" -servername e2e-gateway.test </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -ext subjectAltName
-                            exit 1
+                            [ "$code" = 200 ] || { echo "last status: $code"; exit 1; }
+                            echo | openssl s_client -connect "$GATEWAY_IP:443" -servername e2e-gateway.test -CAfile /ca/ca.crt -verify_hostname e2e-gateway.test -verify_return_error 2>&1 | grep -q 'Verification: OK'
                         securityContext:
                           allowPrivilegeEscalation: false
                           capabilities:
