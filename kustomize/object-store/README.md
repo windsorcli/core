@@ -99,10 +99,13 @@ flux:
         substitutions:
           object_store_consumer: velero
           object_store_namespace: system-backup
-          object_store_bucket: "${object_store_effective.prefix}-velero"
+          object_store_bucket: <prefix>-velero
         timeout: 5m
         interval: 5m
 ```
+
+Build the bucket name from `object_store_effective.prefix` in a facet
+expression. The consumer, the namespace, and the bucket are all required.
 
 The Job `object-store-velero` creates the bucket and the identity, and writes
 the Secret `object-store-velero` in `system-backup` with the keys

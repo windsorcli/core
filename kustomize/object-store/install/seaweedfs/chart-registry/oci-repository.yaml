@@ -7,7 +7,7 @@ metadata:
 spec:
   interval: 10m
   timeout: 3m
-  url: ${chart_registry}/seaweedfs
+  url: ${chart_registry:-}/seaweedfs
   ref:
     # artifact: type=chart name=seaweedfs repo=https://seaweedfs.github.io/seaweedfs/helm
     tag: 4.58.0

@@ -4,7 +4,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: object-store-${object_store_consumer}
+  name: object-store-${object_store_consumer:-}
   namespace: system-object-store
   annotations:
     kustomize.toolkit.fluxcd.io/force: enabled
@@ -14,10 +14,10 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: object-store-bucket
-        app.kubernetes.io/instance: object-store-${object_store_consumer}
+        app.kubernetes.io/instance: object-store-${object_store_consumer:-}
     spec:
       restartPolicy: OnFailure
-      serviceAccountName: object-store-${object_store_consumer}
+      serviceAccountName: object-store-${object_store_consumer:-}
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -32,6 +32,7 @@ spec:
           args:
             - |
               umask 077
+              [ -n "$$BUCKET" ] || { echo "Set the substitution object_store_bucket." >&2; exit 1; }
               secret="object-store-$$CONSUMER"
 
               # request <iam|s3> <accepted codes> <curl arguments>
@@ -92,11 +93,11 @@ spec:
             - name: ENDPOINT
               value: http://seaweedfs-s3.system-object-store:8333
             - name: CONSUMER
-              value: ${object_store_consumer}
+              value: "${object_store_consumer:-}"
             - name: CONSUMER_NAMESPACE
-              value: ${object_store_namespace}
+              value: "${object_store_namespace:-}"
             - name: BUCKET
-              value: ${object_store_bucket}
+              value: "${object_store_bucket:-}"
             - name: ADMIN_ID
               valueFrom:
                 secretKeyRef:
