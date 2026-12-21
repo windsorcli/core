@@ -1,0 +1,119 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: addon-private-ca
+  labels:
+    facet: addon-private-ca
+spec:
+  steps:
+    - name: issuer-and-bundles-ready
+      try:
+        - assert:
+            resource:
+              apiVersion: cert-manager.io/v1
+              kind: ClusterIssuer
+              metadata:
+                name: private
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - assert:
+            resource:
+              apiVersion: trust.cert-manager.io/v1alpha1
+              kind: Bundle
+              metadata:
+                name: private-ca
+              status:
+                (conditions[?type == 'Synced']):
+                  - status: 'True'
+        - assert:
+            resource:
+              apiVersion: trust.cert-manager.io/v1alpha1
+              kind: Bundle
+              metadata:
+                name: cluster-ca
+              status:
+                (conditions[?type == 'Synced']):
+                  - status: 'True'
+      catch:
+        - describe:
+            apiVersion: cert-manager.io/v1
+            kind: ClusterIssuer
+        - events:
+            namespace: system-pki
+    - name: issuer-signs-certificate
+      try:
+        - apply:
+            resource:
+              apiVersion: cert-manager.io/v1
+              kind: Certificate
+              metadata:
+                name: e2e-private-ca
+              spec:
+                secretName: e2e-private-ca-tls
+                commonName: e2e-private-ca.test
+                dnsNames:
+                  - e2e-private-ca.test
+                issuerRef:
+                  name: private
+                  kind: ClusterIssuer
+        - assert:
+            resource:
+              apiVersion: cert-manager.io/v1
+              kind: Certificate
+              metadata:
+                name: e2e-private-ca
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - script:
+            content: |
+              set -eu
+              d=$(mktemp -d)
+              kubectl get secret e2e-private-ca-tls -n "$NAMESPACE" -o jsonpath='{.data.tls\.crt}' | base64 -d > "$d/tls.crt"
+              kubectl get secret e2e-private-ca-tls -n "$NAMESPACE" -o jsonpath='{.data.ca\.crt}' | base64 -d > "$d/ca.crt"
+              openssl verify -CAfile "$d/ca.crt" "$d/tls.crt"
+      catch:
+        - describe:
+            apiVersion: cert-manager.io/v1
+            kind: Certificate
+        - events: {}
+    - name: trust-bundle-reaches-labeled-namespace
+      try:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Namespace
+              metadata:
+                name: e2e-private-ca-trust
+                labels:
+                  use-custom-ca: 'true'
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: private-ca
+                namespace: e2e-private-ca-trust
+              (contains(data."trust-bundle.pem", 'BEGIN CERTIFICATE')): true
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: cluster-ca
+                namespace: e2e-private-ca-trust
+              (contains(data."ca.crt", 'BEGIN CERTIFICATE')): true
+        - script:
+            content: |
+              set -eu
+              fp() { openssl x509 -noout -fingerprint -sha256; }
+              issued=$(kubectl get secret e2e-private-ca-tls -n "$NAMESPACE" -o jsonpath='{.data.ca\.crt}' | base64 -d | fp)
+              bundled=$(kubectl get configmap cluster-ca -n e2e-private-ca-trust -o jsonpath='{.data.ca\.crt}' | fp)
+              [ "$issued" = "$bundled" ]
+      catch:
+        - describe:
+            apiVersion: trust.cert-manager.io/v1alpha1
+            kind: Bundle
+        - events:
+            namespace: system-pki

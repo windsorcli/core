@@ -13,8 +13,9 @@ spec:
       name: RetryOnFailure
       retryInterval: 1m
   upgrade:
-    remediation:
-      retries: 5
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 1m
   chartRef:
     kind: OCIRepository
     name: oauth2-proxy

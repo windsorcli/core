@@ -521,6 +521,109 @@ cases:
               - node: 10.5.0.42
                 wipe_disk: true
 
+  # A node's own disks replace the pool's disks for that node only.
+  - name: node disks replace pool disks for that node
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          disks:
+            - {name: etcd, size: 20}
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          disks:
+            - {name: data, size: 650}
+          nodes:
+            worker-1: {endpoint: "10.5.0.20:50000", node: 10.5.0.20, hostname: worker-1}
+            worker-2:
+              endpoint: 10.5.0.21:50000
+              node: 10.5.0.21
+              hostname: worker-2
+              disks:
+                - {name: data, size: 1700}
+    terraformOutputs: *default-terraform-outputs
+    expect:
+      terraform:
+        - name: compute
+          path: compute/incus
+          inputs:
+            instances:
+              - name: controlplane
+                disks:
+                  - {name: etcd, size: 20}
+              - name: worker-0
+                disks:
+                  - {name: data, size: 650}
+              - name: worker-1
+                disks:
+                  - {name: data, size: 1700}
+
+  - name: control plane disks replace the pool's controlplane disks
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          disks:
+            - {name: etcd, size: 20}
+          nodes:
+            controlplane-1:
+              <<: *cp1-node
+              disks:
+                - {name: etcd, size: 50}
+        workers: *default-workers
+    terraformOutputs: *default-terraform-outputs
+    expect:
+      terraform:
+        - name: compute
+          path: compute/incus
+          inputs:
+            instances:
+              - name: controlplane
+                disks:
+                  - {name: etcd, size: 50}
+              - name: worker
+                disks: []
+
+  - name: an empty node disks list gives that node no data disks
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          disks:
+            - {name: data, size: 650}
+          nodes:
+            worker-1: {endpoint: "10.5.0.20:50000", node: 10.5.0.20, hostname: worker-1, disks: []}
+            worker-2: {endpoint: "10.5.0.21:50000", node: 10.5.0.21, hostname: worker-2}
+    terraformOutputs: *default-terraform-outputs
+    expect:
+      terraform:
+        - name: compute
+          path: compute/incus
+          inputs:
+            instances:
+              - name: controlplane
+              - name: worker-0
+                disks: []
+              - name: worker-1
+                disks:
+                  - {name: data, size: 650}
+
   # A metal worker takes only its own disks, never the pool's.
   - name: metal worker does not inherit the pool's disks
     values:

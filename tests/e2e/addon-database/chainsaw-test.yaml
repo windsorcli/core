@@ -61,3 +61,49 @@ spec:
         - podLogs:
             namespace: system-database
             tail: 100
+    - name: cluster-answers-queries
+      try:
+        - apply:
+            resource:
+              apiVersion: postgresql.cnpg.io/v1
+              kind: Cluster
+              metadata:
+                name: e2e-pg
+              spec:
+                instances: 1
+                enablePDB: false
+                imageCatalogRef:
+                  apiGroup: postgresql.cnpg.io
+                  kind: ClusterImageCatalog
+                  name: postgresql
+                  major: 17
+                storage:
+                  size: 1Gi
+                resources:
+                  requests:
+                    cpu: 100m
+                    memory: 256Mi
+                  limits:
+                    memory: 512Mi
+        - assert:
+            resource:
+              apiVersion: postgresql.cnpg.io/v1
+              kind: Cluster
+              metadata:
+                name: e2e-pg
+              status:
+                phase: Cluster in healthy state
+        - script:
+            content: |
+              out=$(kubectl exec -n "$NAMESPACE" e2e-pg-1 -c postgres -- psql -U postgres -tAc 'select 1 + 1')
+              [ "$out" = 2 ]
+      catch:
+        - describe:
+            apiVersion: postgresql.cnpg.io/v1
+            kind: Cluster
+        - events: {}
+        - podLogs:
+            tail: 100
+        - podLogs:
+            namespace: system-database
+            tail: 100

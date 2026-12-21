@@ -1,0 +1,19 @@
+name: Notify a patch line failure
+
+# Each entry in workflows MUST match the name of the workflow it watches.
+on:
+  workflow_run:
+    workflows:
+      - Create patch line
+      - Publish patch lines
+      - Notify a security patch
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  notify:
+    permissions: {}
+    uses: windsorcli/.github/.github/workflows/patch-line-failure-notice.yaml@2f229bcfd87d575b668c7ebbb7e9c403cd3119ec # v1.0.0
+    secrets:
+      SLACK_RELEASE_WEBHOOK_URL: ${{ secrets.SLACK_RELEASE_WEBHOOK_URL }}
