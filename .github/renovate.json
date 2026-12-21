@@ -1,10 +1,9 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended",
     "github>aquaproj/aqua-renovate-config#2.16.0",
-    "docker:pinDigests",
-    ":dependencyDashboard"
+    "github>windsorcli/.github//renovate/default#v1.0.0",
+    "docker:pinDigests"
   ],
   "gitIgnoredAuthors": [
     "vendor@windsorcli.invalid"
@@ -15,22 +14,19 @@
       "matchManagers": [
         "github-actions"
       ],
+      "matchPackageNames": [
+        "!windsorcli/**"
+      ],
       "pinDigests": true,
       "minimumReleaseAge": "7 days",
-      "enabled": true,
       "automerge": true,
       "automergeType": "pr",
-      "automergeStrategy": "squash",
-      "matchPackageNames": [
-        "/.*/"
-      ],
-      "labels": [
-        "dependencies"
-      ]
+      "automergeStrategy": "squash"
     },
     {
       "description": "Wait 7 days before taking an aqua package release",
       "matchFileNames": ["aqua.yaml"],
+      "matchPackageNames": ["!windsorcli/**"],
       "minimumReleaseAge": "7 days"
     },
     {
@@ -68,10 +64,6 @@
       "automerge": false,
       "automergeType": "pr",
       "automergeStrategy": "squash",
-      "labels": [
-        "terraform",
-        "dependencies"
-      ],
       "lockFileMaintenance": {
         "enabled": true
       }
@@ -85,40 +77,27 @@
         "pin",
         "pinDigest"
       ],
-      "enabled": true,
       "automerge": true,
       "automergeType": "pr",
-      "automergeStrategy": "squash",
-      "labels": [
-        "dependencies"
-      ]
+      "automergeStrategy": "squash"
     },
     {
       "description": "Update Go modules",
       "matchManagers": [
         "gomod"
       ],
-      "enabled": true,
       "automerge": true,
       "automergeType": "pr",
-      "automergeStrategy": "squash",
-      "labels": [
-        "go",
-        "dependencies"
-      ]
+      "automergeStrategy": "squash"
     },
     {
       "description": "Update Taskfile dependencies",
       "matchFileNames": [
         "Taskfile.yaml"
       ],
-      "enabled": true,
       "automerge": true,
       "automergeType": "pr",
-      "automergeStrategy": "squash",
-      "labels": [
-        "dependencies"
-      ]
+      "automergeStrategy": "squash"
     },
     {
       "matchPackageNames": ["windsorcli/k8s-versions"],
@@ -136,11 +115,9 @@
       "description": "Pin Docker image digests in Helm release values",
       "matchDatasources": ["docker"],
       "pinDigests": true,
-      "enabled": true,
       "automerge": true,
       "automergeType": "pr",
-      "automergeStrategy": "squash",
-      "labels": ["dependencies"]
+      "automergeStrategy": "squash"
     },
     {
       "description": "Group the Mayastor develop digest pins into one PR",
@@ -255,13 +232,10 @@
       "enabled": false
     },
     {
-      "description": "Update windsorcli packages at once, with no release age and no schedule",
-      "matchPackageNames": ["windsorcli/**", "github.com/windsorcli/**", "ghcr.io/windsorcli/**", "!windsorcli/k8s-versions"],
-      "minimumReleaseAge": null,
-      "schedule": ["at any time"],
-      "automerge": true,
-      "automergeType": "pr",
-      "automergeStrategy": "squash"
+      "description": "Update the Kubernetes version tags on the weekly schedule after 7 days",
+      "matchPackageNames": ["windsorcli/k8s-versions"],
+      "minimumReleaseAge": "7 days",
+      "schedule": ["before 6am on monday"]
     },
     {
       "description": "Take Talos and Kubernetes updates one minor at a time, with a review by hand",
@@ -271,24 +245,6 @@
       "rebaseWhen": "behind-base-branch",
       "minimumReleaseAge": "7 days",
       "automerge": false
-    },
-    {
-      "description": "Turn off minor and major updates on every patch line",
-      "matchBaseBranches": ["/^release\\//"],
-      "matchUpdateTypes": ["major", "minor"],
-      "enabled": false
-    },
-    {
-      "description": "Turn off Terraform provider updates on every patch line",
-      "matchBaseBranches": ["/^release\\//"],
-      "matchDatasources": ["terraform-provider"],
-      "enabled": false
-    },
-    {
-      "description": "Turn off lock file maintenance on every patch line",
-      "matchBaseBranches": ["/^release\\//"],
-      "matchUpdateTypes": ["lockFileMaintenance"],
-      "enabled": false
     },
     {
       "description": "Take Talos and Kubernetes patches on every patch line after 7 days",
@@ -542,20 +498,6 @@
   "prConcurrentLimit": 20,
   "prHourlyLimit": 5,
   "baseBranchPatterns": ["main", "release/v0.9.x"],
-  "minimumReleaseAge": "7 days",
-  "schedule": ["before 6am on monday"],
-  "platformAutomerge": false,
-  "osvVulnerabilityAlerts": true,
-  "vulnerabilityAlerts": {
-    "enabled": true,
-    "labels": ["dependencies", "bug"]
-  },
   "internalChecksFilter": "strict",
-  "rebaseWhen": "conflicted",
-  "addLabels": [
-    "dependencies"
-  ],
-  "labels": [
-    "dependencies"
-  ]
+  "rebaseWhen": "conflicted"
 }
