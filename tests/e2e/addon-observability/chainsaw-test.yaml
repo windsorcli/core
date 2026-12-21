@@ -54,6 +54,26 @@ spec:
         - podLogs:
             namespace: system-telemetry
             tail: 100
+    - name: prometheus-scrapes-and-answers
+      try:
+        - script:
+            timeout: 6m
+            content: |
+              base=/api/v1/namespaces/system-telemetry/services/prometheus-operated:9090/proxy/api/v1
+              for i in $(seq 1 36); do
+                up=$(kubectl get --raw "$base/targets?state=active" | jq '[.data.activeTargets[] | select(.health == "up")] | length')
+                nodes=$(kubectl get --raw "$base/query?query=count(kube_node_info)" | jq -r '.data.result[0].value[1] // 0')
+                [ "$up" -ge 3 ] && [ "$nodes" -ge 1 ] && exit 0
+                sleep 10
+              done
+              echo "healthy targets: $up, kube_node_info series: $nodes"
+              exit 1
+      catch:
+        - events:
+            namespace: system-telemetry
+        - podLogs:
+            namespace: system-telemetry
+            tail: 100
     - name: grafana-ready
       try:
         - assert:
@@ -82,3 +102,24 @@ spec:
         - podLogs:
             namespace: system-observability
             tail: 100
+    - name: pod-log-reaches-quickwit
+      try:
+        - script:
+            timeout: 8m
+            content: |
+              tok="e2elog$(echo "$NAMESPACE" | tr -dc 'a-z0-9')"
+              kubectl run logger -n "$NAMESPACE" --restart=Never --image=ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18 --command -- /bin/sh -c "while true; do echo $tok; sleep 5; done"
+              path=/api/v1/namespaces/system-observability/services/quickwit-searcher:7280/proxy/api/v1/logs-cluster/search
+              for i in $(seq 1 45); do
+                hits=$(kubectl get --raw "$path?query=$tok&max_hits=1" | jq -r '.num_hits // 0')
+                [ "$hits" -ge 1 ] && exit 0
+                sleep 10
+              done
+              echo "no log line with $tok reached Quickwit"
+              exit 1
+      catch:
+        - events:
+            namespace: system-observability
+        - podLogs:
+            namespace: system-observability
+            tail: 50

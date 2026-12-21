@@ -9,6 +9,7 @@ base:
   - option-storage
   - config-talos
   - addon-private-dns
+  - addon-private-ca
 monk:
   - option-cni
   - option-backend
@@ -23,4 +24,5 @@ brodie:
 virt:
   - option-cni
   - addon-virtualization
-butcher: []
+butcher:
+  - option-cni-flannel

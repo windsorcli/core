@@ -1,0 +1,112 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: option-cni-flannel
+  labels:
+    facet: option-cni-flannel
+spec:
+  steps:
+    - name: flannel-healthy
+      try:
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: DaemonSet
+              metadata:
+                name: kube-flannel
+                namespace: kube-system
+              status:
+                (numberReady == desiredNumberScheduled): true
+                (numberReady >= `1`): true
+      catch:
+        - events:
+            namespace: kube-system
+        - podLogs:
+            namespace: kube-system
+            selector: k8s-app=flannel
+            tail: 100
+    - name: pods-reach-each-other
+      try:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                name: server
+              spec:
+                terminationGracePeriodSeconds: 0
+                securityContext:
+                  runAsNonRoot: true
+                  seccompProfile:
+                    type: RuntimeDefault
+                containers:
+                  - name: server
+                    image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                    command: ['/usr/sbin/kubectl', 'proxy', '--address=0.0.0.0', '--port=8001', '--accept-hosts=.*']
+                    readinessProbe:
+                      httpGet:
+                        path: /version
+                        port: 8001
+                    securityContext:
+                      allowPrivilegeEscalation: false
+                      capabilities:
+                        drop: [ALL]
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                name: server
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - script:
+            content: |
+              kubectl get pod server -n "$NAMESPACE" -o jsonpath='{.status.podIP}'
+            outputs:
+              - name: server_ip
+                value: (trim($stdout))
+        - apply:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: client
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    securityContext:
+                      runAsNonRoot: true
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: client
+                        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                        env:
+                          - name: SERVER_IP
+                            value: ($server_ip)
+                        command:
+                          - /bin/sh
+                          - -c
+                          - curl -sS --max-time 10 "http://$SERVER_IP:8001/version" | grep -q gitVersion
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          capabilities:
+                            drop: [ALL]
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: client
+              status:
+                succeeded: 1
+      catch:
+        - describe:
+            apiVersion: batch/v1
+            kind: Job
+        - events: {}
+        - podLogs:
+            tail: 50
