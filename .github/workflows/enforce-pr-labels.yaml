@@ -9,7 +9,7 @@ permissions: {}
 jobs:
   labels:
     permissions: {}
-    uses: windsorcli/.github/.github/workflows/pr-labels.yaml@2f229bcfd87d575b668c7ebbb7e9c403cd3119ec # v1.0.0
+    uses: windsorcli/.github/.github/workflows/pr-labels.yaml@7200007fae1a94fb1013433f6e98de302a7338f6 # v1.0.2
 
   # The rulesets require a check named check-labels.
   check-labels:

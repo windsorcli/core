@@ -13,6 +13,9 @@ mqtt:
   enabled: true
 object_store:
   enabled: true
+security:
+  runtime:
+    enabled: true
 demo:
   enabled: true
 dns:

@@ -513,7 +513,7 @@ cases:
         - name: lb-install
         - name: lb-resources
 
-  # Colima uses the Talos 1.13 pin.
+  # Colima keeps the Talos 1.13 pin.
   - name: colima pins the Talos version below 1.14
     values:
       platform: docker
@@ -540,8 +540,8 @@ cases:
             talos_version: "1.13.13"
             kubernetes_version: "1.36.7"
 
-  # docker and docker-desktop pin Talos below 1.14.
-  - name: Docker Desktop pins Talos below 1.14
+  # Docker Desktop and docker use the shared Talos pin.
+  - name: docker-desktop uses the shared Talos pin
     values:
       platform: docker
       workstation:
@@ -558,11 +558,35 @@ cases:
           path: compute/docker
           inputs:
             cluster_nodes:
-              version: "1.13.13"
+              version: "1.14.7"
               controlplanes:
-                image: ghcr.io/siderolabs/talos:v1.13.13
+                image: ghcr.io/siderolabs/talos:v1.14.7
         - name: cluster
           path: cluster/talos
           inputs:
-            talos_version: "1.13.13"
-            kubernetes_version: "1.36.7"
+            talos_version: "1.14.7"
+
+  - name: docker uses the shared Talos pin
+    values:
+      platform: docker
+      workstation:
+        runtime: docker
+      dns: *default-dns
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+    terraformOutputs: *default-terraform-outputs
+    expect:
+      terraform:
+        - name: compute
+          path: compute/docker
+          inputs:
+            cluster_nodes:
+              version: "1.14.7"
+              controlplanes:
+                image: ghcr.io/siderolabs/talos:v1.14.7
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            talos_version: "1.14.7"

@@ -2,7 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "github>aquaproj/aqua-renovate-config#2.16.0",
-    "github>windsorcli/.github//renovate/default#v1.0.0",
+    "github>windsorcli/.github//renovate/default#v1.0.2",
     "docker:pinDigests"
   ],
   "gitIgnoredAuthors": [
@@ -41,15 +41,17 @@
       "enabled": false
     },
     {
-      "description": "Keep the container-mode Talos pin on the 1.13 line; 1.14 hides Docker's /etc/hostname and /etc/resolv.conf behind its /etc overlay",
-      "matchFileNames": ["contexts/_template/facets/platform-docker.yaml", "contexts/_template/facets/config-talos.yaml"],
+      "description": "Keep the Colima Talos pin on the 1.13 line, since the Colima VM kernel is older than 6.15",
+      "matchFileNames": ["contexts/_template/facets/config-talos.yaml"],
       "matchDepNames": ["ghcr.io/siderolabs/talos"],
+      "matchCurrentValue": "/^v1\\.13\\./",
       "allowedVersions": "/^v1\\.13\\./"
     },
     {
-      "description": "Keep the container-mode Kubernetes pin on the 1.36 line, the newest that Talos 1.13 supports",
-      "matchFileNames": ["contexts/_template/facets/platform-docker.yaml", "contexts/_template/facets/config-talos.yaml"],
+      "description": "Keep the Colima Kubernetes pin on the 1.36 line, the newest that Talos 1.13 supports",
+      "matchFileNames": ["contexts/_template/facets/config-talos.yaml"],
       "matchDepNames": ["registry.k8s.io/kube-apiserver"],
+      "matchCurrentValue": "/^v1\\.36\\./",
       "allowedVersions": "/^v1\\.36\\./"
     },
     {
