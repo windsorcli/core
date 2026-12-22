@@ -6,7 +6,16 @@ metadata:
 spec:
   statefulSet:
     pod:
+      labels:
+        app.kubernetes.io/name: vpn-subnet-router
       priorityClassName: windsorcli-platform-critical
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: vpn-subnet-router
       # The init container that enables IP forwarding runs privileged.
       tailscaleInitContainer:
         resources:

@@ -42,8 +42,10 @@ flowchart LR
 ```
 
 The Tailscale operator reads the `Connector` resource, creates an auth key with
-the OAuth client, and runs the subnet router as a StatefulSet. The router
-advertises `gateway.internal.ip` as a `/32`, plus each CIDR in
+the OAuth client, and runs the subnet router as a StatefulSet with two
+replicas, spread across nodes where the cluster has more than one. Each replica
+joins the tailnet as its own device, and Tailscale fails over between them. The
+router advertises `gateway.internal.ip` as a `/32`, plus each CIDR in
 `vpn.routes`. The cluster's private DNS server answers on
 `gateway.internal.ip`, so one route carries both the DNS queries and the
 traffic to the services.
@@ -103,8 +105,8 @@ runs on them.
 ### Use a DNS server outside the cluster
 
 With `dns.private.driver` set to `pdns-remote` or `none`, the DNS server is
-outside the cluster. Route its address too, and enter it as the split DNS
-nameserver:
+outside the cluster. Enter its address as the split DNS nameserver. If remote
+devices have no other route to it, add the address to `vpn.routes`:
 
 ```yaml
 vpn:
@@ -118,9 +120,9 @@ Each route in `vpn.routes` needs its own approval in `autoApprovers`.
 
 - `kubectl get connector subnet-router` shows the advertised routes and the `ConnectorReady` status. The status reports that the operator created the router's resources. The Machines page of the admin console shows whether the device is connected.
 - If the operator pod restarts with `creating operator authkey` in its log, Tailscale refused the OAuth client. `401 Unauthorized` with `API token invalid` means that the client ID or secret is wrong. For any other error, check the client's scopes and its tag `tag:k8s-operator`.
-- If the device is connected but services time out, its route awaits approval. Approve it on the Machines page, under the route settings of `<context>-router`. `autoApprovers` applies only when a device first advertises a route.
+- If the device is connected but services time out, its route awaits approval. Approve it on the Machines page, under the route settings of `<context>-router-0` and `<context>-router-1`. `autoApprovers` applies only when a device first advertises a route.
 - The operator reads the OAuth client at startup. After a rotation, restart the `operator` Deployment.
-- `windsor destroy` removes the `<context>-router` device while the operator still runs. The `<context>-operator` device stays in the tailnet. Remove it on the Machines page, along with the OAuth client, the split DNS entry, and the policy file entries.
+- `windsor destroy` removes the `<context>-router-0` and `<context>-router-1` devices while the operator still runs. The `<context>-operator` device stays in the tailnet. Remove it on the Machines page, along with the OAuth client, the split DNS entry, and the policy file entries.
 
 ## Security
 
@@ -134,7 +136,7 @@ Each route in `vpn.routes` needs its own approval in `autoApprovers`.
 
 | Name | Required when | Description |
 |---|---|---|
-| `vpn_device_prefix` | always | Context name in lowercase, with `_` as `-`. The devices are named `<prefix>-operator` and `<prefix>-router`. |
+| `vpn_device_prefix` | always | Context name in lowercase, with `_` as `-`. The devices are named `<prefix>-operator`, `<prefix>-router-0`, and `<prefix>-router-1`. |
 | `vpn_routes` | always | JSON list of the advertised CIDRs. |
 
 ## Components
