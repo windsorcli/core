@@ -32,7 +32,7 @@ spec:
           requiredDuringSchedulingIgnoredDuringExecution:
             - topologyKey: kubernetes.io/hostname
               labelSelector:
-                matchLabels: ${smb_colocate_labels:={}}
+                matchLabels: ${smb_colocate_labels:=null}
       containers:
         - name: samba
           # artifact: type=image name=quay.io/samba.org/samba-server
