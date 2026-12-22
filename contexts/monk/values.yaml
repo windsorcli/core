@@ -11,6 +11,9 @@ identity:
   enabled: true
 mqtt:
   enabled: true
+security:
+  runtime:
+    enabled: true
 demo:
   enabled: true
 dns:

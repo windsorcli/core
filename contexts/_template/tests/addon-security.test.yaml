@@ -1,0 +1,106 @@
+# addon-security.yaml facet tests
+# Falco runtime detection and its metrics and alert components.
+
+x-defaults:
+  network: &default-network
+    cidr_block: 10.5.0.0/16
+    loadbalancer_mode: arp
+    loadbalancer_ips:
+      start: "10.5.1.20"
+      end: "10.5.1.100"
+
+  cluster: &default-cluster
+    driver: talos
+    controlplanes:
+      nodes:
+        controlplane-1:
+          endpoint: 10.5.0.10:50000
+          node: 10.5.0.10
+          hostname: controlplane-1
+    workers:
+      volumes:
+        - /var/mnt/local
+
+cases:
+  - name: falco installs with metrics and alert components by default
+    values:
+      platform: metal
+      security:
+        runtime:
+          enabled: true
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: security
+          dependsOn:
+            - telemetry-install
+          install:
+            components:
+              - falco
+            timeout: 10m
+            interval: 5m
+          resources:
+            - components:
+                - falco/prometheus
+                - falco/alerts
+
+  - name: falco skips the alert component when alerts are disabled
+    values:
+      platform: metal
+      security:
+        runtime:
+          enabled: true
+      telemetry:
+        alerts:
+          enabled: false
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: security
+          resources:
+            - components:
+                - falco/prometheus
+    exclude:
+      flux:
+        - name: security
+          resources:
+            - components:
+                - falco/alerts
+
+  - name: falco skips the metrics components when metrics are disabled
+    values:
+      platform: metal
+      security:
+        runtime:
+          enabled: true
+      telemetry:
+        metrics:
+          enabled: false
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: security
+          install:
+            components:
+              - falco
+    exclude:
+      flux:
+        - name: security
+          dependsOn:
+            - telemetry-install
+          resources:
+            - components:
+                - falco/prometheus
+                - falco/alerts
+
+  - name: falco is off by default
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+    exclude:
+      flux:
+        - name: security

@@ -1,0 +1,65 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: addon-security
+  labels:
+    facet: addon-security
+spec:
+  timeouts:
+    assert: 10m
+  steps:
+    - name: kustomization-ready
+      try:
+        - assert:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: security-install
+                namespace: system-gitops
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+      catch:
+        - events:
+            namespace: system-gitops
+        - podLogs:
+            namespace: system-gitops
+            selector: app.kubernetes.io/part-of=flux
+            tail: 100
+    - name: falco-ready
+      try:
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: DaemonSet
+              metadata:
+                name: falco
+                namespace: system-security
+              status:
+                (numberReady >= `1`): true
+      catch:
+        - events:
+            namespace: system-security
+        - podLogs:
+            namespace: system-security
+            tail: 100
+    # Reading /etc/shadow in a container matches the default rule "Read sensitive file untrusted".
+    - name: alert-logged
+      try:
+        - script:
+            content: |
+              kubectl run shadow-read -n "$NAMESPACE" --image=busybox:1.37 --restart=Never \
+                --command -- cat /etc/shadow
+              for i in $(seq 1 30); do
+                if kubectl logs -n system-security ds/falco --tail=-1 | grep '"rule":"Read sensitive file untrusted"' | grep -q shadow-read; then
+                  exit 0
+                fi
+                sleep 2
+              done
+              echo "no Falco alert for shadow-read" >&2
+              exit 1
+      catch:
+        - podLogs:
+            namespace: system-security
+            tail: 100
