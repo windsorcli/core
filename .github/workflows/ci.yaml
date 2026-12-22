@@ -856,7 +856,7 @@ jobs:
             Your only output is `/tmp/diagnosis.md`; do NOT post comments, touch
             the step summary, or write anywhere else.
           claude_args: |
-            --model claude-sonnet-5-5
+            --model claude-sonnet-5-6
             --max-turns 50
             --allowedTools "Read,Grep,Glob,Edit(//tmp/diagnosis.md)"
             --disallowedTools "WebSearch,WebFetch,Bash,Read(//proc/**)"
