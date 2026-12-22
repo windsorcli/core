@@ -74,3 +74,16 @@ flux:
           - apiVersion: tailscale.com/v1alpha1
             kind: Connector
             current: status.conditions.exists(e, e.type == 'ConnectorReady' && e.status == 'True')
+
+# Messages
+# =============================================================================
+messages:
+  # The nameserver is the internal gateway unless dns.private.driver is pdns-remote or none.
+  - text: |-
+      The Tailscale subnet router is running. Finish the setup in the Tailscale admin console:
+
+        1. DNS (https://login.tailscale.com/admin/dns): add a nameserver at ${dns.private.driver in ['coredns', 'pdns'] ? gateway_endpoints.internal_ip : 'the address of your DNS server'} and restrict it to ${dns.private_domain}.
+        2. Machines (https://login.tailscale.com/admin/machines): approve ${join(concat([gateway_endpoints.internal_ip + '/32'], vpn.routes ?? []), ', ')} on ${replace(lower(context), '_', '-')}-router-0 and ${replace(lower(context), '_', '-')}-router-1, unless autoApprovers in the policy covers them.
+        3. Access controls (https://login.tailscale.com/admin/acls/file): if the policy restricts access, grant your devices ports 53 and 443 on ${gateway_endpoints.internal_ip}.
+
+      On Linux devices, run: tailscale set --accept-routes

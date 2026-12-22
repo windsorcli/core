@@ -92,6 +92,9 @@ vpn:
     client_secret: <secret expression>
 ```
 
+When the blueprint finishes, Windsor prints the remaining tailnet steps with
+this context's addresses and device names, and links to each admin console page.
+
 ### Resolve private names on remote devices
 
 On the DNS page of the admin console, add a custom nameserver with the address

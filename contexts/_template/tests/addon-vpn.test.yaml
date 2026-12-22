@@ -69,6 +69,15 @@ cases:
               substitutions:
                 vpn_device_prefix: test
                 vpn_routes: '["10.5.1.10/32"]'
+      messages:
+        - text: |-
+            The Tailscale subnet router is running. Finish the setup in the Tailscale admin console:
+
+              1. DNS (https://login.tailscale.com/admin/dns): add a nameserver at 10.5.1.10 and restrict it to home.lab.
+              2. Machines (https://login.tailscale.com/admin/machines): approve 10.5.1.10/32 on test-router-0 and test-router-1, unless autoApprovers in the policy covers them.
+              3. Access controls (https://login.tailscale.com/admin/acls/file): if the policy restricts access, grant your devices ports 53 and 443 on 10.5.1.10.
+
+            On Linux devices, run: tailscale set --accept-routes
 
   - name: vpn.routes adds the address of a remote PowerDNS server
     values:
@@ -98,6 +107,15 @@ cases:
                 - tailscale
               substitutions:
                 vpn_routes: '["10.5.1.10/32","10.5.0.2/32"]'
+      messages:
+        - text: |-
+            The Tailscale subnet router is running. Finish the setup in the Tailscale admin console:
+
+              1. DNS (https://login.tailscale.com/admin/dns): add a nameserver at the address of your DNS server and restrict it to home.lab.
+              2. Machines (https://login.tailscale.com/admin/machines): approve 10.5.1.10/32, 10.5.0.2/32 on test-router-0 and test-router-1, unless autoApprovers in the policy covers them.
+              3. Access controls (https://login.tailscale.com/admin/acls/file): if the policy restricts access, grant your devices ports 53 and 443 on 10.5.1.10.
+
+            On Linux devices, run: tailscale set --accept-routes
 
   - name: dns.private.driver none without vpn.routes routes only the gateway address
     values:
