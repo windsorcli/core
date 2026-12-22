@@ -99,6 +99,26 @@ cases:
               substitutions:
                 vpn_routes: '["10.5.1.10/32","10.5.0.2/32"]'
 
+  - name: dns.private.driver none without vpn.routes routes only the gateway address
+    values:
+      platform: metal
+      dns:
+        private_domain: home.lab
+        private:
+          driver: none
+      gateway: *default-gateway
+      vpn: *default-vpn
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: vpn
+          resources:
+            - components:
+                - tailscale
+              substitutions:
+                vpn_routes: '["10.5.1.10/32"]'
+
   - name: colima workstation routes the workstation gateway address
     values:
       platform: docker
@@ -345,31 +365,3 @@ cases:
       cluster: *default-cluster
     expectError: true
 
-  - name: rejects pdns-remote without vpn.routes
-    values:
-      platform: metal
-      dns:
-        private_domain: home.lab
-        private:
-          driver: pdns-remote
-          pdns:
-            url: https://10.5.0.2:8443
-            api_key: placeholder
-      gateway: *default-gateway
-      vpn: *default-vpn
-      network: *default-network
-      cluster: *default-cluster
-    expectError: true
-
-  - name: rejects dns.private.driver none without vpn.routes
-    values:
-      platform: metal
-      dns:
-        private_domain: home.lab
-        private:
-          driver: none
-      gateway: *default-gateway
-      vpn: *default-vpn
-      network: *default-network
-      cluster: *default-cluster
-    expectError: true

@@ -36,10 +36,6 @@ requires:
     message: >-
       A VPN needs a load balancer that assigns gateway.internal.ip. Set network.loadbalancer_driver to
       cilium when cluster.cni.driver is cilium, or to kube-vip or metallb otherwise.
-  - when: dns.private.driver in ['pdns-remote', 'none'] && len(vpn.routes ?? []) == 0
-    message: >-
-      With dns.private.driver pdns-remote or none, the DNS server for dns.private_domain runs outside the
-      cluster. Add its address to vpn.routes as a /32.
 
 # Flux
 # =============================================================================
