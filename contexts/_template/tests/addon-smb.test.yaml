@@ -1,0 +1,199 @@
+# addon-smb.yaml facet tests
+# Tests the Samba share of an existing PVC
+
+# Common configurations
+x-defaults:
+  network: &default-network
+    cidr_block: 10.5.0.0/16
+    loadbalancer_mode: arp
+    loadbalancer_ips:
+      start: "10.5.1.20"
+      end: "10.5.1.100"
+
+  cluster: &default-cluster
+    driver: talos
+    controlplanes:
+      nodes:
+        controlplane-1:
+          endpoint: 10.5.0.10:50000
+          node: 10.5.0.10
+          hostname: controlplane-1
+    workers:
+      volumes:
+        - /var/mnt/local
+
+  gateway: &internal-gateway
+    driver: envoy
+    internal:
+      ip: 10.5.1.10
+
+  smb: &default-smb
+    enabled: true
+    pvc:
+      name: jellyfin-media
+      namespace: jellyfin
+    colocate_with:
+      app.kubernetes.io/name: jellyfin
+    password: secret-value
+
+
+cases:
+  - name: shares the PVC with the defaults
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      dns:
+        private_domain: example.internal
+      gateway: *internal-gateway
+      smb: *default-smb
+    expect:
+      flux:
+        - name: smb
+          dependsOn:
+            - gateway-resources-internal
+          install:
+            components:
+              - samba
+            substitutions:
+              smb_namespace: jellyfin
+              smb_pvc_name: jellyfin-media
+              smb_share_name: media
+              smb_username: smb
+              smb_uid: "1000"
+              smb_gid: "1000"
+              smb_read_only: "false"
+              smb_read_only_yn: "no"
+              smb_colocate_labels: '{"app.kubernetes.io/name": "jellyfin"}'
+            timeout: 10m
+            interval: 5m
+
+  - name: applies the share name, user, ownership, and read-only settings
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      dns:
+        private_domain: example.internal
+      gateway: *internal-gateway
+      smb:
+        <<: *default-smb
+        share: dvd
+        username: ripper
+        uid: 568
+        gid: 568
+        read_only: true
+        colocate_with:
+          app.kubernetes.io/name: jellyfin
+          app.kubernetes.io/instance: home
+    expect:
+      flux:
+        - name: smb
+          install:
+            substitutions:
+              smb_share_name: dvd
+              smb_username: ripper
+              smb_uid: "568"
+              smb_gid: "568"
+              smb_read_only: "true"
+              smb_read_only_yn: "yes"
+              smb_colocate_labels: '{"app.kubernetes.io/instance": "home","app.kubernetes.io/name": "jellyfin"}'
+
+  - name: accepts a NodePort internal gateway that maps 445
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      dns:
+        private_domain: example.internal
+      gateway:
+        driver: envoy
+        internal:
+          service_type: NodePort
+          node_ports:
+            "445": 30445
+      smb: *default-smb
+    expect:
+      flux:
+        - name: smb
+
+  - name: excludes the share when smb is disabled
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      smb:
+        <<: *default-smb
+        enabled: false
+    exclude:
+      flux:
+        - name: smb
+
+  - name: rejects a missing PVC
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      dns:
+        private_domain: example.internal
+      gateway: *internal-gateway
+      smb:
+        enabled: true
+        colocate_with:
+          app.kubernetes.io/name: jellyfin
+        password: secret-value
+    expectError: true
+
+  - name: rejects a missing password
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      dns:
+        private_domain: example.internal
+      gateway: *internal-gateway
+      smb:
+        enabled: true
+        pvc:
+          name: jellyfin-media
+          namespace: jellyfin
+        colocate_with:
+          app.kubernetes.io/name: jellyfin
+    expectError: true
+
+  - name: rejects an empty colocate_with
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      dns:
+        private_domain: example.internal
+      gateway: *internal-gateway
+      smb:
+        <<: *default-smb
+        colocate_with: {}
+    expectError: true
+
+  - name: rejects a cluster without the internal gateway
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      smb: *default-smb
+    expectError: true
+
+  - name: rejects a NodePort internal gateway without port 445
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      dns:
+        private_domain: example.internal
+      gateway:
+        driver: envoy
+        internal:
+          service_type: NodePort
+          node_ports:
+            "443": 30443
+      smb: *default-smb
+    expectError: true

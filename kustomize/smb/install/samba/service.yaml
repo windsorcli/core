@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: samba
+  namespace: ${smb_namespace}
+  labels:
+    app.kubernetes.io/name: samba
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: samba
+  ports:
+    - name: smb
+      port: 445
+      targetPort: smb
+      protocol: TCP

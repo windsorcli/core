@@ -33,6 +33,7 @@ composition. Links from there land here.
 | [policy](policy/) | Kyverno admission controller and the cluster's baseline policies. |
 | [provisioning](provisioning/) | Crossplane, provider-aws-rds, provider-azure-dbforpostgresql, and provider-gcp-sql for application-requested cloud databases. |
 | [security](security/) | Falco runtime threat detection that matches kernel events on every node against rules and logs each match as JSON. |
+| [smb](smb/) | Samba share of an existing PVC, served on the internal gateway. |
 | [telemetry](telemetry/) | kube-prometheus-stack and FluentBit for cluster-level metrics and log collection. |
 | [virtualization](virtualization/) | KubeVirt and the Containerized Data Importer, which run virtual machines on the cluster and import their disk images into volumes. |
 <!-- END_INDEX -->

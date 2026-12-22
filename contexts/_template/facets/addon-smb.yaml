@@ -1,0 +1,58 @@
+kind: Facet
+apiVersion: blueprints.windsorcli.dev/v1alpha1
+metadata:
+  name: smb
+  description: SMB share of an existing PVC, served on the internal gateway
+
+when: smb.enabled == true
+
+# Requires
+# =============================================================================
+requires:
+  - paths:
+      - smb.pvc.name
+      - smb.pvc.namespace
+      - smb.colocate_with
+      - smb.password
+    message: smb.enabled needs smb.pvc.name, smb.pvc.namespace, smb.colocate_with, and smb.password.
+  - when: len(keys(smb.colocate_with ?? {})) == 0
+    message: smb.colocate_with needs at least one pod label.
+  - when: >-
+      gateway.enabled != true || (gateway.driver ?? '') == 'cilium' || gateway_endpoints.internal_enabled != true ||
+      (gateway_endpoints.internal_mode != 'loadbalancer' && !('445' in keys(gateway.internal.node_ports ?? {})))
+    message: >-
+      smb.enabled needs the internal Envoy gateway, on a LoadBalancer or with gateway.internal.node_ports mapping port 445.
+
+# Flux
+# =============================================================================
+flux:
+
+  # Samba in the namespace of smb.pvc, on the node that runs the pods matching smb.colocate_with.
+  - name: smb
+    dependsOn:
+      - gateway-resources-internal
+    secrets:
+      # Share credentials, in the namespace of smb.pvc where the Samba pod mounts them.
+      samba-credentials:
+        namespaces:
+          - ${smb.pvc.namespace}
+        data:
+          username: ${smb.username ?? 'smb'}
+          password: ${smb.password}
+    install:
+      components:
+        - samba
+      substitutions:
+        smb_namespace: "${smb.pvc.namespace}"
+        smb_pvc_name: "${smb.pvc.name}"
+        smb_share_name: "${smb.share ?? 'media'}"
+        smb_username: "${smb.username ?? 'smb'}"
+        smb_uid: "${smb.uid ?? 1000}"
+        smb_gid: "${smb.gid ?? 1000}"
+        smb_read_only: "${smb.read_only == true}"
+        smb_read_only_yn: "${smb.read_only == true ? 'yes' : 'no'}"
+        # smb.colocate_with as a one-line JSON map, for the pod affinity matchLabels.
+        smb_colocate_labels: >-
+          ${replace(replace(toJSON(smb.colocate_with), "\n", ""), "  ", "")}
+      timeout: 10m
+      interval: 5m

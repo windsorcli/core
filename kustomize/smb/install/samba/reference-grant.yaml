@@ -1,0 +1,14 @@
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: samba
+  namespace: ${smb_namespace}
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: TCPRoute
+      namespace: system-smb
+  to:
+    - group: ""
+      kind: Service
+      name: samba

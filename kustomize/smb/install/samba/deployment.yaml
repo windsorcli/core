@@ -1,0 +1,118 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: samba
+  namespace: ${smb_namespace}
+  labels:
+    app.kubernetes.io/name: samba
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: samba
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: samba
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: ${smb_uid}
+        runAsGroup: ${smb_gid}
+        fsGroup: ${smb_gid}
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels: ${smb_colocate_labels}
+      containers:
+        - name: samba
+          # artifact: type=image name=quay.io/samba.org/samba-server
+          image: quay.io/samba.org/samba-server:v0.9@sha256:6e1a4719586d78f94f8007d6d04a8390104bfd6ee4f4ca3a51fc04752e24b1a5
+          command:
+            - sh
+            - /script/entrypoint.sh
+          env:
+            - name: SHARE_NAME
+              value: "${smb_share_name}"
+            - name: READ_ONLY
+              value: "${smb_read_only_yn}"
+            - name: SMB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: samba-credentials
+                  key: username
+            - name: SMB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: samba-credentials
+                  key: password
+          ports:
+            - name: smb
+              containerPort: 4450
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: smb
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: smb
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: script
+              mountPath: /script
+              readOnly: true
+            - name: identity
+              mountPath: /etc/passwd
+              subPath: passwd
+              readOnly: true
+            - name: identity
+              mountPath: /etc/group
+              subPath: group
+              readOnly: true
+            - name: state
+              mountPath: /state
+            - name: tmp
+              mountPath: /tmp
+            - name: data
+              mountPath: /data
+              readOnly: ${smb_read_only}
+      volumes:
+        - name: script
+          configMap:
+            name: samba-script
+        - name: identity
+          configMap:
+            name: samba-identity
+        - name: state
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: data
+          persistentVolumeClaim:
+            claimName: ${smb_pvc_name}

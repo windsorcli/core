@@ -2713,6 +2713,59 @@ properties:
         description: First topic levels every MQTTUser may use and none may claim, such as homeassistant.
     additionalProperties: false
 
+  smb:
+    type: object
+    properties:
+      enabled:
+        type: boolean
+        default: false
+        description: Serve a PVC over SMB on the internal gateway, port 445.
+      pvc:
+        type: object
+        properties:
+          name:
+            type: string
+            description: PVC to share.
+          namespace:
+            type: string
+            description: Namespace of the PVC. Core runs Samba there.
+        additionalProperties: false
+        description: The PVC to share. It MUST exist, and the namespace MUST exist before Samba is applied.
+      colocate_with:
+        type: object
+        additionalProperties:
+          type: string
+        description: Labels of a pod in the PVC namespace that mounts the PVC. Samba runs on the same node, since a ReadWriteOnce volume attaches to one node.
+      share:
+        type: string
+        pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$'
+        default: media
+        description: SMB share name.
+      username:
+        type: string
+        pattern: '^[a-z_][a-z0-9_-]{0,31}$'
+        default: smb
+        description: The one user that may connect.
+      password:
+        type: string
+        sensitive: true
+        description: Password of the user, from a secret reference. Core stores it in the Secret samba-credentials in the PVC namespace.
+      uid:
+        type: integer
+        minimum: 1
+        default: 1000
+        description: User ID that Samba runs as and that owns new files.
+      gid:
+        type: integer
+        minimum: 1
+        default: 1000
+        description: Group ID of Samba and of the volume. It MUST match the group the other pods use to read the volume.
+      read_only:
+        type: boolean
+        default: false
+        description: Mount the PVC read-only and refuse writes.
+    additionalProperties: false
+
 required: []
 additionalProperties: false
 

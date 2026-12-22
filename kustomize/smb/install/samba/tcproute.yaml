@@ -1,0 +1,16 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: TCPRoute
+metadata:
+  name: samba
+  namespace: system-smb
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: ListenerSet
+      name: samba
+      sectionName: smb
+  rules:
+    - backendRefs:
+        - name: samba
+          namespace: ${smb_namespace}
+          port: 445
