@@ -17,6 +17,7 @@ monk:
   - addon-mqtt
   - addon-observability
   - addon-database
+  - addon-object-store
   - addon-security
   - option-demo
 brodie:

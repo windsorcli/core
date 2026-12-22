@@ -1,0 +1,194 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: seaweedfs
+  namespace: system-object-store
+spec:
+  interval: 5m
+  timeout: 10m
+  # RetryOnFailure in both cases: the release owns the object data.
+  install:
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 5m
+  upgrade:
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 5m
+  chart:
+    spec:
+      chart: seaweedfs
+      # artifact: type=chart name=seaweedfs repo=https://seaweedfs.github.io/seaweedfs/helm
+      version: 4.58.0
+      sourceRef:
+        kind: HelmRepository
+        name: seaweedfs
+  values:
+    image:
+      repository: chrislusf/seaweedfs
+      # artifact: type=image name=chrislusf/seaweedfs
+      tag: 4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168
+    global:
+      seaweedfs:
+        createClusterRole: false
+        automountServiceAccountToken: false
+    master:
+      replicas: 1
+      extraArgs:
+        - -defaultReplication=${object_store_replication:=000}
+      # Each bucket is a collection with its own volumes. Grow one volume at a time.
+      extraEnvironmentVars:
+        WEED_MASTER_VOLUME_GROWTH_COPY_1: "1"
+        WEED_MASTER_VOLUME_GROWTH_COPY_2: "1"
+      data:
+        type: persistentVolumeClaim
+        size: 1Gi
+        storageClass: "${object_store_storage_class:=}"
+      logs:
+        type: emptyDir
+      priorityClassName: windsorcli-platform-critical
+      resources:
+        requests:
+          cpu: 10m
+          memory: 64Mi
+        limits:
+          memory: 256Mi
+      podSecurityContext:
+        enabled: true
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containerSecurityContext:
+        enabled: true
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+    volume:
+      replicas: 1
+      extraArgs:
+        - -concurrentUploadLimitMB=128
+      extraEnvironmentVars:
+        GOMEMLIMIT: 768MiB
+      dataDirs:
+        - name: data1
+          type: persistentVolumeClaim
+          size: ${object_store_volume_size:=20Gi}
+          storageClass: "${object_store_storage_class:=}"
+          maxVolumes: 0
+      # Grows the PVCs when the size of data1 grows.
+      resizeHook:
+        enabled: true
+        # artifact: type=image name=ghcr.io/windsorcli/utils
+        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+      priorityClassName: windsorcli-platform-critical
+      resources:
+        requests:
+          cpu: 25m
+          memory: 128Mi
+        limits:
+          memory: 1Gi
+      podSecurityContext:
+        enabled: true
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containerSecurityContext:
+        enabled: true
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+    filer:
+      replicas: 1
+      extraArgs:
+        - -defaultReplicaPlacement=${object_store_replication:=000}
+      data:
+        type: persistentVolumeClaim
+        size: 5Gi
+        storageClass: "${object_store_storage_class:=}"
+      logs:
+        type: emptyDir
+      priorityClassName: windsorcli-platform-critical
+      resources:
+        requests:
+          cpu: 25m
+          memory: 128Mi
+        limits:
+          memory: 512Mi
+      podSecurityContext:
+        enabled: true
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containerSecurityContext:
+        enabled: true
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+    s3:
+      enabled: true
+      replicas: 1
+      enableAuth: true
+      existingConfigSecret: seaweedfs-s3-admin
+      mqBroker: false
+      lancePort: 0
+      # Opens the IAM API to the admin identity only.
+      extraArgs:
+        - -iam.readOnly=false
+        - -iam.selfServiceRequiresGrant=true
+        - -port.iceberg=0
+        - -concurrentUploadLimitMB=128
+      extraEnvironmentVars:
+        GOMEMLIMIT: 768MiB
+      logs:
+        type: emptyDir
+      priorityClassName: windsorcli-platform-critical
+      resources:
+        requests:
+          cpu: 25m
+          memory: 128Mi
+        limits:
+          memory: 1Gi
+      podSecurityContext:
+        enabled: true
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containerSecurityContext:
+        enabled: true
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+    # The master, volume, and filer ports have no authentication.
+    networkPolicy:
+      enabled: true
+      components:
+        s3:
+          extraIngress:
+            - ports:
+                - protocol: TCP
+                  port: 8333
