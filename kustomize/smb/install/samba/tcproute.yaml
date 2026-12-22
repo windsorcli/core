@@ -12,5 +12,5 @@ spec:
   rules:
     - backendRefs:
         - name: samba
-          namespace: ${smb_namespace}
+          namespace: ${smb_namespace:=default}
           port: 445

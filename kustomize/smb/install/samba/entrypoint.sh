@@ -34,11 +34,11 @@ cat > /state/smb.conf <<CONF
   fruit:wipe_intentionally_left_blank_rfork = yes
   fruit:delete_empty_adfiles = yes
 
-[${SHARE_NAME}]
+[$SHARE_NAME]
   path = /data
-  read only = ${READ_ONLY}
+  read only = $READ_ONLY
   guest ok = no
-  valid users = ${SMB_USER}
+  valid users = $SMB_USER
   create mask = 0664
   directory mask = 0775
 CONF

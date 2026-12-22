@@ -12,7 +12,7 @@ patches:
   - path: patches/namespace.yaml
 configMapGenerator:
   - name: samba-script
-    namespace: ${smb_namespace}
+    namespace: ${smb_namespace:=default}
     files:
       - entrypoint.sh
     options:

@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: samba
-  namespace: ${smb_namespace}
+  namespace: ${smb_namespace:=default}
   labels:
     app.kubernetes.io/name: samba
 spec:
@@ -21,9 +21,9 @@ spec:
       enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
-        runAsUser: ${smb_uid}
-        runAsGroup: ${smb_gid}
-        fsGroup: ${smb_gid}
+        runAsUser: ${smb_uid:=1000}
+        runAsGroup: ${smb_gid:=1000}
+        fsGroup: ${smb_gid:=1000}
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
@@ -32,7 +32,7 @@ spec:
           requiredDuringSchedulingIgnoredDuringExecution:
             - topologyKey: kubernetes.io/hostname
               labelSelector:
-                matchLabels: ${smb_colocate_labels}
+                matchLabels: ${smb_colocate_labels:={}}
       containers:
         - name: samba
           # artifact: type=image name=quay.io/samba.org/samba-server
@@ -42,9 +42,9 @@ spec:
             - /script/entrypoint.sh
           env:
             - name: SHARE_NAME
-              value: "${smb_share_name}"
+              value: "${smb_share_name:=media}"
             - name: READ_ONLY
-              value: "${smb_read_only_yn}"
+              value: "${smb_read_only_yn:=no}"
             - name: SMB_USER
               valueFrom:
                 secretKeyRef:
@@ -98,7 +98,7 @@ spec:
               mountPath: /tmp
             - name: data
               mountPath: /data
-              readOnly: ${smb_read_only}
+              readOnly: ${smb_read_only:=false}
       volumes:
         - name: script
           configMap:
@@ -115,4 +115,4 @@ spec:
             sizeLimit: 64Mi
         - name: data
           persistentVolumeClaim:
-            claimName: ${smb_pvc_name}
+            claimName: ${smb_pvc_name:=media}

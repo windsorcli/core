@@ -2,11 +2,11 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: samba-identity
-  namespace: ${smb_namespace}
+  namespace: ${smb_namespace:=default}
 data:
   passwd: |
     root:x:0:0:root:/root:/sbin/nologin
-    ${smb_username}:x:${smb_uid}:${smb_gid}::/nonexistent:/sbin/nologin
+    ${smb_username:=smb}:x:${smb_uid:=1000}:${smb_gid:=1000}::/nonexistent:/sbin/nologin
   group: |
     root:x:0:
-    ${smb_username}:x:${smb_gid}:
+    ${smb_username:=smb}:x:${smb_gid:=1000}:

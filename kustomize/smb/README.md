@@ -66,12 +66,12 @@ smb:
     app.kubernetes.io/name: jellyfin
   share: media
   username: rips
-  password: ${secret("MyVault", "smb", "password")}
+  password: <secret reference>
   uid: 1000
   gid: 1000
 ```
 
-The PVC and its namespace MUST exist. Flux retries until they do. A client
+The `password` takes a `secret()` reference from the context's secret store, never a literal. The PVC and its namespace MUST exist. Flux retries until they do. A client
 opens `smb://<gateway.internal.ip>/media`.
 
 ### Expose the share on the LAN
