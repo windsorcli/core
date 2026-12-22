@@ -3,7 +3,7 @@
 #
 # A chart lives in charts.registry at <registry>/<chart name>:<chart version>. A base OCIRepository
 # carries `${chart_registry:=<upstream base>}/<chart>`. An HTTP chart's HelmRelease carries a sibling
-# chart-registry/ component whose OCIRepository carries `${chart_registry:-}/<chart>`, or the form with no default.
+# chart-registry/ component whose OCIRepository carries `${chart_registry}/<chart>`.
 
 set -euo pipefail
 
@@ -77,7 +77,7 @@ while IFS= read -r file; do
     tag=$(yq 'select(.kind == "OCIRepository") | .spec.ref.tag' "$oci")
     [ "$oci_name" = "$name" ] || fail "$oci: OCIRepository is $oci_name, HelmRelease is $name"
     [ "$tag" = "$version" ] || fail "$oci: tag $tag does not match HelmRelease version $version"
-    [ "$url" = "\${chart_registry:-}/$chart" ] || [ "$url" = "\${chart_registry}/$chart" ] ||
+    [ "$url" = "\${chart_registry}/$chart" ] || [ "$url" = "\${chart_registry:-}/$chart" ] ||
       fail "$oci: url must be \${chart_registry:-}/$chart, got $url"
     rows+=("$chart	$tag	${upstream_url%/} $chart")
     check_tag "$file" "$chart" "$upstream_url"

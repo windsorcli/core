@@ -2038,6 +2038,20 @@ properties:
         additionalProperties: false
     additionalProperties: false
 
+  security:
+    type: object
+    description: Runtime security settings.
+    properties:
+      runtime:
+        type: object
+        properties:
+          enabled:
+            type: boolean
+            default: false
+            description: Run Falco on every node to detect threats from kernel events. Alerts go to the logs, and to Alertmanager when telemetry.metrics and telemetry.alerts are enabled.
+        additionalProperties: false
+    additionalProperties: false
+
   tunnel:
     type: object
     description: Connects the external gateway to the internet through an outbound tunnel, for clusters with no public address.
@@ -2649,6 +2663,59 @@ properties:
         description: >-
           USB serial devices to expose, keyed by resource name. Each entry lists globs under /dev/serial/by-id/
           and becomes the resource devices.windsorcli.dev/<name>, mounted at /dev/<name>.
+    additionalProperties: false
+
+  object_store:
+    type: object
+    properties:
+      enabled:
+        type: boolean
+        default: false
+        description: Run an S3-compatible object store.
+      driver:
+        type: string
+        enum:
+          - seaweedfs
+        description: Object storage driver. Unset uses the platform's driver.
+      region:
+        type: string
+        description: S3 region that consumers use. Unset uses us-east-1.
+      prefix:
+        type: string
+        pattern: '^[a-z0-9][a-z0-9-]*$'
+        maxLength: 40
+        description: Bucket name prefix. Each consumer's bucket is <prefix>-<consumer>. Unset uses windsor-<context id>.
+      seaweedfs:
+        type: object
+        properties:
+          filer_store:
+            type: string
+            enum:
+              - leveldb
+              - postgres
+            default: leveldb
+            description: >-
+              Store for object metadata: leveldb on the filer's volume, or postgres in the in-cluster database.
+              topology ha requires postgres. MUST NOT change after install, because the metadata does not move.
+          replication:
+            type: string
+            pattern: '^[0-9]{3}$'
+            description: >-
+              SeaweedFS replication code: extra copies on other data centers, racks, and volume servers.
+              Unset uses 001 with topology ha and 000 otherwise.
+          storage_size:
+            type: string
+            pattern: '^([1-9][0-9]+Gi|[1-9][0-9]*Ti)$'
+            default: 20Gi
+            description: >-
+              Size of the object data volume, such as "50Gi". The minimum is 10Gi. Topology ha has three of these volumes.
+              The volume can grow but not shrink, and only on a StorageClass that allows expansion.
+          storage_class:
+            type: string
+            description: >-
+              StorageClass of the object store's volumes. Unset uses the cluster default.
+              MUST NOT change after install.
+        additionalProperties: false
     additionalProperties: false
 
   mqtt:

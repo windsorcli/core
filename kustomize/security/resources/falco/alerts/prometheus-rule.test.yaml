@@ -1,0 +1,26 @@
+rule_files:
+  - .rendered-rule.yml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'falcosecurity_falco_rules_matches_total{rule_name="Read sensitive file untrusted",priority="4"}'
+        values: '0+1x10'
+      - series: 'falcosecurity_falco_rules_matches_total{rule_name="Terminal shell in container",priority="2"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: FalcoHighPriorityRule
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: FalcoHighPriorityRule
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              rule_name: Terminal shell in container
+              priority: "2"
+            exp_annotations:
+              summary: Falco rule matched
+              description: "Falco rule Terminal shell in container at syslog priority 2 matched in the last 5 minutes. Read the Falco logs in system-security for the event."

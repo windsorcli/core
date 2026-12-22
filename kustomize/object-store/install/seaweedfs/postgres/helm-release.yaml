@@ -1,0 +1,60 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: seaweedfs
+  namespace: system-object-store
+spec:
+  values:
+    filer:
+      data:
+        type: emptyDir
+        size: null
+      # The filer exits when it cannot connect to PostgreSQL at startup.
+      initContainers: |
+        - name: wait-for-database
+          # artifact: type=image name=ghcr.io/cloudnative-pg/postgresql
+          image: ghcr.io/cloudnative-pg/postgresql:17.11@sha256:70664ebcfa1100361b5bdc28bbf06fdbe08db2dc4ad7bd14de33c5e05fe8ea8e
+          command: ["/bin/sh", "-c", "until pg_isready -q -h seaweedfs-db-rw; do sleep 2; done"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 26
+            runAsGroup: 26
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+      extraEnvironmentVars:
+        WEED_LEVELDB2_ENABLED: "false"
+        WEED_POSTGRES2_ENABLED: "true"
+        WEED_POSTGRES2_CREATETABLE: >-
+          CREATE TABLE IF NOT EXISTS "%s"
+          (dirhash BIGINT, name VARCHAR(65535), directory VARCHAR(65535), meta bytea, PRIMARY KEY (dirhash, name));
+        WEED_POSTGRES2_HOSTNAME: seaweedfs-db-rw
+        WEED_POSTGRES2_PORT: "5432"
+        WEED_POSTGRES2_DATABASE: seaweedfs
+        WEED_POSTGRES2_SSLMODE: require
+        WEED_POSTGRES2_CONNECTION_MAX_IDLE: "5"
+        WEED_POSTGRES2_CONNECTION_MAX_OPEN: "40"
+        WEED_POSTGRES2_CONNECTION_MAX_LIFETIME_SECONDS: "600"
+        WEED_POSTGRES2_ENABLEUPSERT: "true"
+        WEED_POSTGRES2_UPSERTQUERY: >-
+          INSERT INTO "%[1]s" (dirhash, name, directory, meta) VALUES($1, $2, $3, $4)
+          ON CONFLICT (dirhash, name) DO UPDATE SET directory=EXCLUDED.directory, meta=EXCLUDED.meta
+      secretExtraEnvironmentVars:
+        WEED_POSTGRES2_USERNAME:
+          secretKeyRef:
+            name: seaweedfs-db-app
+            key: username
+        WEED_POSTGRES2_PASSWORD:
+          secretKeyRef:
+            name: seaweedfs-db-app
+            key: password

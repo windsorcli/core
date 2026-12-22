@@ -600,6 +600,38 @@ cases:
             - components:
                 - prometheus/alerts/mqtt
 
+  - name: telemetry alerts include the object store rule when object_store is enabled
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+    expect:
+      flux:
+        - name: telemetry
+          resources:
+            - components:
+                - prometheus/alerts/object-store
+
+  - name: telemetry alerts exclude the object store rule when object_store is disabled
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: false
+    exclude:
+      flux:
+        - name: telemetry
+          resources:
+            - components:
+                - prometheus/alerts/object-store
+
   # Default severity (both) falls into the "2 or more selected" branch --
   # the alternation regex, not a single value.
   - name: telemetry slack notification with default severity routes the alternation

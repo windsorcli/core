@@ -1,0 +1,71 @@
+rule_files:
+  - .rendered-rule.yml
+
+evaluation_interval: 1m
+
+tests:
+  # 3 of 20 volumes left
+  - interval: 1m
+    input_series:
+      - series: 'SeaweedFS_volumeServer_max_volumes{namespace="system-object-store",pod="seaweedfs-volume-0"}'
+        values: '20+0x30'
+      - series: 'SeaweedFS_volumeServer_volumes{namespace="system-object-store",pod="seaweedfs-volume-0",collection="_meta",type="volume"}'
+        values: '2+0x30'
+      - series: 'SeaweedFS_volumeServer_volumes{namespace="system-object-store",pod="seaweedfs-volume-0",collection="a",type="volume"}'
+        values: '15+0x30'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: ObjectStoreSpaceLow
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: ObjectStoreSpaceLow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: system-object-store
+            exp_annotations:
+              summary: Object store space low
+              description: 15% of the object store's space is free. Increase object_store.seaweedfs.storage_size or delete objects.
+      - eval_time: 16m
+        alertname: ObjectStoreFull
+        exp_alerts: []
+
+  # No volume left on two volume servers
+  - interval: 1m
+    input_series:
+      - series: 'SeaweedFS_volumeServer_max_volumes{namespace="system-object-store",pod="seaweedfs-volume-0"}'
+        values: '10+0x10'
+      - series: 'SeaweedFS_volumeServer_max_volumes{namespace="system-object-store",pod="seaweedfs-volume-1"}'
+        values: '10+0x10'
+      - series: 'SeaweedFS_volumeServer_volumes{namespace="system-object-store",pod="seaweedfs-volume-0",collection="a",type="volume"}'
+        values: '10+0x10'
+      - series: 'SeaweedFS_volumeServer_volumes{namespace="system-object-store",pod="seaweedfs-volume-1",collection="a",type="volume"}'
+        values: '10+0x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ObjectStoreFull
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: ObjectStoreFull
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: system-object-store
+            exp_annotations:
+              summary: Object store full
+              description: The object store cannot create a volume. Writes to a new bucket fail, and writes to an existing bucket fail when its volumes are full. Increase object_store.seaweedfs.storage_size.
+
+  # 16 of 20 volumes left
+  - interval: 1m
+    input_series:
+      - series: 'SeaweedFS_volumeServer_max_volumes{namespace="system-object-store",pod="seaweedfs-volume-0"}'
+        values: '20+0x30'
+      - series: 'SeaweedFS_volumeServer_volumes{namespace="system-object-store",pod="seaweedfs-volume-0",collection="a",type="volume"}'
+        values: '4+0x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: ObjectStoreSpaceLow
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: ObjectStoreFull
+        exp_alerts: []

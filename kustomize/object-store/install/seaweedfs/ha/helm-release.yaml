@@ -1,0 +1,27 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: seaweedfs
+  namespace: system-object-store
+spec:
+  values:
+    master:
+      replicas: 3
+    volume:
+      replicas: 3
+    filer:
+      replicas: 2
+    s3:
+      replicas: 2
+      affinity: |
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: seaweedfs
+                    app.kubernetes.io/instance: seaweedfs
+                    app.kubernetes.io/component: s3
+                topologyKey: kubernetes.io/hostname
