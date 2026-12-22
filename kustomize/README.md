@@ -35,4 +35,5 @@ composition. Links from there land here.
 | [security](security/) | Falco runtime threat detection that matches kernel events on every node against rules and logs each match as JSON. |
 | [telemetry](telemetry/) | kube-prometheus-stack and FluentBit for cluster-level metrics and log collection. |
 | [virtualization](virtualization/) | KubeVirt and the Containerized Data Importer, which run virtual machines on the cluster and import their disk images into volumes. |
+| [vpn](vpn/) | Remote access VPN that lets devices outside the site reach private services by their private domain names. |
 <!-- END_INDEX -->

@@ -1,0 +1,13 @@
+---
+apiVersion: tailscale.com/v1alpha1
+kind: Connector
+metadata:
+  name: subnet-router
+spec:
+  hostnamePrefix: ${vpn_device_prefix:=windsor}-router
+  replicas: 2
+  tags:
+    - tag:k8s
+  proxyClass: subnet-router
+  subnetRouter:
+    advertiseRoutes: ${vpn_routes:=[]}

@@ -1,0 +1,385 @@
+# addon-vpn.yaml facet tests
+# VPN framework and the tailscale driver: operator, subnet router routes,
+# OAuth client Secret, and rejected combinations.
+
+x-defaults:
+  network: &default-network
+    cidr_block: 10.5.0.0/16
+    loadbalancer_mode: arp
+    loadbalancer_ips:
+      start: "10.5.1.20"
+      end: "10.5.1.100"
+
+  cluster: &default-cluster
+    driver: talos
+    controlplanes:
+      nodes:
+        controlplane-1:
+          endpoint: 10.5.0.10:50000
+          node: 10.5.0.10
+          hostname: controlplane-1
+    workers:
+      volumes:
+        - /var/mnt/local
+
+  dns: &default-dns
+    private_domain: home.lab
+
+  gateway: &default-gateway
+    driver: envoy
+    external:
+      enabled: false
+    internal:
+      ip: 10.5.1.10
+
+  vpn: &default-vpn
+    driver: tailscale
+    tailscale:
+      client_id: client-1
+      client_secret: placeholder
+
+cases:
+  - name: tailscale on metal routes only the internal gateway address
+    values:
+      platform: metal
+      dns: *default-dns
+      gateway: *default-gateway
+      vpn: *default-vpn
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: vpn
+          dependsOn:
+            - gateway-resources-internal
+          secrets:
+            operator-oauth:
+              namespaces: [system-vpn]
+              data:
+                client_id: "${vpn.tailscale.client_id}"
+                client_secret: "${vpn.tailscale.client_secret}"
+          install:
+            components:
+              - tailscale
+            substitutions:
+              vpn_device_prefix: test
+          resources:
+            - components:
+                - tailscale
+              substitutions:
+                vpn_device_prefix: test
+                vpn_routes: '["10.5.1.10/32"]'
+      messages:
+        - text: |-
+            The Tailscale subnet router is running. Finish the setup in the Tailscale admin console:
+
+              1. DNS (https://login.tailscale.com/admin/dns): add a nameserver at 10.5.1.10 and restrict it to home.lab.
+              2. Machines (https://login.tailscale.com/admin/machines): approve 10.5.1.10/32 on test-router-0 and test-router-1, unless autoApprovers in the policy covers them.
+              3. Access controls (https://login.tailscale.com/admin/acls/file): if the policy restricts access, grant your devices ports 53 and 443 on 10.5.1.10.
+
+            On Linux devices, run: tailscale set --accept-routes
+
+  - name: vpn.routes adds the address of a remote PowerDNS server
+    values:
+      platform: incus
+      dns:
+        private_domain: home.lab
+        private:
+          driver: pdns-remote
+          pdns:
+            url: https://10.5.0.2:8443
+            api_key: placeholder
+      gateway: *default-gateway
+      vpn:
+        driver: tailscale
+        routes:
+          - 10.5.0.2/32
+        tailscale:
+          client_id: client-1
+          client_secret: placeholder
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: vpn
+          resources:
+            - components:
+                - tailscale
+              substitutions:
+                vpn_routes: '["10.5.1.10/32","10.5.0.2/32"]'
+      messages:
+        - text: |-
+            The Tailscale subnet router is running. Finish the setup in the Tailscale admin console:
+
+              1. DNS (https://login.tailscale.com/admin/dns): add a nameserver at the address of your DNS server and restrict it to home.lab.
+              2. Machines (https://login.tailscale.com/admin/machines): approve 10.5.1.10/32, 10.5.0.2/32 on test-router-0 and test-router-1, unless autoApprovers in the policy covers them.
+              3. Access controls (https://login.tailscale.com/admin/acls/file): if the policy restricts access, grant your devices ports 53 and 443 on 10.5.1.10.
+
+            On Linux devices, run: tailscale set --accept-routes
+
+  - name: dns.private.driver none without vpn.routes routes only the gateway address
+    values:
+      platform: metal
+      dns:
+        private_domain: home.lab
+        private:
+          driver: none
+      gateway: *default-gateway
+      vpn: *default-vpn
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: vpn
+          resources:
+            - components:
+                - tailscale
+              substitutions:
+                vpn_routes: '["10.5.1.10/32"]'
+
+  - name: colima workstation routes the workstation gateway address
+    values:
+      platform: docker
+      dev: true
+      workstation:
+        enabled: true
+        runtime: colima
+      vpn: *default-vpn
+      network: *default-network
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - endpoint: 10.5.0.10:6443
+            node: 10.5.0.10
+            hostname: controlplane-1
+        workers: []
+      workstation:
+        registries: {}
+    expect:
+      flux:
+        - name: vpn
+          resources:
+            - components:
+                - tailscale
+              substitutions:
+                vpn_routes: '["10.5.1.10/32"]'
+
+  - name: chart registry serves the operator chart from the mirror
+    values:
+      platform: metal
+      dns: *default-dns
+      gateway: *default-gateway
+      vpn: *default-vpn
+      network: *default-network
+      cluster: *default-cluster
+      charts:
+        registry: registry.example.com/windsor
+    expect:
+      flux:
+        - name: vpn
+          install:
+            components:
+              - tailscale
+              - tailscale/chart-registry
+
+  - name: no VPN without vpn.driver
+    values:
+      platform: metal
+      dns: *default-dns
+      gateway: *default-gateway
+      network: *default-network
+      cluster: *default-cluster
+    exclude:
+      flux:
+        - name: vpn
+
+  - name: rejects a missing OAuth client secret
+    values:
+      platform: metal
+      dns: *default-dns
+      gateway: *default-gateway
+      vpn:
+        driver: tailscale
+        tailscale:
+          client_id: client-1
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: rejects a missing OAuth client ID
+    values:
+      platform: metal
+      dns: *default-dns
+      gateway: *default-gateway
+      vpn:
+        driver: tailscale
+        tailscale:
+          client_secret: placeholder
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: rejects an unset dns.private_domain
+    values:
+      platform: metal
+      gateway:
+        driver: envoy
+        external:
+          enabled: false
+        internal:
+          ip: 10.5.1.10
+          https: false
+      vpn:
+        driver: tailscale
+        routes:
+          - 10.5.0.2/32
+        tailscale:
+          client_id: client-1
+          client_secret: placeholder
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: rejects a disabled gateway
+    values:
+      platform: metal
+      dns: *default-dns
+      gateway:
+        enabled: false
+      vpn: *default-vpn
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: rejects a cloud platform
+    values:
+      platform: aws
+      dns:
+        private_domain: home.lab
+      aws:
+        region: us-east-1
+      vpn: *default-vpn
+    expectError: true
+
+  - name: rejects a NodePort internal gateway
+    values:
+      platform: metal
+      dns:
+        private_domain: home.lab
+        private:
+          driver: pdns-remote
+          pdns:
+            url: https://10.5.0.2:8443
+            api_key: placeholder
+      gateway:
+        driver: envoy
+        internal:
+          service_type: NodePort
+      vpn:
+        driver: tailscale
+        routes:
+          - 10.5.0.2/32
+        tailscale:
+          client_id: client-1
+          client_secret: placeholder
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: rejects docker-desktop
+    values:
+      platform: docker
+      dev: true
+      workstation:
+        enabled: true
+        runtime: docker-desktop
+      vpn: *default-vpn
+    expectError: true
+
+  - name: rejects an internal gateway without an address on the docker platform
+    values:
+      platform: docker
+      dns: *default-dns
+      gateway:
+        driver: envoy
+        external:
+          enabled: false
+      vpn:
+        driver: tailscale
+        routes:
+          - 10.5.0.2/32
+        tailscale:
+          client_id: client-1
+          client_secret: placeholder
+      network: *default-network
+      cluster: *default-cluster
+    expectError: true
+
+  - name: flannel on a colima workstation with kube-vip routes the internal gateway address
+    values:
+      platform: docker
+      dev: true
+      workstation:
+        enabled: true
+        runtime: colima
+      cluster:
+        cni:
+          driver: flannel
+      vpn: *default-vpn
+      network:
+        cidr_block: 10.5.0.0/16
+        loadbalancer_driver: kube-vip
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - endpoint: 10.5.0.10:6443
+            node: 10.5.0.10
+            hostname: controlplane-1
+        workers: []
+      workstation:
+        registries: {}
+    expect:
+      flux:
+        - name: vpn
+          resources:
+            - components:
+                - tailscale
+              substitutions:
+                vpn_routes: '["10.5.1.10/32"]'
+
+  - name: rejects flannel on a colima workstation without a load balancer
+    values:
+      platform: docker
+      dev: true
+      workstation:
+        enabled: true
+        runtime: colima
+      cluster:
+        cni:
+          driver: flannel
+      vpn: *default-vpn
+      network:
+        cidr_block: 10.5.0.0/16
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - endpoint: 10.5.0.10:6443
+            node: 10.5.0.10
+            hostname: controlplane-1
+        workers: []
+      workstation:
+        registries: {}
+    expectError: true
+
+  - name: rejects network.loadbalancer_driver none
+    values:
+      platform: metal
+      dns: *default-dns
+      gateway: *default-gateway
+      vpn: *default-vpn
+      network:
+        cidr_block: 10.5.0.0/16
+        loadbalancer_driver: none
+      cluster: *default-cluster
+    expectError: true
+

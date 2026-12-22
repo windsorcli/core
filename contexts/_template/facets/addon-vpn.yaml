@@ -1,0 +1,89 @@
+kind: Facet
+apiVersion: blueprints.windsorcli.dev/v1alpha1
+metadata:
+  name: vpn
+  description: Remote access VPN to the internal gateway
+
+when: (vpn.driver ?? '') != ''
+
+# Requires
+# =============================================================================
+requires:
+  - when: vpn.driver == 'tailscale'
+    paths:
+      - vpn.tailscale.client_id
+      - vpn.tailscale.client_secret
+    message: The Tailscale operator joins the tailnet with this OAuth client.
+  - paths:
+      - dns.private_domain
+    message: VPN devices reach services by their names under dns.private_domain.
+  - when: gateway.enabled == false
+    message: A VPN connects to the internal gateway; remove gateway.enabled or set it to true.
+  - when: platform in ['aws', 'azure', 'gcp', 'hetzner']
+    message: A VPN needs an internal gateway with a fixed address, which aws, azure, gcp, and hetzner do not provide; remove vpn.driver.
+  - when: gateway_exposure.internal == 'NodePort'
+    message: >-
+      A VPN routes to the address of the internal gateway, so gateway.internal.service_type MUST be
+      LoadBalancer. The docker-desktop workstation runtime supports only NodePort.
+  - when: >-
+      gateway.enabled != false && gateway_exposure.internal == 'LoadBalancer' &&
+      !(platform in ['aws', 'azure', 'gcp', 'hetzner']) && (gateway_endpoints.internal_ip ?? '') == ''
+    message: A VPN routes to the address in gateway.internal.ip; set it.
+  - when: >-
+      gateway.enabled != false && gateway_exposure.internal == 'LoadBalancer' &&
+      !(platform in ['aws', 'azure', 'gcp', 'hetzner']) &&
+      load_balancer.enabled != true && gateway_endpoints.cilium_lb != true
+    message: >-
+      A VPN needs a load balancer that assigns gateway.internal.ip. Set network.loadbalancer_driver to
+      cilium when cluster.cni.driver is cilium, or to kube-vip or metallb otherwise.
+
+# Flux
+# =============================================================================
+# The VPN operator and its subnet router run in system-vpn.
+flux:
+
+  - name: vpn
+    dependsOn:
+      - gateway-resources-internal
+    secrets:
+      operator-oauth:
+        namespaces: [system-vpn]
+        data:
+          client_id: ${vpn.tailscale.client_id}
+          client_secret: ${vpn.tailscale.client_secret}
+    install:
+      components:
+        - "${vpn.driver}"
+        - "${chart_registry != '' ? vpn.driver + '/chart-registry' : ''}"
+      substitutions:
+        # Device names in the tailnet start with the context name.
+        vpn_device_prefix: "${replace(lower(context), '_', '-')}"
+      timeout: 10m
+      interval: 5m
+    resources:
+      - components:
+          - "${vpn.driver}"
+        substitutions:
+          vpn_device_prefix: "${replace(lower(context), '_', '-')}"
+          # The internal gateway address and vpn.routes as a one-line JSON list.
+          vpn_routes: >-
+            ${replace(replace(toJSON(concat([gateway_endpoints.internal_ip + '/32'], vpn.routes ?? [])), "\n", ""), "  ", "")}
+        timeout: 5m
+        interval: 5m
+        healthCheckExprs:
+          - apiVersion: tailscale.com/v1alpha1
+            kind: Connector
+            current: status.conditions.exists(e, e.type == 'ConnectorReady' && e.status == 'True')
+
+# Messages
+# =============================================================================
+messages:
+  # The nameserver is the internal gateway unless dns.private.driver is pdns-remote or none.
+  - text: |-
+      The Tailscale subnet router is running. Finish the setup in the Tailscale admin console:
+
+        1. DNS (https://login.tailscale.com/admin/dns): add a nameserver at ${dns.private.driver in ['coredns', 'pdns'] ? gateway_endpoints.internal_ip : 'the address of your DNS server'} and restrict it to ${dns.private_domain}.
+        2. Machines (https://login.tailscale.com/admin/machines): approve ${join(concat([gateway_endpoints.internal_ip + '/32'], vpn.routes ?? []), ', ')} on ${replace(lower(context), '_', '-')}-router-0 and ${replace(lower(context), '_', '-')}-router-1, unless autoApprovers in the policy covers them.
+        3. Access controls (https://login.tailscale.com/admin/acls/file): if the policy restricts access, grant your devices ports 53 and 443 on ${gateway_endpoints.internal_ip}.
+
+      On Linux devices, run: tailscale set --accept-routes
