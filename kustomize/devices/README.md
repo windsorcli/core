@@ -63,10 +63,11 @@ devices:
   optical:
     ripper:
       block: ["usb-HL-DT-ST_DVD-ROM_*"]
-      generic: /dev/sg0
 ```
 
-A pod requests `devices.windsorcli.dev/ripper: 1` in `resources.limits` and gets the drive at `/dev/sr0` and `/dev/sg0`. A SATA drive matches with a glob such as `ata-*DVD*`. List a node's names with `ls /dev/disk/by-id/`. A pod on a node that has the `node-role.kubernetes.io/edge:NoSchedule` taint still needs a matching toleration.
+To pass the drive's SCSI generic node, add `generic: /dev/sgN`. Read N from `ls /sys/class/block/sr0/device/scsi_generic` on the node first. A wrong `generic` gives the pod raw SCSI access to another disk, because `/dev/sg0` is usually the node's first SATA, SAS, or SCSI disk.
+
+A pod requests `devices.windsorcli.dev/ripper: 1` in `resources.limits` and gets the drive at `/dev/sr0`, and at `/dev/sg0` when `generic` is set. A SATA drive matches with a glob such as `ata-*DVD*`. List a node's names with `ls /dev/disk/by-id/`. A pod on a node that has the `node-role.kubernetes.io/edge:NoSchedule` taint still needs a matching toleration.
 
 ### Intel GPU
 

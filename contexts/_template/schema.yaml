@@ -2682,7 +2682,7 @@ properties:
             generic:
               type: string
               pattern: '^/dev/sg\S*$'
-              description: SCSI generic node of the drive, such as /dev/sg0. Pairs with the first match of block. Unset mounts no sg node.
+              description: SCSI generic node of the drive, such as /dev/sg3, read from /sys/class/block/sr0/device/scsi_generic on the node. A node that belongs to another disk gives the pod raw access to it. Unset mounts no sg node.
           required:
             - block
           additionalProperties: false
