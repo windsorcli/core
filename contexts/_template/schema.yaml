@@ -2619,7 +2619,7 @@ properties:
         type: boolean
         default: false
         description: >-
-          Install Node Feature Discovery and the device plugins that expose USB serial devices and Intel and NVIDIA GPUs,
+          Install Node Feature Discovery and the device plugins that expose USB serial devices, optical drives, and Intel and NVIDIA GPUs,
           and set the containerd device-ownership option on every node. A node's or role's devices.enabled wins over it. Talos on metal, incus, proxmox, hyperv, vsphere,
           and hetzner only.
       gpu:
@@ -2663,6 +2663,33 @@ properties:
         description: >-
           USB serial devices to expose, keyed by resource name. Each entry lists globs under /dev/serial/by-id/
           and becomes the resource devices.windsorcli.dev/<name>, mounted at /dev/<name>.
+      optical:
+        type: object
+        propertyNames:
+          type: string
+          pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+          maxLength: 63
+        additionalProperties:
+          type: object
+          properties:
+            block:
+              type: array
+              minItems: 1
+              items:
+                type: string
+                pattern: '^\S+$'
+              description: Globs under /dev/disk/by-id/ that match the drive, such as usb-HL-DT-ST_DVD-ROM_* or ata-*DVD*.
+            generic:
+              type: string
+              pattern: '^/dev/sg\S*$'
+              description: SCSI generic node of the drive, such as /dev/sg0. Pairs with the first match of block. Unset mounts no sg node.
+          required:
+            - block
+          additionalProperties: false
+        default: {}
+        description: >-
+          Optical drives to expose, keyed by resource name. Each entry becomes the resource
+          devices.windsorcli.dev/<name>, with the block device mounted at /dev/sr0 and the generic node at /dev/sg0.
     additionalProperties: false
 
   object_store:

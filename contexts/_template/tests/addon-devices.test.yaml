@@ -182,6 +182,112 @@ cases:
             substitutions:
               generic_device_plugin_devices: '[{"groups": [{"paths": [{"mountPath": "/dev/ups","path": "/dev/serial/by-id/*UPS*"}]}],"name": "ups"},{"groups": [{"paths": [{"mountPath": "/dev/zigbee","path": "/dev/serial/by-id/*Zigbee*"}]},{"paths": [{"mountPath": "/dev/zigbee","path": "/dev/serial/by-id/*ZBT-1*"}]}],"name": "zigbee"}]'
 
+  - name: each devices.optical name becomes a device with its block glob and generic node
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      devices:
+        enabled: true
+        optical:
+          ripper:
+            block: ["usb-HL-DT-ST_DVD-ROM_*", "ata-*DVD*"]
+            generic: /dev/sg0
+    expect:
+      flux:
+        - name: devices
+          install:
+            components:
+              - node-feature-discovery
+              - generic-device-plugin
+            substitutions:
+              generic_device_plugin_devices: '[{"groups": [{"paths": [{"mountPath": "/dev/sr0","path": "/dev/disk/by-id/usb-HL-DT-ST_DVD-ROM_*"},{"mountPath": "/dev/sg0","path": "/dev/sg0"}]},{"paths": [{"mountPath": "/dev/sr0","path": "/dev/disk/by-id/ata-*DVD*"},{"mountPath": "/dev/sg0","path": "/dev/sg0"}]}],"name": "ripper"}]'
+
+  - name: devices.optical without generic mounts only the block device
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      devices:
+        enabled: true
+        optical:
+          ripper:
+            block: ["usb-*DVD*"]
+    expect:
+      flux:
+        - name: devices
+          install:
+            substitutions:
+              generic_device_plugin_devices: '[{"groups": [{"paths": [{"mountPath": "/dev/sr0","path": "/dev/disk/by-id/usb-*DVD*"}]}],"name": "ripper"}]'
+
+  - name: devices.optical beside devices.serial lists both resources
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      devices:
+        enabled: true
+        serial:
+          zigbee: ["*Zigbee*"]
+        optical:
+          ripper:
+            block: ["usb-*DVD*"]
+    expect:
+      flux:
+        - name: devices
+          install:
+            substitutions:
+              generic_device_plugin_devices: '[{"groups": [{"paths": [{"mountPath": "/dev/zigbee","path": "/dev/serial/by-id/*Zigbee*"}]}],"name": "zigbee"},{"groups": [{"paths": [{"mountPath": "/dev/sr0","path": "/dev/disk/by-id/usb-*DVD*"}]}],"name": "ripper"}]'
+
+  - name: devices.optical without devices.enabled fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      devices:
+        optical:
+          ripper:
+            block: ["usb-*DVD*"]
+    expectError: true
+
+  - name: devices.optical name that repeats a devices.serial name fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      devices:
+        enabled: true
+        serial:
+          ripper: ["*Zigbee*"]
+        optical:
+          ripper:
+            block: ["usb-*DVD*"]
+    expectError: true
+
+  - name: devices.optical entry without block fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      devices:
+        enabled: true
+        optical:
+          ripper:
+            generic: /dev/sg0
+    expectError: true
+
   - name: devices.serial glob with whitespace fails composition
     values:
       platform: metal

@@ -2,7 +2,7 @@ kind: Facet
 apiVersion: blueprints.windsorcli.dev/v1alpha1
 metadata:
   name: devices
-  description: Node Feature Discovery labels and device plugins for USB serial devices and Intel and NVIDIA GPUs
+  description: Node Feature Discovery labels and device plugins for USB serial devices, optical drives, and Intel and NVIDIA GPUs
 
 # Requires
 # =============================================================================
@@ -22,6 +22,10 @@ requires:
     message: devices.enabled is not supported on platform docker.
   - when: devices.enabled == true && platform in ['aws', 'azure', 'gcp']
     message: devices.enabled is not supported on platforms aws, azure, and gcp.
+  - when: len(devices.optical ?? {}) > 0 && devices.enabled != true
+    message: "devices.optical needs devices.enabled: true"
+  - when: any(keys(devices.optical ?? {}), (#) in keys(devices.serial ?? {}))
+    message: A name in devices.optical MUST NOT also be in devices.serial.
   - when: platform == 'hetzner' && 'nvidia' in (devices_effective.gpu_drivers ?? [])
     message: devices.gpu.drivers nvidia is not supported on platform hetzner.
   - when: len(devices_effective.passthrough ?? []) > 0 && platform == 'metal'
@@ -49,14 +53,20 @@ config:
           #.passthrough ?? []))}
       # One generic-device-plugin --device spec per devices.serial name, mounting
       # /dev/serial/by-id/<id> at /dev/<name>.
-      plugin_device_list: >-
+      serial_device_list: >-
         ${map(sort(keys(devices.serial ?? {})), let name = #; ({"name": name, "groups": map((devices.serial ?? {})[name],
           ({"paths": [{"path": "/dev/serial/by-id/" + #, "mountPath": "/dev/" + name}]}))}))}
+      # One spec per devices.optical name: each block glob under /dev/disk/by-id/ mounts at /dev/sr0, with the generic path at /dev/sg0.
+      optical_device_list: >-
+        ${map(sort(keys(devices.optical ?? {})), let name = #; ({"name": name, "groups": map((devices.optical ?? {})[name].block,
+          ({"paths": concat([{"path": "/dev/disk/by-id/" + #, "mountPath": "/dev/sr0"}],
+            (get((devices.optical ?? {})[name], 'generic') ?? '') != '' ? [{"path": (devices.optical ?? {})[name].generic, "mountPath": "/dev/sg0"}] : [])}))}))}
 
-  # The same specs as one-line JSON for the HelmRelease values.
+  # The serial and optical specs as one-line JSON for the HelmRelease values.
   - name: devices_effective
     value:
-      plugin_devices: ${replace(replace(toJSON(devices_effective.plugin_device_list), "\n", ""), "  ", "")}
+      plugin_devices: >-
+        ${replace(replace(toJSON(concat(devices_effective.serial_device_list, devices_effective.optical_device_list)), "\n", ""), "  ", "")}
 
 # CRDs
 # =============================================================================
@@ -73,7 +83,7 @@ flux:
     install:
       components:
         - node-feature-discovery
-        - "${len(devices_effective.plugin_device_list) > 0 ? 'generic-device-plugin' : ''}"
+        - "${len(devices_effective.serial_device_list) + len(devices_effective.optical_device_list) > 0 ? 'generic-device-plugin' : ''}"
         - "${'intel' in devices_effective.gpu_drivers ? 'intel-gpu-plugin' : ''}"
         - "${'nvidia' in devices_effective.gpu_drivers ? 'gpu-operator' : ''}"
         - "${chart_registry != '' && 'nvidia' in devices_effective.gpu_drivers ? 'gpu-operator/chart-registry' : ''}"
