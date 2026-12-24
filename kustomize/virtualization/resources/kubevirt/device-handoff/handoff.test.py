@@ -91,11 +91,11 @@ class FakeApi:
     def request(self, method, path, body=None, content_type=None):
         if path.startswith("/api/v1/nodes/"):
             if method == "PATCH":
-                value = body["metadata"]["labels"][handoff.OPERANDS_LABEL]
-                if value is None:
-                    self.labels.pop(handoff.OPERANDS_LABEL, None)
-                else:
-                    self.labels[handoff.OPERANDS_LABEL] = value
+                for label, value in body["metadata"]["labels"].items():
+                    if value is None:
+                        self.labels.pop(label, None)
+                    else:
+                        self.labels[label] = value
                 return 200, {}
             return 200, {"metadata": {"labels": dict(self.labels)}, "status": {"allocatable": dict(self.allocatable)}}
         if path.endswith("/eviction"):
@@ -109,6 +109,9 @@ class FakeApi:
             self.deleted.append(path.rsplit("/", 1)[1])
             return 200, {}
         raise AssertionError((method, path))
+
+
+DISABLED = {handoff.OPERANDS_LABEL: "false", handoff.OWNER_LABEL: "device-handoff"}
 
 
 def vmi(uid="a", node="node-1", phase="Scheduling", resource="nvidia.com/RTX_A2000", scheduled=False):
@@ -179,7 +182,7 @@ class ToVmTest(Case):
         self.api.vmis = [vmi()]
         self.api.pods = [pod("ollama"), pod("launcher", launcher=True)]
         self.assertTrue(self.controller.sync())
-        self.assertEqual(self.api.labels, {handoff.OPERANDS_LABEL: "false"})
+        self.assertEqual(self.api.labels, DISABLED)
         self.assertEqual(self.api.evicted, ["ollama"])
         self.assertEqual(self.drivers(), ("nvidia", "snd_hda_intel"))
         self.controller.sync()
@@ -228,13 +231,58 @@ class ToVmTest(Case):
         self.assertEqual(self.api.labels, {})
 
     def test_leaves_bridges_and_undeclared_devices_alone(self):
-        self.host.add(BRIDGE, "8086", "a70d", None, pci_class="0x060400")
+        self.host.add(BRIDGE, "8086", "a70d", "pcieport", pci_class="0x060400")
         self.host.add("0000:02:00.0", "8086", "15f3", "igc", group="2", pci_class="0x020000")
         self.api.vmis = [vmi()]
         self.controller.sync()
+        self.controller.sync()
+        self.assertEqual(self.drivers(), ("vfio-pci", "vfio-pci"))
         written = {value for _, value in self.host.writes}
         self.assertNotIn(BRIDGE, written)
         self.assertEqual(self.host.driver("0000:02:00.0"), "igc")
+
+    def test_drain_timeout_keeps_operands_off_while_another_gpu_is_in_use(self):
+        second = "0000:02:00.0"
+        self.host.add(second, "10de", "2204", "nvidia", group="2")
+        self.controller.resources["10de:2204"] = "nvidia.com/B"
+        self.api.vmis = [vmi()]
+        self.controller.sync()
+        self.api.vmis.append(vmi("b", resource="nvidia.com/B"))
+        self.host.held = ["app(10)"]
+        self.controller.sync()
+        self.now = 301
+        self.controller.sync()
+        self.assertEqual(self.api.events, ["DeviceDrainTimeout"])
+        self.assertEqual(self.api.labels, DISABLED)
+        self.assertEqual(self.host.persisted[-1], (second, True))
+
+    def test_keeps_an_operands_label_set_by_hand(self):
+        self.api.labels = {handoff.OPERANDS_LABEL: "false"}
+        self.controller.sync()
+        self.api.vmis = [vmi()]
+        self.controller.sync()
+        self.api.vmis = []
+        self.controller.sync()
+        self.assertEqual(self.drivers(), ("nvidia", "snd_hda_intel"))
+        self.assertEqual(self.api.labels, {handoff.OPERANDS_LABEL: "false"})
+
+    def test_keeps_the_host_driver_across_a_failed_bind(self):
+        write = self.host.write
+
+        def fail_probe(path, value):
+            if path.endswith("drivers_probe"):
+                raise OSError("probe failed")
+            write(path, value)
+
+        self.api.vmis = [vmi()]
+        self.host.write = fail_probe
+        self.controller.sync()
+        self.host.write = write
+        self.controller.sync()
+        self.host.broken = {GPU}
+        self.api.vmis = []
+        self.controller.sync()
+        self.assertEqual(self.api.events, ["DeviceReturnFailed"])
 
     def test_ignores_a_vmi_on_another_node(self):
         self.api.vmis = [vmi(node="node-2")]
@@ -254,7 +302,7 @@ class ToHostTest(Case):
         self.api.pods = [pod("launcher", "nvidia.com/RTX_A2000", launcher=True)]
         self.assertTrue(self.controller.sync())
         self.assertEqual(self.drivers(), ("vfio-pci", "vfio-pci"))
-        self.assertEqual(self.api.labels, {handoff.OPERANDS_LABEL: "false"})
+        self.assertEqual(self.api.labels, DISABLED)
 
     def test_returns_the_group_and_removes_the_label(self):
         self.host.persisted = []
@@ -269,7 +317,7 @@ class ToHostTest(Case):
         self.controller.sync()
         self.assertEqual(self.host.driver(GPU), "vfio-pci")
         self.assertEqual(self.api.events, ["DeviceReturnFailed"])
-        self.assertEqual(self.api.labels, {handoff.OPERANDS_LABEL: "false"})
+        self.assertEqual(self.api.labels, DISABLED)
 
 
 if __name__ == "__main__":

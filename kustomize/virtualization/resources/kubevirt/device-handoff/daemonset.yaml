@@ -33,8 +33,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: handoff
-          # artifact: type=image name=docker.io/library/python
-          image: docker.io/library/python:3.15.3-alpine3.24@sha256:8dd93c7c85ffa0a934cdbc771f47a0ed90866abb0a0a06ecc3a158764db1d9f1
+          # artifact: type=image name=cgr.dev/chainguard/python
+          image: cgr.dev/chainguard/python:latest@sha256:e4f5806c31dcca9ad007ed4a938c2631db164e0e8947a20e086607ca772c668f
           command:
             - python3
             - /handoff/handoff.py
@@ -64,6 +64,7 @@ spec:
           securityContext:
             # Binds PCI devices through sysfs.
             privileged: true
+            runAsUser: 0
             readOnlyRootFilesystem: true
           volumeMounts:
             - name: handoff

@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 VMIS_PATH = "/apis/kubevirt.io/v1/virtualmachineinstances"
 PODS_PATH = "/api/v1/pods"
 OPERANDS_LABEL = "nvidia.com/gpu.deploy.operands"
+OWNER_LABEL = "virtualization.windsorcli.dev/operands-owner"
 GPU_RESOURCE = "nvidia.com/gpu"
 NVIDIA_VENDOR = "10de"
 NVIDIA_MAJOR = 195
@@ -30,6 +31,7 @@ REQUEUE = 3
 DEBOUNCE = 1.0
 HANDLER_WAIT = 120
 MERGE_PATCH = "application/merge-patch+json"
+CHROOT = "import os, sys; os.chroot(sys.argv[1]); os.chdir('/'); os.execv(sys.argv[2], sys.argv[2:])"
 
 
 def log(message):
@@ -176,7 +178,7 @@ class Host:
 
     def persistence(self, address, enabled):
         """Sets NVIDIA persistence mode with the host's nvidia-smi."""
-        command = ["chroot", os.path.join(self.proc, "1", "root"), self.nvidia_smi, "-i", address, "-pm", str(int(enabled))]
+        command = [sys.executable, "-c", CHROOT, os.path.join(self.proc, "1", "root"), self.nvidia_smi, "-i", address, "-pm", str(int(enabled))]
         result = subprocess.run(command, capture_output=True, text=True, timeout=60)
         if result.returncode:
             raise RuntimeError("nvidia-smi -pm %d %s: %s" % (enabled, address, (result.stdout + result.stderr).strip()))
@@ -302,8 +304,8 @@ class Controller:
     def pods(self):
         return [p for p in self.api.list(PODS_PATH, {"fieldSelector": "spec.nodeName=" + self.node}) if is_live(p)]
 
-    def set_operands(self, value):
-        body = {"metadata": {"labels": {OPERANDS_LABEL: value}}}
+    def set_operands(self, value, owner):
+        body = {"metadata": {"labels": {OPERANDS_LABEL: value, OWNER_LABEL: owner}}}
         status, _ = self.api.request("PATCH", self.node_path, body, MERGE_PATCH)
         if status != 200:
             raise RuntimeError("patch Node %s: %d" % (self.node, status))
@@ -319,15 +321,18 @@ class Controller:
             if self.host.device_class(address).startswith(DISPLAY_CLASS) and self.host.driver(address) == "nvidia":
                 self.host.persistence(address, enabled)
 
-    def restore_operands(self, nvidia):
-        """Turns persistence mode on and removes the operands label."""
-        if self.node_object()["metadata"].get("labels", {}).get(OPERANDS_LABEL) != "false":
-            return
+    def restore_persistence(self, addresses):
         try:
-            self.persistence(nvidia, True)
+            self.persistence(addresses, True)
         except Exception as e:
             log(str(e))
-        self.set_operands(None)
+
+    def restore_operands(self, nvidia):
+        """Turns persistence mode on and removes the operands label the controller set."""
+        if OWNER_LABEL not in self.node_object()["metadata"].get("labels", {}):
+            return
+        self.restore_persistence(nvidia)
+        self.set_operands(None, None)
         log("removed label %s" % OPERANDS_LABEL)
 
     def evict(self):
@@ -357,7 +362,7 @@ class Controller:
             return False
         if self.refused.get(group) == uids:
             return False
-        foreign = ["%s (%s)" % (a, self.host.driver(a)) for a in group if a not in declared and self.host.driver(a)]
+        foreign = ["%s (%s)" % (a, self.host.driver(a)) for a in members if a not in declared and self.host.driver(a)]
         if foreign:
             self.refused[group] = uids
             self.event("DeviceGroupRefused", "IOMMU group of %s has undeclared devices with a driver: %s" % (
@@ -367,7 +372,7 @@ class Controller:
         blockers = []
         if self.is_nvidia(declared):
             if self.node_object()["metadata"].get("labels", {}).get(OPERANDS_LABEL) != "false":
-                self.set_operands("false")
+                self.set_operands("false", "device-handoff")
                 log("set label %s=false" % OPERANDS_LABEL)
             blockers += self.evict()
             try:
@@ -381,12 +386,14 @@ class Controller:
             del self.draining[group]
             self.refused[group] = uids
             if self.is_nvidia(declared):
-                self.restore_operands(members)
+                self.restore_persistence(members)
             self.event("DeviceDrainTimeout", "%s is still in use: %s" % (
                 ", ".join(sorted(declared)), ", ".join(blockers)))
             return False
         for address in pending:
-            self.drivers[address] = self.host.driver(address)
+            driver = self.host.driver(address)
+            if driver:
+                self.drivers[address] = driver
             self.host.move(address, VFIO)
             if self.host.driver(address) != VFIO:
                 raise RuntimeError("%s did not bind to %s" % (address, VFIO))

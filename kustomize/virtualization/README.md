@@ -145,7 +145,8 @@ flux:
 
 - `system-virtualization` runs at the `privileged` Pod Security level, because virt-handler runs privileged and mounts host paths.
 - Both operators get cluster-wide RBAC from their upstream manifests.
-- The `device-handoff` DaemonSet runs privileged with the host PID namespace, and its ServiceAccount can evict any pod. A ValidatingAdmissionPolicy limits its Node writes to the `nvidia.com/gpu.deploy.operands` label on its own node.
+- The `device-handoff` DaemonSet runs privileged with the host PID namespace, and its ServiceAccount can evict any pod. A ValidatingAdmissionPolicy limits its Node writes to the `nvidia.com/gpu.deploy.operands` and `virtualization.windsorcli.dev/operands-owner` labels on its own node.
+- `device-handoff` does not check for mounted filesystems or active network interfaces before it takes a device away from the host.
 - The `windows-answers` Secret holds the `localadmin` password in clear text, and a VM that mounts it shows the password to its guest.
 - The blueprint adds no route for a VM console or the CDI upload proxy. Reach them with `virtctl` through the Kubernetes API.
 - A guest port is reachable from outside the cluster only when its VM entry lists it in `ports`, which creates a LoadBalancer Service with no source address filter.

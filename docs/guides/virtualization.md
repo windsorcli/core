@@ -297,10 +297,12 @@ virtualization:
 
 Windsor labels each node that sets `devices.vfio` with `virtualization.windsorcli.dev/vfio: "true"` and runs a controller on it. The controller manages only the devices whose id is a `selector` in `virtualization.kubevirt.host_devices`, so declare every function of a card, including its audio function.
 
-When a virtual machine instance requests one of those resources on the node, the controller takes the device's whole IOMMU group. For an NVIDIA card it sets the node label `nvidia.com/gpu.deploy.operands=false`, evicts the pods that request `nvidia.com/gpu`, and turns off persistence mode. It then waits for processes to close the device files, binds the group to `vfio-pci`, and restarts `virt-handler` on the node so the node advertises the resource. After the last virtual machine that requests the device stops, the controller returns the group to its normal drivers and restores the NVIDIA components.
+When a virtual machine instance requests one of those resources on the node, the controller takes the device's whole IOMMU group. For an NVIDIA card it sets the node label `nvidia.com/gpu.deploy.operands=false`, evicts the pods that request `nvidia.com/gpu`, and turns off persistence mode. It then waits for processes to close the device files, binds the group to `vfio-pci`, and restarts `virt-handler` on the node so the node advertises the resource. After the last virtual machine that requests the device stops, the controller returns the group to its normal drivers and restores the NVIDIA components. It restores the label only when it set it, and marks that with the node label `virtualization.windsorcli.dev/operands-owner`, so a `nvidia.com/gpu.deploy.operands=false` label that you set stays.
 
 > [!WARNING]
 > Starting a virtual machine that requests an NVIDIA card evicts every pod on the node that requests `nvidia.com/gpu`, including pods that use a second card.
+
+The controller waits only for processes that hold a device file open. It does not check for mounted filesystems or active network interfaces, so do not list a disk or network controller in `host_devices` while the node uses it.
 
 The controller records an Event on the node when it cannot finish a move. `DeviceGroupRefused` means the IOMMU group holds a device that has a driver and is not in `host_devices`. `DeviceDrainTimeout` means a process still held the device after `drain_timeout`, and the controller undid the move. `DeviceReturnFailed` means the device did not bind back to its driver and remains on `vfio-pci`.
 
