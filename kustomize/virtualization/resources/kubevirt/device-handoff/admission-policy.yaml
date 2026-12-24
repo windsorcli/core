@@ -1,0 +1,38 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: virtualization-device-handoff
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [UPDATE]
+        resources: [nodes]
+  matchConditions:
+    - name: device-handoff
+      expression: request.userInfo.username == 'system:serviceaccount:system-virtualization:device-handoff'
+  validations:
+    - expression: >-
+        'authentication.kubernetes.io/node-name' in request.userInfo.extra &&
+        request.userInfo.extra['authentication.kubernetes.io/node-name'][0] == object.metadata.name
+      message: device-handoff can change only the node it runs on.
+    - expression: >-
+        object.spec == oldObject.spec &&
+        object.metadata.?annotations.orValue({}) == oldObject.metadata.?annotations.orValue({}) &&
+        object.metadata.?ownerReferences.orValue([]) == oldObject.metadata.?ownerReferences.orValue([]) &&
+        object.metadata.?finalizers.orValue([]) == oldObject.metadata.?finalizers.orValue([]) &&
+        object.metadata.?labels.orValue({}).all(k, k == 'nvidia.com/gpu.deploy.operands' ||
+          (k in oldObject.metadata.?labels.orValue({}) && oldObject.metadata.labels[k] == object.metadata.labels[k])) &&
+        oldObject.metadata.?labels.orValue({}).all(k, k == 'nvidia.com/gpu.deploy.operands' ||
+          k in object.metadata.?labels.orValue({}))
+      message: device-handoff can change only the label nvidia.com/gpu.deploy.operands.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: virtualization-device-handoff
+spec:
+  policyName: virtualization-device-handoff
+  validationActions: [Deny]

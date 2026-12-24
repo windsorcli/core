@@ -2418,6 +2418,20 @@ properties:
             type: boolean
             default: false
             description: Run guests with software emulation on amd64 nodes without KVM. Required on platform docker.
+          device_handoff:
+            type: object
+            description: Moves a host device between workloads and virtual machines on the node.
+            properties:
+              enabled:
+                type: boolean
+                default: false
+                description: Bind each host_devices device to vfio-pci while a VM requests it.
+              drain_timeout:
+                type: string
+                default: 5m
+                pattern: '^([0-9]+[hms])+$'
+                description: Longest wait for processes to release a device, for example 90s or 5m.
+            additionalProperties: false
           host_devices:
             type: array
             default: []
