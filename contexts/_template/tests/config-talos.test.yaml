@@ -1364,7 +1364,7 @@ cases:
         - name: cluster
           path: cluster/talos
 
-  - name: registries endpoints with pki.trusted_cas render one TLS document per host
+  - name: pki.trusted_cas renders a trusted roots document and no registry TLS document
     values:
       platform: metal
       gateway:
@@ -1373,38 +1373,34 @@ cases:
       cluster: *default-cluster
       pki:
         trusted_cas:
-          - CERT
+          - ROOTA
+          - ROOTB
       registries:
         docker.io:
-          endpoint: harbor.example.com/docker
-        ghcr.io:
-          endpoint: harbor.example.com/ghcr
+          endpoint: mirror.example.com/docker
     expect:
       config:
         talos_common:
-          registry_tls_documents:
-            - "apiVersion: v1alpha1\nca: CERT\nkind: RegistryTLSConfig\nname: harbor.example.com"
+          trusted_roots_documents:
+            - "apiVersion: v1alpha1\ncertificates: |-\n  ROOTA\n  ROOTB\nkind: TrustedRootsConfig\nname: pki-trusted-cas"
       terraform:
         - name: cluster
           path: cluster/talos
 
-  - name: registries http endpoint renders no TLS document
+  - name: no pki.trusted_cas renders no trusted roots document
     values:
       platform: metal
       gateway:
         enabled: false
       network: *default-network
       cluster: *default-cluster
-      pki:
-        trusted_cas:
-          - CERT
       registries:
-        ghcr.io:
-          endpoint: http://registry.internal:5000
+        docker.io:
+          endpoint: mirror.example.com/docker
     expect:
       config:
         talos_common:
-          registry_tls_documents: []
+          trusted_roots_documents: []
       terraform:
         - name: cluster
           path: cluster/talos
