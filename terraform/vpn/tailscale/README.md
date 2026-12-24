@@ -4,16 +4,16 @@ description: Policy file, MagicDNS, and split DNS nameservers of a Tailscale tai
 ---
 
 The module manages settings that apply to every device on one tailnet, the one
-that owns the OAuth client. The `tailnet` facet adds it when `tailnet.manage`
-is `true`, which is off by default. One tailnet MUST have only one managing
-context. The facet does not depend on `vpn.driver` or `platform`, so the
-managing context needs no cluster.
+that owns the OAuth client. The `vpn` facet adds it when
+`vpn.tailscale.tailnet.manage` is `true`, which is off by default. One tailnet
+MUST have only one managing context. The setting does not depend on
+`vpn.driver` or `platform`, so the managing context needs no cluster.
 
 | Setting | Resource | Value |
 | --- | --- | --- |
 | Policy file | `tailscale_acl` | `tailnet-policy.hujson` in the context folder |
-| MagicDNS | `tailscale_dns_preferences` | `tailnet.dns.magic_dns` |
-| Split DNS | `tailscale_dns_split_nameservers` | `tailnet.dns.split_nameservers` |
+| MagicDNS | `tailscale_dns_preferences` | `vpn.tailscale.tailnet.magic_dns` |
+| Split DNS | `tailscale_dns_split_nameservers` | `vpn.tailscale.tailnet.split_nameservers` |
 
 The blueprint ships no policy file. Write
 `contexts/<context>/tailnet-policy.hujson` before you turn management on. It
@@ -23,14 +23,16 @@ MUST keep the tags and route approvals that the
 ## Values
 
 ```yaml
-tailnet:
-  manage: true
-  client_id: <secret expression>
-  client_secret: <secret expression>
-  dns:
-    split_nameservers:
-      home.example.com:
-        - 10.5.1.10
+vpn:
+  driver: tailscale # omit in a context that runs no subnet router
+  tailscale:
+    tailnet:
+      manage: true
+      client_id: <secret expression>
+      client_secret: <secret expression>
+      split_nameservers:
+        home.example.com:
+          - 10.5.1.10
 ```
 
 Create a second OAuth client for the module, with read and write access to the
@@ -46,8 +48,9 @@ windsor init tailnet
 windsor set context tailnet
 ```
 
-Add the values above to `contexts/tailnet/values.yaml` and the policy to
-`contexts/tailnet/tailnet-policy.hujson`, then plan and apply the component:
+Add the values above, without `vpn.driver`, to `contexts/tailnet/values.yaml`
+and the policy to `contexts/tailnet/tailnet-policy.hujson`, then plan and apply
+the component:
 
 ```bash
 windsor plan terraform vpn/tailscale
