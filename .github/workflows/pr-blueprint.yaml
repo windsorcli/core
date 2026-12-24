@@ -1,0 +1,95 @@
+# =============================================================================
+# PR blueprint workflow
+# =============================================================================
+# Publishes ghcr.io/<owner>/<repo>:pr-<number> for a same-repo pull request and deletes it on close.
+name: PR blueprint
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+  # pull_request does not run for a closed pull request that has a merge conflict.
+  pull_request_target:
+    types: [closed]
+
+permissions:
+  contents: read
+
+# One run at a time per pull request.
+concurrency:
+  group: pr-blueprint-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+env:
+  OWNER: ${{ github.repository_owner }}
+  PACKAGE: ${{ github.event.repository.name }}
+  TAG: pr-${{ github.event.pull_request.number }}
+
+jobs:
+  publish:
+    name: Publish PR blueprint
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork != true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      pull-requests: read
+    steps:
+      # The default ref is the merge of the pull request with its base branch.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup tools
+        uses: ./.github/actions/setup-tools
+        with:
+          tools: terraform
+
+      - name: Install Windsor CLI
+        uses: windsorcli/action@d96545536f9fce2537e62027cc8d9ce72b5427a3 # main
+        with:
+          ref: main
+          context: local
+
+      - name: Check that the pull request is open
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          state=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${NUMBER}" --jq .state)
+          echo "state=${state}" >> "$GITHUB_OUTPUT"
+
+      # Each push gets a new digest, which would leave the previous version untagged.
+      - name: Delete the previous version
+        if: steps.pr.outputs.state == 'open'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/delete-package-tag.sh "$OWNER" "$PACKAGE" "$TAG"
+
+      - name: Publish OCI package
+        if: steps.pr.outputs.state == 'open'
+        uses: ./.github/actions/publish-oci
+        with:
+          image: ghcr.io/${{ github.repository }}
+          tag: ${{ env.TAG }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  cleanup:
+    name: Delete PR blueprint
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.fork != true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      # pull_request_target checks out the default branch, never the pull request.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Delete the pr-${{ github.event.pull_request.number }} blueprint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/delete-package-tag.sh "$OWNER" "$PACKAGE" "$TAG"
