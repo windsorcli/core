@@ -1388,6 +1388,33 @@ cases:
         - name: cluster
           path: cluster/talos
 
+  - name: registries public_ca mirror gets no TLS document with a private CA in pki.trusted_cas
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      pki:
+        trusted_cas:
+          - CERT
+      registries:
+        docker.io:
+          endpoint: mirror.example.com/docker
+          public_ca: true
+        ghcr.io:
+          endpoint: mirror.example.com/ghcr
+        quay.io:
+          endpoint: harbor.example.com/quay
+    expect:
+      config:
+        talos_common:
+          registry_tls_documents:
+            - "apiVersion: v1alpha1\nca: CERT\nkind: RegistryTLSConfig\nname: harbor.example.com"
+      terraform:
+        - name: cluster
+          path: cluster/talos
+
   - name: registries http endpoint renders no TLS document
     values:
       platform: metal
