@@ -47,8 +47,10 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            # A block scalar, so Flux substitutes the JSON into a string.
             - name: HOST_DEVICES
-              value: '${kubevirt_pci_host_devices:=[]}'
+              value: |
+                ${kubevirt_pci_host_devices:=[]}
             - name: DRAIN_TIMEOUT
               value: "${kubevirt_device_handoff_drain_timeout:=5m}"
             - name: PYTHONDONTWRITEBYTECODE
