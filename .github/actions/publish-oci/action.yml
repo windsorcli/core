@@ -2,16 +2,20 @@
 # publish-oci composite action
 # =============================================================================
 # Logs in to the container registry and pushes the Windsor bundle under the
-# current ref, plus a `latest` tag on main. `image` is the only per-repo input,
+# `tag` input, plus a `latest` tag on main. `image` is the only per-repo input,
 # so Core and every downstream blueprint publish the same way. Requires the
 # Windsor CLI to already be installed in the job.
 name: Publish OCI package
-description: Log in and push the Windsor bundle under the current ref (and latest on main).
+description: Log in and push the Windsor bundle under a tag (and latest on main).
 
 inputs:
   image:
     description: OCI image path without tag, e.g. ghcr.io/windsorcli/core.
     required: true
+  tag:
+    description: Tag to push. The default is the current ref name.
+    required: false
+    default: ${{ github.ref_name }}
   registry:
     description: Container registry host.
     required: false
@@ -38,7 +42,7 @@ runs:
       shell: bash
       env:
         IMAGE: ${{ inputs.image }}
-        TAG: ${{ github.ref_name }}
+        TAG: ${{ inputs.tag }}
       run: windsor push "oci://${IMAGE}:${TAG}"
 
     - name: Publish latest tag
