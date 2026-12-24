@@ -2100,33 +2100,40 @@ properties:
             type: string
             sensitive: true
             description: Secret of the OAuth client, as a secret reference.
-          tailnet:
+        additionalProperties: false
+    additionalProperties: false
+
+  # Tailnet configuration
+  tailnet:
+    type: object
+    description: The Tailscale tailnet that Terraform manages. The policy file is tailnet-policy.hujson in the context folder.
+    properties:
+      manage:
+        type: boolean
+        default: false
+        description: Manage the policy file, MagicDNS, and split DNS of the tailnet. One tailnet MUST have only one managing context.
+      client_id:
+        type: string
+        description: ID of a Tailscale OAuth client with write access to Policy File and DNS.
+      client_secret:
+        type: string
+        sensitive: true
+        description: Secret of the OAuth client, as a secret reference.
+      dns:
+        type: object
+        description: DNS settings of the tailnet.
+        properties:
+          magic_dns:
+            type: boolean
+            default: true
+            description: Whether MagicDNS is on.
+          split_nameservers:
             type: object
-            description: Settings of the tailnet that Terraform manages. The policy file is tailnet-policy.hujson in the context folder.
-            properties:
-              manage:
-                type: boolean
-                default: false
-                description: Manage the policy file, MagicDNS, and split DNS of the tailnet. One tailnet MUST have only one managing context.
-              client_id:
+            description: Nameserver addresses by domain. Devices send queries for the domain and its subdomains to them.
+            additionalProperties:
+              type: array
+              items:
                 type: string
-                description: ID of a Tailscale OAuth client with write access to Policy File and DNS.
-              client_secret:
-                type: string
-                sensitive: true
-                description: Secret of the OAuth client, as a secret reference.
-              magic_dns:
-                type: boolean
-                default: true
-                description: Whether MagicDNS is on.
-              split_nameservers:
-                type: object
-                description: Nameserver addresses by domain. Devices send queries for the domain and its subdomains to them.
-                additionalProperties:
-                  type: array
-                  items:
-                    type: string
-            additionalProperties: false
         additionalProperties: false
     additionalProperties: false
 

@@ -9,8 +9,9 @@ stack_backing: Tailscale
 
 The VPN category has one driver, `tailscale`. It manages the policy file,
 MagicDNS, and split DNS nameservers of the tailnet. The stack only runs when
-`vpn.tailscale.tailnet.manage` is `true`. The subnet router itself runs in the
-cluster, from [kustomize/vpn](../../kustomize/vpn/).
+`tailnet.manage` is `true`, with or without a cluster. The subnet router is
+separate: it runs in the cluster from [kustomize/vpn](../../kustomize/vpn/)
+when `vpn.driver` is `tailscale`.
 
 <!-- BEGIN_TERRAFORM_MODULES -->
 

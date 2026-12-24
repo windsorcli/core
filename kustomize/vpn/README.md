@@ -92,8 +92,9 @@ vpn:
     client_secret: <secret expression>
 ```
 
-To keep the policy file and DNS settings in the context instead of the admin
-console, turn on `vpn.tailscale.tailnet.manage` in one context per tailnet. See
+To keep the policy file and DNS settings in a context instead of the admin
+console, turn on `tailnet.manage` in one context per tailnet. That context can
+be this one or a context with no cluster. See
 [terraform/vpn/tailscale](../../terraform/vpn/tailscale/).
 
 When the blueprint finishes, Windsor prints the remaining tailnet steps with

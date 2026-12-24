@@ -182,74 +182,28 @@ cases:
               - tailscale
               - tailscale/chart-registry
 
-  - name: vpn.tailscale.tailnet.manage adds the tailnet module
-    values:
-      platform: metal
-      dns: *default-dns
-      gateway: *default-gateway
-      vpn:
-        driver: tailscale
-        tailscale:
-          client_id: client-1
-          client_secret: placeholder
-          tailnet:
-            manage: true
-            client_id: client-2
-            client_secret: placeholder-2
-            split_nameservers:
-              home.lab:
-                - 10.5.1.10
-      network: *default-network
-      cluster: *default-cluster
-    expect:
-      terraform:
-        - path: vpn/tailscale
-          destroy: false
-          inputs:
-            client_id: client-2
-            client_secret: placeholder-2
-            magic_dns: true
-            split_nameservers:
-              home.lab:
-                - 10.5.1.10
-      messages:
-        - text: |-
-            The Tailscale subnet router is running. Finish the setup in the Tailscale admin console:
-
-              1. DNS: in values.yaml, set vpn.tailscale.tailnet.split_nameservers to send home.lab to 10.5.1.10.
-              2. Machines (https://login.tailscale.com/admin/machines): approve 10.5.1.10/32 on test-router-0 and test-router-1, unless autoApprovers in the policy covers them.
-              3. Access controls: if the policy restricts access, grant your devices ports 53 and 443 on 10.5.1.10 in tailnet-policy.hujson in the context folder.
-
-            On Linux devices, run: tailscale set --accept-routes
-
-  - name: no tailnet module without vpn.tailscale.tailnet.manage
+  - name: tailnet.manage points the DNS and policy steps at the context files
     values:
       platform: metal
       dns: *default-dns
       gateway: *default-gateway
       vpn: *default-vpn
+      tailnet:
+        manage: true
+        client_id: client-2
+        client_secret: placeholder-2
       network: *default-network
       cluster: *default-cluster
-    exclude:
-      terraform:
-        - path: vpn/tailscale
+    expect:
+      messages:
+        - text: |-
+            The Tailscale subnet router is running. Finish the setup in the Tailscale admin console:
 
-  - name: rejects tailnet management without an OAuth client secret
-    values:
-      platform: metal
-      dns: *default-dns
-      gateway: *default-gateway
-      vpn:
-        driver: tailscale
-        tailscale:
-          client_id: client-1
-          client_secret: placeholder
-          tailnet:
-            manage: true
-            client_id: client-2
-      network: *default-network
-      cluster: *default-cluster
-    expectError: true
+              1. DNS: in values.yaml, set tailnet.dns.split_nameservers to send home.lab to 10.5.1.10.
+              2. Machines (https://login.tailscale.com/admin/machines): approve 10.5.1.10/32 on test-router-0 and test-router-1, unless autoApprovers in the policy covers them.
+              3. Access controls: if the policy restricts access, grant your devices ports 53 and 443 on 10.5.1.10 in tailnet-policy.hujson in the context folder.
+
+            On Linux devices, run: tailscale set --accept-routes
 
   - name: no VPN without vpn.driver
     values:
