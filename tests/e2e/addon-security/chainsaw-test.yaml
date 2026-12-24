@@ -48,6 +48,7 @@ spec:
     - name: alert-logged
       try:
         - script:
+            timeout: 2m
             content: |
               kubectl run shadow-read -n "$NAMESPACE" --image=busybox:1.37 --restart=Never \
                 --command -- cat /etc/shadow
