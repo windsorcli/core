@@ -231,7 +231,7 @@ jobs:
 
       - name: Install Windsor CLI
         if: matrix.terraform == 'min'
-        uses: windsorcli/action@d96545536f9fce2537e62027cc8d9ce72b5427a3 # main
+        uses: windsorcli/action@d025746e8466b83d7157f65cf962b5d02a88d332 # main
         with:
           ref: main
           context: local
@@ -436,7 +436,7 @@ jobs:
       # Windsor install + image cache
       # -----------------------------------------------------------------------
       - name: Install Windsor CLI
-        uses: windsorcli/action@d96545536f9fce2537e62027cc8d9ce72b5427a3 # main
+        uses: windsorcli/action@d025746e8466b83d7157f65cf962b5d02a88d332 # main
         with:
           ref: main
           context: ${{ matrix.name }}
@@ -543,7 +543,7 @@ jobs:
         id: fill_registry
         if: matrix.mode == 'registry'
         timeout-minutes: 60
-        uses: windsorcli/action/mirror@d96545536f9fce2537e62027cc8d9ce72b5427a3 # main
+        uses: windsorcli/action/mirror@d025746e8466b83d7157f65cf962b5d02a88d332 # main
         with:
           charts-to: charts.test:5000/windsor
           push-host: ${{ steps.prepare_registry.outputs.ip }}:5000
@@ -966,7 +966,7 @@ jobs:
           tools: terraform
 
       - name: Install Windsor CLI
-        uses: windsorcli/action@d96545536f9fce2537e62027cc8d9ce72b5427a3 # main
+        uses: windsorcli/action@d025746e8466b83d7157f65cf962b5d02a88d332 # main
         with:
           ref: main
           context: local
