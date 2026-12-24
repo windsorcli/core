@@ -6,6 +6,11 @@ metadata:
     facet: addon-virtualization
 spec:
   steps:
+    - name: device-handoff
+      try:
+        - script:
+            timeout: 10m
+            content: sh ./device-handoff.sh
     - name: boot-cirros-guest
       try:
         - apply:
