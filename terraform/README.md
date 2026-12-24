@@ -67,6 +67,8 @@ layer. Links from there land here.
 | [provisioning/crossplane-identity/gcp](provisioning/crossplane-identity/gcp/) | Workload Identity Federation for Crossplane's GCP provider pods. |
 | [tunnel](tunnel/) | Tunnel credentials and routes that connect the external gateway to the internet. |
 | [tunnel/cloudflare](tunnel/cloudflare/) | Cloudflare Tunnel, remote configuration, and wildcard DNS record for the external gateway. |
+| [vpn](vpn/) | Tailnet settings for the remote access VPN. |
+| [vpn/tailscale](vpn/tailscale/) | Policy file, MagicDNS, and split DNS nameservers of a Tailscale tailnet. |
 | [workstation](workstation/) | Local-host networking, registry, and DNS for developer clusters. |
 | [workstation/docker](workstation/docker/) | Local-host Docker network + registry. |
 | [workstation/incus](workstation/incus/) | Local-host Incus bridge + registry. |

@@ -14,6 +14,11 @@ requires:
       - vpn.tailscale.client_id
       - vpn.tailscale.client_secret
     message: The Tailscale operator joins the tailnet with this OAuth client.
+  - when: vpn.driver == 'tailscale' && (vpn.tailscale.tailnet.manage ?? false)
+    paths:
+      - vpn.tailscale.tailnet.client_id
+      - vpn.tailscale.tailnet.client_secret
+    message: Terraform changes the tailnet with this OAuth client.
   - paths:
       - dns.private_domain
     message: VPN devices reach services by their names under dns.private_domain.
@@ -36,6 +41,20 @@ requires:
     message: >-
       A VPN needs a load balancer that assigns gateway.internal.ip. Set network.loadbalancer_driver to
       cilium when cluster.cni.driver is cilium, or to kube-vip or metallb otherwise.
+
+# Terraform
+# =============================================================================
+terraform:
+  # The policy file, MagicDNS, and split DNS of the tailnet.
+  - path: vpn/tailscale
+    when: vpn.driver == 'tailscale' && (vpn.tailscale.tailnet.manage ?? false)
+    # Kept on destroy, since destroying the DNS resources changes the tailnet.
+    destroy: false
+    inputs:
+      client_id: ${vpn.tailscale.tailnet.client_id}
+      client_secret: ${vpn.tailscale.tailnet.client_secret}
+      magic_dns: ${vpn.tailscale.tailnet.magic_dns ?? true}
+      split_nameservers: "${vpn.tailscale.tailnet.split_nameservers ?? {}}"
 
 # Flux
 # =============================================================================
@@ -79,11 +98,12 @@ flux:
 # =============================================================================
 messages:
   # The nameserver is the internal gateway unless dns.private.driver is pdns-remote or none.
+  # With vpn.tailscale.tailnet.manage, steps 1 and 3 point to values.yaml and the policy file.
   - text: |-
       The Tailscale subnet router is running. Finish the setup in the Tailscale admin console:
 
-        1. DNS (https://login.tailscale.com/admin/dns): add a nameserver at ${dns.private.driver in ['coredns', 'pdns'] ? gateway_endpoints.internal_ip : 'the address of your DNS server'} and restrict it to ${dns.private_domain}.
+        1. DNS: ${(vpn.tailscale.tailnet.manage ?? false) ? 'in values.yaml, set vpn.tailscale.tailnet.split_nameservers to send' : 'on https://login.tailscale.com/admin/dns, add a nameserver that sends'} ${dns.private_domain} to ${dns.private.driver in ['coredns', 'pdns'] ? gateway_endpoints.internal_ip : 'the address of your DNS server'}.
         2. Machines (https://login.tailscale.com/admin/machines): approve ${join(concat([gateway_endpoints.internal_ip + '/32'], vpn.routes ?? []), ', ')} on ${replace(lower(context), '_', '-')}-router-0 and ${replace(lower(context), '_', '-')}-router-1, unless autoApprovers in the policy covers them.
-        3. Access controls (https://login.tailscale.com/admin/acls/file): if the policy restricts access, grant your devices ports 53 and 443 on ${gateway_endpoints.internal_ip}.
+        3. Access controls: if the policy restricts access, grant your devices ports 53 and 443 on ${gateway_endpoints.internal_ip} in ${(vpn.tailscale.tailnet.manage ?? false) ? 'tailnet-policy.hujson in the context folder' : 'https://login.tailscale.com/admin/acls/file'}.
 
       On Linux devices, run: tailscale set --accept-routes

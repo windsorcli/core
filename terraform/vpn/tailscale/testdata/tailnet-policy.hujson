@@ -1,0 +1,6 @@
+{
+  // Comments MUST reach the provider unchanged.
+  "grants": [
+    {"src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"]},
+  ],
+}
