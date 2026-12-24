@@ -5,6 +5,8 @@ provider "registry.terraform.io/tailscale/tailscale" {
   version     = "0.30.0"
   constraints = "0.30.0"
   hashes = [
+    "h1:0KDVeo1C27rzLL7q4lKB+I12k7h6wQ9VPJnigejIsCE=",
+    "h1:9WkwZEAoS7CJGFZKFoGgSlG1lwe/yngYC2BPCzLcbaQ=",
     "h1:Z1ZksETzZ1F5Ug3z3Jn4asutdlifd2gk89UTQBy/wqA=",
     "h1:dlHZ0UtWxr6tzRj/NAOeCzJVn374cgPdVwInKY1zfes=",
     "zh:246b17c98b9f9e7c4d54d2dbd4a8f12f9631526a51e782746ed3367656fcabfa",
