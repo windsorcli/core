@@ -5,6 +5,22 @@ for everything else are generated from merged PRs.
 
 ## Unreleased
 
+### Reboot Talos nodes that use a private registry CA
+
+This applies to Talos contexts with `pki.trusted_cas` and an https
+`registries` endpoint. Talos nodes now add those CAs to their system roots
+with a `TrustedRootsConfig` document, which replaces the per-host
+`RegistryTLSConfig` documents. A running containerd keeps the roots it
+already loaded, so pulls from a privately signed mirror can fail with x509
+errors until the node reboots. Reboot the nodes one at a time after you apply
+the upgrade:
+
+```sh
+talosctl reboot --nodes <node-ip>
+```
+
+Reboot them again after any later change to `pki.trusted_cas`.
+
 ### Quickwit keeps its metastore on the index volume
 
 This applies to contexts with `observability.logs_driver: quickwit`. The
