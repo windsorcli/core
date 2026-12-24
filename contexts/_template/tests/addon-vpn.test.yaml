@@ -78,6 +78,8 @@ cases:
               3. Access controls: if the policy restricts access, grant your devices ports 53 and 443 on 10.5.1.10 in https://login.tailscale.com/admin/acls/file.
 
             On Linux devices, run: tailscale set --accept-routes
+        - text: |-
+            If another context manages this tailnet, make steps 1 and 3 in that context's values.yaml and tailnet-policy.hujson. Its next apply replaces policy edits made in the admin console, and the nameservers for domains it lists.
 
   - name: vpn.routes adds the address of a remote PowerDNS server
     values:
@@ -116,6 +118,8 @@ cases:
               3. Access controls: if the policy restricts access, grant your devices ports 53 and 443 on 10.5.1.10 in https://login.tailscale.com/admin/acls/file.
 
             On Linux devices, run: tailscale set --accept-routes
+        - text: |-
+            If another context manages this tailnet, make steps 1 and 3 in that context's values.yaml and tailnet-policy.hujson. Its next apply replaces policy edits made in the admin console, and the nameservers for domains it lists.
 
   - name: dns.private.driver none without vpn.routes routes only the gateway address
     values:

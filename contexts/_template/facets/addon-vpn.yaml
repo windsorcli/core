@@ -111,3 +111,8 @@ messages:
         3. Access controls: if the policy restricts access, grant your devices ports 53 and 443 on ${gateway_endpoints.internal_ip} in ${(vpn.tailscale.tailnet.manage ?? false) ? 'tailnet-policy.hujson in the context folder' : 'https://login.tailscale.com/admin/acls/file'}.
 
       On Linux devices, run: tailscale set --accept-routes
+
+  # manage covers this context only; another context can manage the same tailnet.
+  - when: (vpn.driver ?? '') != '' && !(vpn.tailscale.tailnet.manage ?? false)
+    text: |-
+      If another context manages this tailnet, make steps 1 and 3 in that context's values.yaml and tailnet-policy.hujson. Its next apply replaces policy edits made in the admin console, and the nameservers for domains it lists.
