@@ -1251,9 +1251,6 @@ properties:
           type: string
           sensitive: true
           description: Password or token for the mirror at endpoint. Set via a secret() reference, together with username.
-        public_ca:
-          type: boolean
-          description: Verify the mirror at endpoint against system roots instead of pki.trusted_cas. Set true for a publicly trusted certificate. Applies to every entry with the same endpoint host.
       additionalProperties: false
     description: Registry config keyed by registry host (e.g. gcr.io, ghcr.io), or * for every registry without its own entry. An entry with endpoint is a cluster mirror, and nodes pull its images only from that mirror. An entry with only hostname is a workstation pull-through cache.
 
@@ -1800,7 +1797,7 @@ properties:
         type: array
         items:
           type: string
-        description: PEM-encoded root certificates added to the cluster trust bundle and the API server's OIDC CA file. Talos nodes verify each https registries endpoint against only these roots, unless the entry sets public_ca.
+        description: PEM-encoded root certificates added to the cluster trust bundle, the API server's OIDC CA file, and the system roots of Talos nodes. Reboot running nodes after a change.
       private_ca:
         type: object
         deprecated: true
