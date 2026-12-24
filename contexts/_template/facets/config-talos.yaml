@@ -146,9 +146,9 @@ config:
         machine:
           kubelet:
             extraArgs: ${talos_common.cert_rotation.kubelet_extra_args}
-      # common_patch plus the registry mirror, auth and TLS documents, as one multi-document string.
+      # common_patch plus the registry mirror, registry auth and trusted roots documents, as one multi-document string.
       common_config_patches: >-
-        ${join(concat([string(talos_common.common_patch)], talos_common.registry_mirror_documents, talos_common.registry_auth_documents, talos_common.registry_tls_documents), "\n---\n")}
+        ${join(concat([string(talos_common.common_patch)], talos_common.registry_mirror_documents, talos_common.registry_auth_documents, talos_common.trusted_roots_documents), "\n---\n")}
 
       # Talos Image Factory extensions per storage driver.
       csi_extensions:
@@ -194,17 +194,14 @@ config:
           ['password', #.password]
         ])))))}
 
-      # RegistryTLSConfig documents trusting pki.trusted_cas, one per https endpoint host.
-      registry_tls_documents: >-
-        ${len(pki.trusted_cas ?? []) == 0 ? [] : map(
-          sort(uniq(map(filter(talos_registries.endpoints, #.https), #.host))),
-          string(fromPairs([
-            ['apiVersion', 'v1alpha1'],
-            ['kind', 'RegistryTLSConfig'],
-            ['name', #],
-            ['ca', join(pki.trusted_cas, '\n')]
-          ]))
-        )}
+      # TrustedRootsConfig document adding pki.trusted_cas to the system roots of each node.
+      trusted_roots_documents: >-
+        ${len(pki.trusted_cas ?? []) == 0 ? [] : [string(fromPairs([
+          ['apiVersion', 'v1alpha1'],
+          ['kind', 'TrustedRootsConfig'],
+          ['name', 'pki-trusted-cas'],
+          ['certificates', join(pki.trusted_cas, '\n')]
+        ]))]}
 
   # Reservation factor of 1 up to the threshold, tapering to 0 at twice it, on the smaller of the CPU and memory ratios.
   - name: talos_common

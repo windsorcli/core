@@ -1797,7 +1797,7 @@ properties:
         type: array
         items:
           type: string
-        description: PEM-encoded root certificates added to the cluster trust bundle and the API server's OIDC CA file.
+        description: PEM-encoded root certificates added to the cluster trust bundle, the API server's OIDC CA file, and the system roots of Talos nodes. Reboot running nodes after a change.
       private_ca:
         type: object
         deprecated: true
