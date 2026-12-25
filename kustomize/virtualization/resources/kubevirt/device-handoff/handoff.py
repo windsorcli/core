@@ -145,13 +145,17 @@ class Host:
         self.write(os.path.join(self.pci, "drivers_probe"), address)
 
     def device_numbers(self, address):
-        """Returns the (major, minor) of each device file the PCI device has."""
+        """Returns the (major, minor) of each device file of the PCI device and its VFIO group."""
+        files = [os.path.join(root, "dev") for root, _, names in os.walk(os.path.realpath(self.path(address))) if "dev" in names]
+        # /dev/vfio/<group> is outside the device's sysfs tree.
+        group = self.path(address, "iommu_group")
+        if os.path.islink(group):
+            files.append(os.path.join(self.sys, "class", "vfio", os.path.basename(os.readlink(group)), "dev"))
         numbers = set()
-        for root, _, files in os.walk(os.path.realpath(self.path(address))):
-            if "dev" in files:
-                match = re.fullmatch(r"(\d+):(\d+)", self.read(os.path.join(root, "dev")))
-                if match:
-                    numbers.add((int(match[1]), int(match[2])))
+        for path in files:
+            match = re.fullmatch(r"(\d+):(\d+)", self.read(path))
+            if match:
+                numbers.add((int(match[1]), int(match[2])))
         information = self.read(os.path.join(self.proc, "driver", "nvidia", "gpus", address, "information"))
         minor = re.search(r"Device Minor:\s*(\d+)", information)
         if minor:
@@ -258,6 +262,7 @@ class Controller:
         self.draining = {}
         self.refused = {}
         self.stuck = set()
+        self.returning = {}
         self.drivers = {}
         self.handler_deleted = None
 
@@ -407,9 +412,17 @@ class Controller:
         self.refused.pop(group, None)
         bound = [a for a in self.members(group) if self.on_vfio(a)]
         if not bound or group in self.stuck:
+            self.returning.pop(group, None)
             return False
         if any(is_launcher(p) and pod_requests(p, r) for p in pods for r in declared.values()):
             return True
+        holders = self.host.holders(bound)
+        if holders:
+            if self.returning.get(group) != holders:
+                self.returning[group] = holders
+                log("%s stays on %s while held by %s" % (", ".join(sorted(declared)), VFIO, ", ".join(holders)))
+            return True
+        self.returning.pop(group, None)
         for address in bound:
             self.host.move(address, "")
             if self.host.driver(address) is None and self.drivers.get(address):

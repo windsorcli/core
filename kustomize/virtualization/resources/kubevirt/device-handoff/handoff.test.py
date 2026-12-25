@@ -176,6 +176,17 @@ class HolderTest(unittest.TestCase):
             host.put(os.path.join(host.proc, "driver", "nvidia", "gpus", GPU, "information"), "Device Minor: \t 2\n")
             self.assertEqual(host.device_numbers(GPU), {(226, 0), (195, 2)})
 
+    def test_finds_a_process_that_holds_the_vfio_group(self):
+        with tempfile.TemporaryDirectory() as root:
+            host = FakeHost(root)
+            host.add(GPU, "10de", "2571", "vfio-pci", group="7")
+            rdev = os.stat(os.devnull).st_rdev
+            host.put(os.path.join(host.sys, "class", "vfio", "7", "dev"), "%d:%d" % (os.major(rdev), os.minor(rdev)))
+            host.put(os.path.join(host.proc, "42", "comm"), "qemu-kvm\n")
+            os.makedirs(os.path.join(host.proc, "42", "fd"))
+            os.symlink(os.devnull, os.path.join(host.proc, "42", "fd", "3"))
+            self.assertEqual(handoff.Host.holders(host, [GPU]), ["qemu-kvm(42)"])
+
 
 class ToVmTest(Case):
     def test_drains_and_binds_the_group(self):
@@ -303,6 +314,18 @@ class ToHostTest(Case):
         self.assertTrue(self.controller.sync())
         self.assertEqual(self.drivers(), ("vfio-pci", "vfio-pci"))
         self.assertEqual(self.api.labels, DISABLED)
+
+    def test_waits_while_a_process_holds_the_device(self):
+        self.host.held = ["qemu-kvm(10)"]
+        self.host.writes = []
+        self.assertTrue(self.controller.sync())
+        self.now = 301
+        self.assertTrue(self.controller.sync())
+        self.assertEqual(self.host.writes, [])
+        self.assertEqual(self.api.labels, DISABLED)
+        self.host.held = []
+        self.controller.sync()
+        self.assertEqual(self.drivers(), ("nvidia", "snd_hda_intel"))
 
     def test_returns_the_group_and_removes_the_label(self):
         self.host.persisted = []
