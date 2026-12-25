@@ -172,6 +172,7 @@ def parse_user(claim, username, root_owner, shared_roots, root_reserver):
         "username": username,
         "auth": spec.get("auth") or "password",
         "consumer": spec.get("consumer") is True,
+        "borrow_all": spec.get("borrowAll") is True,
         "rotate": (claim["metadata"].get("annotations") or {}).get(ROTATE_ANNOTATION, ""),
         "rotation": (claim.get("status") or {}).get("rotation", ""),
         "borrowed": [],
@@ -179,6 +180,8 @@ def parse_user(claim, username, root_owner, shared_roots, root_reserver):
     }
     if user["auth"] not in PORTS:
         return None, ("InvalidAuth", "auth %r is not password or certificate" % user["auth"])
+    if user["consumer"] and user["borrow_all"]:
+        return None, ("InvalidFilter", "borrowAll: a consumer cannot borrow")
     for field, path, export in FILTER_FIELDS:
         value = spec
         for part in path:
@@ -260,6 +263,10 @@ def resolve(claims, namespaces, shared_roots):
 
 
 def render_acl(users):
+    """Renders the ACL file, adding the exports of every user to a consumer.
+
+    A borrowAll user gets the exports.borrowers entries that other users have for its namespace.
+    """
     users = sorted(users, key=lambda u: u["username"])
     exports = [(u["export_subscribe"], u["export_publish"]) for u in users]
     blocks = []
@@ -271,6 +278,10 @@ def render_acl(users):
             for read, write in exports:
                 lines += ["topic read " + t for t in read]
                 lines += ["topic write " + t for t in write]
+        if user["borrow_all"]:
+            for grants in (u["borrowers"].get(user["namespace"], {}) for u in users if u is not user):
+                lines += ["topic read " + t for t in grants.get("subscribe", ())]
+                lines += ["topic write " + t for t in grants.get("publish", ())]
         blocks.append("\n".join(dict.fromkeys(lines)) + "\n")
     return "\n".join(blocks)
 

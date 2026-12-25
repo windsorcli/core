@@ -45,6 +45,9 @@ spec:
               type: object
             spec:
               type: object
+              x-kubernetes-validations:
+                - rule: "!(self.consumer && self.borrowAll)"
+                  message: borrowAll cannot be set on a consumer.
               properties:
                 auth:
                   type: string
@@ -123,6 +126,10 @@ spec:
                   type: boolean
                   default: false
                   description: Grants the exports of every ready user.
+                borrowAll:
+                  type: boolean
+                  default: false
+                  description: Grants every filter that other ready users list for this namespace in exports.borrowers.
             status:
               type: object
               properties:
