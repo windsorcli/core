@@ -92,6 +92,19 @@ spec:
               metadata:
                 name: mqtt-user-e2e
                 namespace: chainsawmqtt
+        - apply:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: e2e-consumer-borrow-all
+                namespace: chainsawmqtt
+              spec:
+                consumer: true
+                borrowAll: true
+            expect:
+              - check:
+                  (contains($error, 'borrowAll cannot be set on a consumer')): true
       catch:
         - events:
             namespace: chainsawmqtt

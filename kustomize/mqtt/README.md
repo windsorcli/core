@@ -170,6 +170,7 @@ are below.
 | `exports.publish` | Filters under this user's roots that each consumer can write. |
 | `exports.borrowers` | Entries of `namespace`, `subscribe`, and `publish`: filters under this user's roots that users in the namespace can borrow. |
 | `consumer` | `true` also grants the exports of every ready user. Default `false`. |
+| `borrowAll` | `true` also grants [every filter](#borrow-every-filter) that other ready users list for this namespace in `exports.borrowers`. MUST NOT be `true` on a consumer. Default `false`. |
 
 When two claims want the same topic root, the oldest claim owns it and the
 other reports `Ready=False` with the reason `RootTaken`.
@@ -226,6 +227,34 @@ becomes ready again when the entry returns. With no entry for a namespace, none
 of its users can borrow, whatever `exports.subscribe` and `exports.publish`
 list. Two entries for one namespace are `InvalidFilter` for the owner. A
 consumer cannot borrow, because it already gets every export.
+
+#### Borrow every filter
+
+A user with `borrowAll: true` gets the filters in each `exports.borrowers`
+entry for its namespace, from every other ready user, and does not list them:
+
+```yaml
+apiVersion: mqtt.windsorcli.dev/v1alpha1
+kind: MQTTUser
+metadata:
+  name: rules-engine
+  namespace: automations
+spec:
+  borrowAll: true
+```
+
+It can read the entry's `subscribe` filters and write its `publish` filters.
+It gets nothing from `exports.subscribe`, `exports.publish`, or an entry for
+another namespace. The driver updates its access when an exporter adds,
+changes, or removes an entry. While an exporter is not ready, the user loses
+that exporter's filters and stays ready.
+
+Filters in the user's own `subscribe` and `publish` still follow the rules
+above, and an uncovered one is `FilterNotExported`. The API server rejects an
+`MQTTUser` that sets both `borrowAll` and `consumer` to `true`.
+
+Any user in the namespace can set `borrowAll`, so an owner MUST list only
+filters that every user in that namespace may use.
 
 ### Read the credentials
 

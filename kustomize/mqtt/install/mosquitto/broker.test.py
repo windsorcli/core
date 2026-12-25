@@ -186,6 +186,27 @@ class SessionTest(unittest.TestCase):
         self.assert_subject_dropped()
         self.assert_bystander_connected()
 
+    def test_gives_a_connected_borrow_all_user_the_filters_of_a_new_exporter(self):
+        self.api.claims[1]["spec"]["borrowAll"] = True
+        self.driver.sync()
+        exports = {"borrowers": [{"namespace": "app", "subscribe": ["exporter/state"]}]}
+        self.api.claims.append(
+            harness.claim("app", "exporter", topicRoots=["exporter"], publish=["exporter/#"], exports=exports)
+        )
+        self.driver.sync()
+        deadline = time.monotonic() + TIMEOUT
+        while (exporter := self.connect("exporter", self.password("exporter"))).reason != 0:
+            if time.monotonic() > deadline:
+                self.fail("broker refused the exporter:\n" + docker("logs", self.container))
+            time.sleep(0.2)
+        self.assertEqual(self.bystander.subscribe("exporter/#")[0], SUBACK)
+        exporter.publish("exporter/private", b"hidden")
+        exporter.publish("exporter/state", b"on")
+        kind, body = self.bystander.receive()
+        self.assertEqual(kind, PUBLISH)
+        self.assertTrue(body.endswith(b"on"))
+        self.assert_bystander_connected()
+
 
 if __name__ == "__main__":
     unittest.main()

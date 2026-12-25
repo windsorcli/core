@@ -293,6 +293,82 @@ class BorrowTest(unittest.TestCase):
             self.assertEqual(results[("auto", "o")], ("InvalidFilter", message))
 
 
+class BorrowAllTest(unittest.TestCase):
+    def exporter(self, i, namespace="home", **spec):
+        root = "routine-%d" % i
+        exports = grant(namespace, subscribe=[root + "/state"], publish=[root + "/set"])
+        return claim("auto", root, topicRoots=[root], exports=exports, **spec)
+
+    def lines(self, claims, username="home-x"):
+        """Returns the results and the ACL lines of one user."""
+        users, results, _ = resolve(claims)
+        blocks = dict(b.rstrip("\n").split("\n", 1) for b in driver.render_acl(users).split("\n\n") if "\n" in b.rstrip("\n"))
+        return results, blocks.get("user " + username, "").splitlines()
+
+    def test_grants_the_entries_of_every_exporter(self):
+        results, lines = self.lines([self.exporter(i) for i in range(40)] + [claim("home", "x", borrowAll=True)])
+        self.assertEqual(results[("home", "x")], ("Applied", ""))
+        self.assertEqual(
+            sorted(lines),
+            sorted(
+                ["topic read routine-%d/state" % i for i in range(40)]
+                + ["topic write routine-%d/set" % i for i in range(40)]
+            ),
+        )
+
+    def test_leaves_out_a_refused_exporter(self):
+        claims = [self.exporter(0), self.exporter(1, publish=["#"]), claim("home", "x", borrowAll=True)]
+        results, lines = self.lines(claims)
+        self.assertEqual(results[("auto", "routine-1")][0], "InvalidFilter")
+        self.assertEqual(results[("home", "x")], ("Applied", ""))
+        self.assertEqual(lines, ["topic read routine-0/state", "topic write routine-0/set"])
+
+    def test_leaves_out_an_exporter_with_an_uncovered_filter(self):
+        claims = [self.exporter(0), self.exporter(1, subscribe=["nobody/a"]), claim("home", "x", borrowAll=True)]
+        results, lines = self.lines(claims)
+        self.assertEqual(results[("auto", "routine-1")][0], "FilterNotExported")
+        self.assertEqual(results[("home", "x")], ("Applied", ""))
+        self.assertEqual(lines, ["topic read routine-0/state", "topic write routine-0/set"])
+
+    def test_leaves_out_other_namespaces_and_consumer_exports(self):
+        panel = claim("auto", "panel", topicRoots=["panel"], exports={"subscribe": ["panel/#"], "publish": ["panel/set"]})
+        claims = [self.exporter(0), self.exporter(1, namespace="lutron"), panel, claim("home", "x", borrowAll=True)]
+        _, lines = self.lines(claims)
+        self.assertEqual(lines, ["topic read routine-0/state", "topic write routine-0/set"])
+
+    def test_keeps_the_direction_of_a_grant(self):
+        for field, line in (("subscribe", "topic read o/a"), ("publish", "topic write o/a")):
+            owner = claim("auto", "o", topicRoots=["o"], exports=grant("home", **{field: ["o/a"]}))
+            _, lines = self.lines([owner, claim("home", "x", borrowAll=True)])
+            self.assertEqual(lines, [line])
+
+    def test_leaves_out_the_entry_of_the_user_itself(self):
+        owner = claim("home", "x", topicRoots=["o"], borrowAll=True, exports=grant("home", publish=["o/a"]))
+        _, lines = self.lines([owner])
+        self.assertEqual(lines, [])
+
+    def test_does_not_pass_on_a_grant(self):
+        middle = claim("lutron", "m", topicRoots=["m"], borrowAll=True, exports=grant("home", subscribe=["m/a"]))
+        _, lines = self.lines([self.exporter(0, namespace="lutron"), middle, claim("home", "x", borrowAll=True)])
+        self.assertEqual(lines, ["topic read m/a"])
+
+    def test_grants_nothing_without_the_field(self):
+        for spec in ({}, {"borrowAll": False}):
+            results, lines = self.lines([self.exporter(0), claim("home", "x", **spec)])
+            self.assertEqual(results[("home", "x")], ("Applied", ""))
+            self.assertEqual(lines, [])
+
+    def test_keeps_the_rules_for_listed_filters(self):
+        for topic, reason in (("routine-0/state", "Applied"), ("routine-0/other", "FilterNotExported")):
+            results, _ = self.lines([self.exporter(0), claim("home", "x", borrowAll=True, subscribe=[topic])])
+            self.assertEqual(results[("home", "x")][0], reason, topic)
+
+    def test_rejects_a_consumer(self):
+        results, lines = self.lines([self.exporter(0), claim("home", "x", borrowAll=True, consumer=True)])
+        self.assertEqual(results[("home", "x")], ("InvalidFilter", "borrowAll: a consumer cannot borrow"))
+        self.assertEqual(lines, [])
+
+
 class ParseSharedRootsTest(unittest.TestCase):
     def test_drops_blank_and_invalid_roots(self):
         with mock.patch.object(driver, "log"):
@@ -540,6 +616,33 @@ class SyncTest(unittest.TestCase):
         self.driver.sync()
         self.assertEqual(self.reason(2), "FilterNotExported")
         self.assertNotIn("user auto-x", self.acl())
+
+    def test_updates_a_borrow_all_user_when_an_exporter_comes_and_goes(self):
+        self.api.namespaces = self.api.namespaces | {"auto"}
+        exporter = self.api.claims.pop(0)
+        self.api.claims.append(claim("auto", "x", borrowAll=True))
+        self.driver.sync()
+        self.assertEqual(self.reason(1), "Applied")
+        self.assertNotIn("tuya2mqtt", self.acl())
+        password = self.api.password("auto", "mqtt-user-x")
+        self.api.claims.append(exporter)
+        self.driver.sync()
+        self.assertIn("user auto-x\ntopic read tuya2mqtt/#\ntopic write tuya2mqtt/+/+/set\n", self.acl())
+        self.api.claims.pop()
+        self.driver.sync()
+        self.assertEqual(self.reason(1), "Applied")
+        self.assertNotIn("tuya2mqtt", self.acl())
+        self.assert_password_matches("auto-x", password)
+
+    def test_leaves_out_an_exporter_with_a_foreign_secret(self):
+        self.api.namespaces = self.api.namespaces | {"auto"}
+        self.api.claims.append(claim("auto", "x", borrowAll=True))
+        self.api.objects["/api/v1/namespaces/tuya/secrets/mqtt-user-bridge"] = {"metadata": {"labels": {}}}
+        self.driver.sync()
+        self.driver.sync()
+        self.assertEqual(self.reason(0), "SecretConflict")
+        self.assertEqual(self.reason(2), "Applied")
+        self.assertNotIn("tuya2mqtt", self.acl())
 
     def test_waits_for_the_issued_certificate(self):
         self.api.claims[0]["spec"]["auth"] = "certificate"
