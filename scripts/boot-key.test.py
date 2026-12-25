@@ -6,7 +6,9 @@ import tempfile
 import textwrap
 import unittest
 
-MANIFEST = pathlib.Path(__file__).with_name("resourceset.yaml").read_text()
+MANIFEST = (
+    pathlib.Path(__file__).parent.parent / "kustomize/virtualization/resources/kubevirt/vms/resourceset.yaml"
+).read_text()
 PROMPT_BYTES = 1_587_200
 BOOTED_BYTES = 72_527_872
 
