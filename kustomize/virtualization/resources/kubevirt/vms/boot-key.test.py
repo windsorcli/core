@@ -23,6 +23,7 @@ case "$args" in
   *"get pod"*) echo pod/virt-launcher-win ;;
   *" reset "*) echo reset >> "$STATE/calls" ;;
   *domstats*)
+    [ "$STATS_EXIT" = 0 ] || exit "$STATS_EXIT"
     n=$(grep -c KEY_ "$STATE/calls" 2>/dev/null)
     if [ "${n:-0}" -ge "$PASS_AFTER" ]; then bytes=$BOOTED; else bytes=$PROMPT; fi
     printf 'Domain: vms_win\n  block.count=2\n  block.0.rd.bytes=0\n  block.1.rd.bytes=%s\n' "$bytes" ;;
@@ -43,7 +44,7 @@ def script():
 
 
 class BootKeyTest(unittest.TestCase):
-    def run_job(self, age=5, pass_after=3, send_exit=0, booted=BOOTED_BYTES, marked=False):
+    def run_job(self, age=5, pass_after=3, send_exit=0, booted=BOOTED_BYTES, marked=False, stats_exit=0):
         with tempfile.TemporaryDirectory() as root:
             state = pathlib.Path(root)
             for name, body in (("kubectl", KUBECTL), ("date", DATE), ("sleep", "#!/bin/sh\n")):
@@ -53,6 +54,7 @@ class BootKeyTest(unittest.TestCase):
                 (state / "marked").write_text("disk-uid\n")
             env = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}", STATE=root, AGE=str(age),
                        PASS_AFTER=str(pass_after), SEND_EXIT=str(send_exit),
+                       STATS_EXIT=str(stats_exit),
                        PROMPT=str(PROMPT_BYTES), BOOTED=str(booted))
             result = subprocess.run(["sh", "-c", script()], env=env, capture_output=True, text=True)
             calls = (state / "calls").read_text().split() if (state / "calls").exists() else []
@@ -70,6 +72,12 @@ class BootKeyTest(unittest.TestCase):
 
     def test_leaves_a_late_guest_that_already_booted(self):
         self.assertEqual(self.run_job(age=60, pass_after=0), (0, [], True))
+
+    def test_does_not_reset_a_guest_whose_disk_reads_are_unreadable(self):
+        self.assertEqual(self.run_job(age=60, stats_exit=1), (1, [], False))
+
+    def test_presses_keys_for_an_early_guest_whose_disk_reads_are_unreadable(self):
+        self.assertEqual(self.run_job(stats_exit=1), (0, ["KEY_UP"] * 90, True))
 
     def test_leaves_a_guest_that_has_run_for_two_minutes(self):
         self.assertEqual(self.run_job(age=120), (0, [], True))

@@ -262,13 +262,18 @@ spec:
                     kubectl -n $ns exec $pod -c compute -- virsh -c 'qemu+unix:///session?socket=/var/run/libvirt/virtqemud-sock' "$@"
                   }
                   # Disk reads over 32 MiB mean the guest is past the installer prompt.
-                  booted() {
-                    bytes=$(launcher domstats "$dom" --block 2>/dev/null | awk -F= '/rd\.bytes=/ { s += $2 } END { printf "%.0f", s }')
-                    [ "$bytes" -gt 33554432 ]
+                  disk_reads() {
+                    stats=$(launcher domstats "$dom" --block 2>/dev/null) || return 1
+                    echo "$stats" | awk -F= '/rd\.bytes=/ { s += $2 } END { printf "%.0f", s }'
                   }
-                  if booted; then mark; exit; fi
+                  booted() { bytes=$(disk_reads) && [ "$bytes" -gt 33554432 ]; }
                   # The prompt times out after a few seconds, so a Job that starts late resets the guest first.
-                  if [ $age -gt 15 ]; then launcher reset "$dom"; fi
+                  if [ $age -gt 15 ]; then
+                    # Unreadable disk reads fail the Job ahead of the reset.
+                    disk_reads >/dev/null || exit 1
+                    if booted; then mark; exit; fi
+                    launcher reset "$dom"
+                  fi
                   sent=0
                   for i in $(seq 90); do
                     if booted; then sent=1; break; fi
