@@ -196,6 +196,67 @@ cases:
               substitutions:
                 kubevirt_pci_host_devices: '[{"externalResourceProvider": false,"pciVendorSelector": "10de:2571","resourceName": "nvidia.com/GA106_RTX_A2000_12GB"}]'
 
+  - name: device_handoff adds the device-handoff component and the default drain timeout
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *passthrough-cluster
+      virtualization:
+        enabled: true
+        kubevirt:
+          device_handoff:
+            enabled: true
+          host_devices: *default-host-devices
+    expect:
+      flux:
+        - name: virtualization
+          resources:
+            - components:
+                - kubevirt
+                - kubevirt/host-devices
+                - kubevirt/device-handoff
+                - kubevirt/prometheus
+                - cdi
+              substitutions:
+                kubevirt_device_handoff_drain_timeout: 5m
+
+  - name: device_handoff passes drain_timeout to the controller
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *passthrough-cluster
+      virtualization:
+        enabled: true
+        kubevirt:
+          device_handoff:
+            enabled: true
+            drain_timeout: 90s
+          host_devices: *default-host-devices
+    expect:
+      flux:
+        - name: virtualization
+          resources:
+            - substitutions:
+                kubevirt_device_handoff_drain_timeout: 90s
+
+  - name: device_handoff without host_devices fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        kubevirt:
+          device_handoff:
+            enabled: true
+    expectError: true
+
   - name: vms add the vms component and a list with defaults filled in
     values:
       platform: metal

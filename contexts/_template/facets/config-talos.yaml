@@ -491,7 +491,7 @@ config:
       controlplane_patches: >-
         ${map(talos_node_devices.controlplanes,
           'siderolabs/nvidia-container-toolkit-production' in # ? string(talos_devices.nvidia_node_patch) : '')}
-      # Per-position VFIO module, 1 GiB hugepage and CPU manager patches for each node.
+      # Per-position VFIO module and node label, 1 GiB hugepage and CPU manager patches for each node.
       controlplane_tuning: >-
         ${map(talos_node_devices.controlplane_names,
           let n = get(cluster.controlplanes.nodes ?? {}, #) ?? {};
@@ -499,7 +499,8 @@ config:
           let pages = get(n.hugepages ?? {}, '1Gi');
           let cpu = n.cpu_manager;
           map(concat(
-            len(vfio) > 0 ? [{machine: {kernel: {modules: [{name: 'vfio_pci'}, {name: 'vfio_iommu_type1'}]}}}] : [],
+            len(vfio) > 0 ? [{machine: {kernel: {modules: [{name: 'vfio_pci'}, {name: 'vfio_iommu_type1'}]},
+            nodeLabels: {'virtualization.windsorcli.dev/vfio': 'true'}}}] : [],
             pages != nil ? [{machine: {sysfs: fromPairs([['kernel.mm.hugepages.hugepages-1048576kB.nr_hugepages', string(int(pages))]])}}] : [],
             cpu != nil
               ? [{machine: {kubelet: {extraConfig: fromPairs(concat(
@@ -513,7 +514,8 @@ config:
           let pages = get(n.hugepages ?? {}, '1Gi');
           let cpu = n.cpu_manager;
           map(concat(
-            len(vfio) > 0 ? [{machine: {kernel: {modules: [{name: 'vfio_pci'}, {name: 'vfio_iommu_type1'}]}}}] : [],
+            len(vfio) > 0 ? [{machine: {kernel: {modules: [{name: 'vfio_pci'}, {name: 'vfio_iommu_type1'}]},
+            nodeLabels: {'virtualization.windsorcli.dev/vfio': 'true'}}}] : [],
             pages != nil ? [{machine: {sysfs: fromPairs([['kernel.mm.hugepages.hugepages-1048576kB.nr_hugepages', string(int(pages))]])}}] : [],
             cpu != nil
               ? [{machine: {kubelet: {extraConfig: fromPairs(concat(

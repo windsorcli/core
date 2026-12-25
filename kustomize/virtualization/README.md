@@ -91,6 +91,26 @@ flux:
           kubevirt_pci_host_devices: '[{"pciVendorSelector": "10de:2571", "resourceName": "nvidia.com/GA106_RTX_A2000_12GB", "externalResourceProvider": false}]'
 ```
 
+### Device handoff between workloads and VMs
+
+```yaml
+flux:
+  - name: virtualization
+    install:
+      components:
+        - kubevirt
+        - cdi
+    resources:
+      - components:
+          - kubevirt
+          - kubevirt/host-devices
+          - kubevirt/device-handoff
+          - cdi
+        substitutions:
+          kubevirt_pci_host_devices: '[{"pciVendorSelector": "10de:2571", "resourceName": "nvidia.com/GA106_RTX_A2000_12GB", "externalResourceProvider": false}]'
+          kubevirt_device_handoff_drain_timeout: 5m
+```
+
 ### Virtual machines
 
 ```yaml
@@ -118,12 +138,15 @@ flux:
 - If a DataVolume stays in `WaitForFirstConsumer`, start a VM that uses it. CDI imports into a `WaitForFirstConsumer` StorageClass only after a pod consumes the claim.
 - If a VM's disk size, storage class, or source changes, CDI rejects the DataVolume update and the `vms` ResourceSet fails. Restore the old value.
 - If a root disk with a source stays pending, run `kubectl describe datavolume <name>-root`. CDI waits for the source claim to exist and be unused, and refuses a disk smaller than the source.
+- If a VM stays pending on a host device with `device_handoff` enabled, read the node's Events in `default` for `DeviceGroupRefused` or `DeviceDrainTimeout`.
 - virt-operator schedules only on control-plane nodes.
 
 ## Security
 
 - `system-virtualization` runs at the `privileged` Pod Security level, because virt-handler runs privileged and mounts host paths.
 - Both operators get cluster-wide RBAC from their upstream manifests.
+- The `device-handoff` DaemonSet runs privileged with the host PID namespace, and its ServiceAccount can evict any pod. A ValidatingAdmissionPolicy limits its Node writes to the `nvidia.com/gpu.deploy.operands` and `virtualization.windsorcli.dev/operands-owner` labels on its own node.
+- `device-handoff` does not check for mounted filesystems or active network interfaces before it takes a device away from the host.
 - The `windows-answers` Secret holds the `localadmin` password in clear text, and a VM that mounts it shows the password to its guest.
 - The blueprint adds no route for a VM console or the CDI upload proxy. Reach them with `virtctl` through the Kubernetes API.
 - A guest port is reachable from outside the cluster only when its VM entry lists it in `ports`, which creates a LoadBalancer Service with no source address filter.
@@ -133,6 +156,7 @@ flux:
 | Name | Required when | Effect |
 |---|---|---|
 | `kubevirt_pci_host_devices` | `kubevirt/host-devices` is enabled | JSON list of the PCI devices that VMs can request. |
+| `kubevirt_device_handoff_drain_timeout` | optional with `kubevirt/device-handoff` | Longest wait for processes to release a device (default `5m`). |
 | `kubevirt_vms` | `kubevirt/vms` is enabled | JSON list of VMs. Each entry MUST set every field in the recipe, with `""`, `[]`, or `{}` for an unused one. |
 
 ## Components
@@ -172,6 +196,12 @@ Sets `useEmulation`, so guests run in QEMU software emulation on nodes without K
 _Enabled when `virtualization.kubevirt.host_devices` has an entry._
 
 Turns on the `HostDevices` feature gate and lists the PCI devices in `permittedHostDevices`. virt-handler offers a listed device to VMs while the device is bound to `vfio-pci` on its node.
+
+### `resources/kubevirt/device-handoff`
+
+_Enabled when `virtualization.kubevirt.device_handoff.enabled: true`._
+
+A DaemonSet on nodes labelled `virtualization.windsorcli.dev/vfio: "true"` that binds each listed device to `vfio-pci` while a VM requests it, and returns it to its host driver afterward. It comes with its ServiceAccount, RBAC, and ValidatingAdmissionPolicy.
 
 ### `resources/kubevirt/cpu-manager`
 

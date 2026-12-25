@@ -1,0 +1,92 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: device-handoff
+  namespace: system-virtualization
+  labels:
+    app.kubernetes.io/name: device-handoff
+  annotations:
+    checkov.io/skip1: CKV_K8S_16=Binds PCI devices through sysfs
+    checkov.io/skip2: CKV_K8S_17=Reads which host processes hold a device
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: device-handoff
+  updateStrategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: device-handoff
+    spec:
+      serviceAccountName: device-handoff
+      automountServiceAccountToken: false
+      priorityClassName: windsorcli-platform-critical
+      # Finds the host processes that hold a device file, and runs the host's nvidia-smi.
+      hostPID: true
+      nodeSelector:
+        virtualization.windsorcli.dev/vfio: "true"
+      tolerations:
+        - operator: Exists
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: handoff
+          # artifact: type=image name=cgr.dev/chainguard/python
+          image: cgr.dev/chainguard/python:latest@sha256:e4f5806c31dcca9ad007ed4a938c2631db164e0e8947a20e086607ca772c668f
+          command:
+            - python3
+            - /handoff/handoff.py
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            # A block scalar, so Flux substitutes the JSON into a string.
+            - name: HOST_DEVICES
+              value: |
+                ${kubevirt_pci_host_devices:=[]}
+            - name: DRAIN_TIMEOUT
+              value: "${kubevirt_device_handoff_drain_timeout:=5m}"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            # Binds PCI devices through sysfs.
+            privileged: true
+            runAsUser: 0
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: handoff
+              mountPath: /handoff
+              readOnly: true
+            - name: kube-api-access
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+      volumes:
+        - name: handoff
+          configMap:
+            name: device-handoff
+        - name: kube-api-access
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3607
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt

@@ -11,6 +11,9 @@ when: virtualization.enabled == true
 requires:
   - when: platform == 'docker' && virtualization.kubevirt.emulation != true
     message: "virtualization.enabled on platform docker needs virtualization.kubevirt.emulation: true"
+  - when: >-
+      virtualization.kubevirt.device_handoff.enabled == true && len(virtualization.kubevirt.host_devices ?? []) == 0
+    message: "virtualization.kubevirt.device_handoff.enabled: true needs virtualization.kubevirt.host_devices."
   - when: virtualization.kubevirt.cdi == false && len(virtualization.vms ?? {}) > 0
     message: "virtualization.vms needs virtualization.kubevirt.cdi: true."
   - when: >-
@@ -137,6 +140,7 @@ flux:
           - kubevirt
           - "${virtualization.kubevirt.emulation == true ? 'kubevirt/emulation' : ''}"
           - "${len(virtualization.kubevirt.host_devices ?? []) > 0 ? 'kubevirt/host-devices' : ''}"
+          - "${virtualization.kubevirt.device_handoff.enabled == true ? 'kubevirt/device-handoff' : ''}"
           - "${any(values(virtualization.vms ?? {}), #.cpu.dedicated == true) ? 'kubevirt/cpu-manager' : ''}"
           - "${len(virtualization.vms ?? {}) > 0 ? 'kubevirt/vms' : ''}"
           - "${telemetry.metrics.enabled ? 'kubevirt/prometheus' : ''}"
@@ -144,6 +148,7 @@ flux:
         substitutions:
           kubevirt_pci_host_devices: ${virtualization_effective.pci_host_devices}
           kubevirt_vms: ${virtualization_effective.vms}
+          kubevirt_device_handoff_drain_timeout: ${virtualization.kubevirt.device_handoff.drain_timeout ?? '5m'}
         # Ready once KubeVirt and CDI report Available.
         healthCheckExprs:
           - apiVersion: kubevirt.io/v1

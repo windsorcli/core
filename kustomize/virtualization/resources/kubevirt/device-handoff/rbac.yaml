@@ -1,0 +1,81 @@
+# The admission policy narrows the node patch to one label on the pod's own node.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: virtualization-device-handoff
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [pods/eviction]
+    verbs: [create]
+  - apiGroups: [kubevirt.io]
+    resources: [virtualmachineinstances]
+    verbs: [list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: virtualization-device-handoff
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: virtualization-device-handoff
+subjects:
+  - kind: ServiceAccount
+    name: device-handoff
+    namespace: system-virtualization
+---
+# Deletes the virt-handler pod of the node.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: device-handoff
+  namespace: system-virtualization
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: device-handoff
+  namespace: system-virtualization
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: device-handoff
+subjects:
+  - kind: ServiceAccount
+    name: device-handoff
+    namespace: system-virtualization
+---
+# Node Events are in the default namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: virtualization-device-handoff
+  namespace: default
+rules:
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: virtualization-device-handoff
+  namespace: default
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: virtualization-device-handoff
+subjects:
+  - kind: ServiceAccount
+    name: device-handoff
+    namespace: system-virtualization

@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - service-account.yaml
+  - rbac.yaml
+  - admission-policy.yaml
+  - daemonset.yaml
+configMapGenerator:
+  - name: device-handoff
+    namespace: system-virtualization
+    files:
+      - handoff.py
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled

@@ -986,6 +986,8 @@ cases:
                       modules:
                       - name: vfio_pci
                       - name: vfio_iommu_type1
+                    nodeLabels:
+                      virtualization.windsorcli.dev/vfio: "true"
                   ---
                   machine:
                     sysfs:

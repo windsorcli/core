@@ -283,9 +283,36 @@ cluster:
 
 `devices.vfio` lists PCI vendor and device ids, and loads the `vfio_pci` and `vfio_iommu_type1` kernel modules on the node. Each `virtualization.kubevirt.host_devices` entry gives one of those ids a *resource name*, and a virtual machine's `host_devices` requests devices by that name. The listing shows only the keys that passthrough adds, so keep the rest of the `win11` entry and the node. The node also needs its IOMMU turned on in the firmware.
 
-### Bind the devices
+### Let the cluster move the devices
 
-A device stays with its normal driver until you bind it to `vfio-pci`. Stop every workload that uses it first, because the unbind waits for them. Open a privileged shell on the node.
+A device stays with its normal driver until something binds it to `vfio-pci`. When a container workload such as a model server uses the same graphics card as a virtual machine, `virtualization.kubevirt.device_handoff` makes the move each time the virtual machine starts and stops.
+
+```yaml
+virtualization:
+  kubevirt:
+    device_handoff:
+      enabled: true
+      drain_timeout: 5m
+```
+
+Windsor labels each node that sets `devices.vfio` with `virtualization.windsorcli.dev/vfio: "true"` and runs a controller on it. The controller manages only the devices whose id is a `selector` in `virtualization.kubevirt.host_devices`, so declare every function of a card, including its audio function.
+
+When a virtual machine instance requests one of those resources on the node, the controller takes the device's whole IOMMU group. For an NVIDIA card it sets the node label `nvidia.com/gpu.deploy.operands=false`, evicts the pods that request `nvidia.com/gpu`, and turns off persistence mode. It then waits for processes to close the device files, binds the group to `vfio-pci`, and restarts `virt-handler` on the node so the node advertises the resource. After the last virtual machine that requests the device stops, the controller returns the group to its normal drivers and restores the NVIDIA components. It restores the label only when it set it, and marks that with the node label `virtualization.windsorcli.dev/operands-owner`, so a `nvidia.com/gpu.deploy.operands=false` label that you set stays.
+
+> [!WARNING]
+> Starting a virtual machine that requests an NVIDIA card evicts every pod on the node that requests `nvidia.com/gpu`, including pods that use a second card.
+
+The controller waits only for processes that hold a device file open. It does not check for mounted filesystems or active network interfaces, so do not list a disk or network controller in `host_devices` while the node uses it.
+
+The controller records an Event on the node when it cannot finish a move. `DeviceGroupRefused` means the IOMMU group holds a device that has a driver and is not in `host_devices`. `DeviceDrainTimeout` means a process still held the device after `drain_timeout`, and the controller undid the move. `DeviceReturnFailed` means the device did not bind back to its driver and remains on `vfio-pci`.
+
+```bash
+windsor exec -- kubectl get events -n default --field-selector involvedObject.kind=Node
+```
+
+### Bind the devices by hand
+
+Without `device_handoff`, you bind each device yourself. Stop every workload that uses it first, because the unbind waits for them. Open a privileged shell on the node.
 
 ```bash
 windsor exec -- kubectl -n system-virtualization debug node/worker-1 -it --profile=sysadmin --image=busybox
@@ -370,6 +397,7 @@ Windsor rejects these combinations when it validates the configuration:
 - `virtualization.vms` with `virtualization.kubevirt.cdi: false`, because the root disk is a CDI volume.
 - A virtual machine `host_devices` entry that is not a `resource` in `virtualization.kubevirt.host_devices`.
 - A `virtualization.kubevirt.host_devices` `selector` that no node lists in `devices.vfio`.
+- `virtualization.kubevirt.device_handoff.enabled` with no `virtualization.kubevirt.host_devices`.
 - On platform `metal`, a virtual machine `node` that is not a declared node's hostname.
 - A virtual machine `namespace` that starts with `kube-` or `system-`.
 - `os: windows` without `virtualization.windows.password`, unless the entry sets `sysprep.secret`.

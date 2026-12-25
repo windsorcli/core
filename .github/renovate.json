@@ -30,6 +30,11 @@
       "minimumReleaseAge": "7 days"
     },
     {
+      "description": "Take Chainguard Python digests without the release age wait, since cgr.dev has no release timestamps",
+      "matchPackageNames": ["cgr.dev/chainguard/python"],
+      "minimumReleaseAge": null
+    },
+    {
       "description": "Keep Terraform on the 1.12 line for OpenTofu compatibility; allow 1.12.x patches, block 1.13+",
       "matchPackageNames": ["hashicorp/terraform"],
       "allowedVersions": "<1.13"
