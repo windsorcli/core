@@ -240,6 +240,7 @@
       "description": "Review patched dashboards by hand, since a patch addresses panels by array index",
       "matchFileNames": ["vendor.yaml"],
       "matchPackageNames": [
+        "cilium/cilium",
         "cloudnative-pg/grafana-dashboards",
         "envoyproxy/gateway",
         "keycloak/keycloak-grafana-dashboard",

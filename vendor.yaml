@@ -132,7 +132,7 @@ files:
 
   - name: cilium-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/cilium
-    # renovate: datasource=github-releases depName=cilium/cilium versioning=semver
+    # renovate: datasource=github-releases depName=cilium/cilium package=cilium/cilium
     version: v1.16.19
     files:
       - name: cilium-dashboard.json
