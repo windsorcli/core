@@ -53,20 +53,31 @@ spec:
                 name: e2e-policy
                 labels:
                   policy.windsorcli.dev/managed: 'true'
-        - script:
-            content: |
-              for i in $(seq 1 30); do
-                if out=$(kubectl run unpinned -n e2e-policy --image=registry.invalid/unpinned:1 --restart=Never 2>&1); then
-                  kubectl delete pod unpinned -n e2e-policy --wait=false
-                  sleep 5
-                else
-                  echo "$out" | grep -q 'SHA256 digest' && exit 0
-                  echo "$out"
-                  exit 1
-                fi
-              done
-              echo "pod without a digest was admitted"
-              exit 1
+        - assert:
+            resource:
+              apiVersion: policies.kyverno.io/v1
+              kind: ValidatingPolicy
+              metadata:
+                name: require-image-digest
+              status:
+                conditionStatus:
+                  ready: true
+        - create:
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                name: unpinned
+                namespace: e2e-policy
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: unpinned
+                    image: registry.invalid/unpinned:1
+            expect:
+              - check:
+                  ($error != null): true
+                  (contains($error, 'SHA256 digest')): true
       catch:
         - events:
             namespace: system-policy

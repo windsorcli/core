@@ -47,19 +47,25 @@ spec:
     # Reading /etc/shadow in a container matches the default rule "Read sensitive file untrusted".
     - name: alert-logged
       try:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                name: shadow-read
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: shadow-read
+                    image: busybox:1.37
+                    command: [cat, /etc/shadow]
         - script:
             timeout: 2m
             content: |
-              kubectl run shadow-read -n "$NAMESPACE" --image=busybox:1.37 --restart=Never \
-                --command -- cat /etc/shadow
-              for i in $(seq 1 30); do
-                if kubectl logs -n system-security ds/falco --tail=-1 | grep '"rule":"Read sensitive file untrusted"' | grep -q shadow-read; then
-                  exit 0
-                fi
+              until kubectl logs -n system-security ds/falco --tail=-1 |
+                grep '"rule":"Read sensitive file untrusted"' | grep -q shadow-read; do
                 sleep 2
               done
-              echo "no Falco alert for shadow-read" >&2
-              exit 1
       catch:
         - podLogs:
             namespace: system-security

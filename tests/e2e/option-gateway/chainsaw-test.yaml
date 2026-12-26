@@ -18,10 +18,18 @@ spec:
               status:
                 (conditions[?type == 'Accepted']):
                   - status: 'True'
-        - script:
-            content: |
-              class=$(kubectl get gateway internal -n system-gateway -o jsonpath='{.spec.gatewayClassName}')
-              kubectl get gatewayclass "$class" -o jsonpath='{.status.conditions[?(@.type=="Accepted")].status}' | grep -qx True
+        - assert:
+            bindings:
+              - name: class
+                value: (x_k8s_get($client, 'gateway.networking.k8s.io/v1', 'Gateway', 'system-gateway', 'internal').spec.gatewayClassName)
+            resource:
+              apiVersion: gateway.networking.k8s.io/v1
+              kind: GatewayClass
+              metadata:
+                name: ($class)
+              status:
+                (conditions[?type == 'Accepted']):
+                  - status: 'True'
       catch:
         - describe:
             apiVersion: gateway.networking.k8s.io/v1
@@ -123,13 +131,10 @@ spec:
                 parents:
                   - (conditions[?type == 'Accepted']):
                       - status: 'True'
-        - script:
-            content: |
-              kubectl get svc -n system-gateway -o json | jq -j '[.items[] | select((.metadata.name | test("^(envoy|cilium-gateway)-")) and any(.spec.ports[]?; .port == 443))][0].spec.clusterIP'
-            outputs:
-              - name: envoy_ip
-                value: ($stdout)
         - apply:
+            bindings:
+              - name: envoy_ip
+                value: (x_k8s_list($client, 'v1', 'Service', 'system-gateway').items[?regex_match('^(envoy|cilium-gateway)-', metadata.name) && spec.ports[?port == `443`]] | [0].spec.clusterIP)
             resource:
               apiVersion: batch/v1
               kind: Job
@@ -195,9 +200,21 @@ spec:
             namespace: e2e-gateway
         - events:
             namespace: e2e-gateway
-        - script:
-            content: |
-              kubectl logs -n e2e-gateway -l job-name=client --tail=50
-              kubectl get gateway internal -n system-gateway -o jsonpath='{.status}{"\n"}'
-              kubectl get svc -n system-gateway -o wide
-              kubectl get pods -n system-gateway -o wide
+        - podLogs:
+            namespace: e2e-gateway
+            selector: job-name=client
+            tail: 50
+        - get:
+            apiVersion: gateway.networking.k8s.io/v1
+            kind: Gateway
+            name: internal
+            namespace: system-gateway
+            format: yaml
+        - get:
+            apiVersion: v1
+            kind: Service
+            namespace: system-gateway
+        - get:
+            apiVersion: v1
+            kind: Pod
+            namespace: system-gateway
