@@ -17,7 +17,7 @@ files:
 
   - name: envoy-gateway
     # renovate: datasource=github-releases depName=envoyproxy/gateway package=envoyproxy/gateway
-    version: 1.10.0
+    version: 1.10.1
     url: https://github.com/envoyproxy/gateway/releases/download/v${version}/envoy-gateway-crds.yaml
     dest: kustomize/crds/envoy-gateway-${version}/envoy-gateway-${version}.yaml
     component: true
