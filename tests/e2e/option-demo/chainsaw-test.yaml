@@ -52,16 +52,65 @@ spec:
     # CloudNativePG generates the app credential in the demo-cluster-app Secret.
     - name: app-credential-queries
       try:
-        - script:
-            content: |
-              ns=demo-database
-              user=$(kubectl get secret demo-cluster-app -n $ns -o jsonpath='{.data.username}' | base64 -d)
-              pass=$(kubectl get secret demo-cluster-app -n $ns -o jsonpath='{.data.password}' | base64 -d)
-              db=$(kubectl get secret demo-cluster-app -n $ns -o jsonpath='{.data.dbname}' | base64 -d)
-              pod=$(kubectl get pod -n $ns -l cnpg.io/cluster=demo-cluster,cnpg.io/instanceRole=primary -o jsonpath='{.items[0].metadata.name}')
-              out=$(kubectl exec -n $ns "$pod" -c postgres -- env PGPASSWORD="$pass" \
-                psql -h demo-cluster-rw -U "$user" -d "$db" -tAc 'select 1 + 1')
-              test "$out" = 2
+        - apply:
+            bindings:
+              - name: pg_image
+                value: (x_k8s_get($client, 'postgresql.cnpg.io/v1', 'Cluster', 'demo-database', 'demo-cluster').status.image)
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: query
+                namespace: demo-database
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    automountServiceAccountToken: false
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 26
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: query
+                        image: ($pg_image)
+                        command:
+                          - /bin/sh
+                          - -ec
+                          - 'test "$(psql -tAc "select 1 + 1")" = 2'
+                        env:
+                          - name: PGHOST
+                            value: demo-cluster-rw
+                          - name: PGUSER
+                            valueFrom:
+                              secretKeyRef:
+                                name: demo-cluster-app
+                                key: username
+                          - name: PGPASSWORD
+                            valueFrom:
+                              secretKeyRef:
+                                name: demo-cluster-app
+                                key: password
+                          - name: PGDATABASE
+                            valueFrom:
+                              secretKeyRef:
+                                name: demo-cluster-app
+                                key: dbname
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          capabilities:
+                            drop: [ALL]
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: query
+                namespace: demo-database
+              status:
+                succeeded: 1
       catch:
         - describe:
             apiVersion: v1
@@ -69,3 +118,7 @@ spec:
             namespace: demo-database
         - events:
             namespace: demo-database
+        - podLogs:
+            namespace: demo-database
+            selector: job-name=query
+            tail: 20

@@ -66,13 +66,51 @@ spec:
               status:
                 (conditions[?type == 'Ready']):
                   - status: 'True'
-        - script:
-            content: |
-              set -eu
-              d=$(mktemp -d)
-              kubectl get secret e2e-private-ca-tls -n "$NAMESPACE" -o jsonpath='{.data.tls\.crt}' | base64 -d > "$d/tls.crt"
-              kubectl get secret e2e-private-ca-tls -n "$NAMESPACE" -o jsonpath='{.data.ca\.crt}' | base64 -d > "$d/ca.crt"
-              openssl verify -CAfile "$d/ca.crt" "$d/tls.crt"
+        - apply:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: verify
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    automountServiceAccountToken: false
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65532
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: verify
+                        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                        command:
+                          - openssl
+                          - verify
+                          - -CAfile
+                          - /tls/ca.crt
+                          - /tls/tls.crt
+                        volumeMounts:
+                          - name: tls
+                            mountPath: /tls
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          capabilities:
+                            drop: [ALL]
+                    volumes:
+                      - name: tls
+                        secret:
+                          secretName: e2e-private-ca-tls
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: verify
+              status:
+                succeeded: 1
       catch:
         - describe:
             apiVersion: cert-manager.io/v1
@@ -104,13 +142,17 @@ spec:
                 name: cluster-ca
                 namespace: e2e-private-ca-trust
               (contains(data."ca.crt", 'BEGIN CERTIFICATE')): true
-        - script:
-            content: |
-              set -eu
-              fp() { openssl x509 -noout -fingerprint -sha256; }
-              issued=$(kubectl get secret e2e-private-ca-tls -n "$NAMESPACE" -o jsonpath='{.data.ca\.crt}' | base64 -d | fp)
-              bundled=$(kubectl get configmap cluster-ca -n e2e-private-ca-trust -o jsonpath='{.data.ca\.crt}' | fp)
-              [ "$issued" = "$bundled" ]
+        - assert:
+            bindings:
+              - name: issued
+                value: (x_k8s_get($client, 'v1', 'Secret', $namespace, 'e2e-private-ca-tls').data."ca.crt")
+            resource:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: cluster-ca
+                namespace: e2e-private-ca-trust
+              (trim_space(data."ca.crt") == trim_space(base64_decode($issued))): true
       catch:
         - describe:
             apiVersion: trust.cert-manager.io/v1alpha1
