@@ -119,10 +119,10 @@ read_source() {
 
 # tag_image <file> <repository> adds an artifact tag above each image line of the repository.
 tag_image() {
-  awk -v ref="$2:" '
+  awk -v ref="$2:" -v name="$2" '
     /^ *(- )?image:/ && index($0, ref) {
       match($0, /^ */)
-      print substr($0, 1, RLENGTH) "# artifact: type=image"
+      print substr($0, 1, RLENGTH) "# artifact: type=image name=" name
       found = 1
     }
     { print }

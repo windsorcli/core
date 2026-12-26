@@ -216,6 +216,9 @@ tasks:
   docs:terraform:
     desc: Generate the Inputs/Outputs/Resources tables inside every terraform/<module>/README.md via terraform-docs, the terraform/README.md umbrella index, and each category's Modules list
     silent: true
+    vars:
+      # artifact: type=image name=quay.io/terraform-docs/terraform-docs
+      TERRAFORM_DOCS_IMAGE: quay.io/terraform-docs/terraform-docs:0.20.0@sha256:37329e2dc2518e7f719a986a3954b10771c3fe000f50f83fd4d98d489df2eae2
     cmds:
       - cmd: |
           find terraform -type d -exec test -e '{}/main.tf' -a -e '{}/variables.tf' \; -print | while read -r dir; do
@@ -223,7 +226,7 @@ tasks:
               continue
             fi
             echo "Generating docs for $dir"
-            docker run --rm -v "$(pwd):/src" -w "/src/$dir" quay.io/terraform-docs/terraform-docs:0.20.0@sha256:37329e2dc2518e7f719a986a3954b10771c3fe000f50f83fd4d98d489df2eae2 markdown table --output-file README.md --output-mode inject .
+            docker run --rm -v "$(pwd):/src" -w "/src/$dir" {{.TERRAFORM_DOCS_IMAGE}} markdown table --output-file README.md --output-mode inject .
           done
       - scripts/umbrella-index.sh terraform
       - scripts/terraform-module-index.sh

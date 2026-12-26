@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Locks the packages in images/<name>, then sets VERSION and the tag and digest in each kustomize/ and terraform/ reference.
+# Locks the packages in images/<name>, then sets VERSION and the tag and digest in each kustomize/, terraform/ and tests/ reference.
 # A wrapper per image sets IMAGE_NAME and VERSION_PACKAGE, the package whose upstream version the tag follows.
 #
 #   <wrapper>             lock the packages, then write the tag and digest
@@ -21,7 +21,7 @@ VERSION_FILE="$IMAGE_DIR/VERSION"
 IMAGE="ghcr.io/windsorcli/$NAME"
 IMAGE_RE="ghcr\\.io/windsorcli/${NAME//./\\.}"
 REF_RE="${IMAGE_RE}:[0-9A-Za-z._-]+@sha256:[0-9a-f]{64}"
-SEARCH_DIRS="kustomize terraform"
+SEARCH_DIRS="kustomize terraform tests"
 MODE="${1:-}"
 
 work=$(mktemp -d)

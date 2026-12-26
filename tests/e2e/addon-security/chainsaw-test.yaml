@@ -57,6 +57,7 @@ spec:
                 restartPolicy: Never
                 containers:
                   - name: shadow-read
+                    # artifact: type=image name=busybox
                     image: busybox:1.37
                     command: [cat, /etc/shadow]
         - apply:

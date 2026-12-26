@@ -235,7 +235,7 @@ resource "incus_instance" "git" {
   depends_on = [incus_network.main]
   name       = replace("git.${local.domain_name}", ".", "-")
   type       = "container"
-  # renovate: datasource=github-releases depName=windsorcli/git-livereload
+  # renovate: datasource=github-releases depName=windsorcli/git-livereload package=windsorcli/git-livereload
   image = "ghcr:windsorcli/git-livereload:v0.2.2"
   config = merge(
     {
