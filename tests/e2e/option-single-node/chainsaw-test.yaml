@@ -33,6 +33,7 @@ spec:
             namespace: system-gitops
         - podLogs:
             namespace: system-pki
+            selector: '!chainsaw'
             tail: 100
         - podLogs:
             namespace: system-gitops

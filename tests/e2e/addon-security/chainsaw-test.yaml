@@ -43,6 +43,7 @@ spec:
             namespace: system-security
         - podLogs:
             namespace: system-security
+            selector: '!chainsaw'
             tail: 100
     # Reading /etc/shadow in a container matches the default rule "Read sensitive file untrusted".
     - name: alert-logged
@@ -57,6 +58,7 @@ spec:
                 restartPolicy: Never
                 containers:
                   - name: shadow-read
+                    # artifact: type=image name=busybox
                     image: busybox:1.37
                     command: [cat, /etc/shadow]
         - apply:
@@ -141,4 +143,5 @@ spec:
             tail: 20
         - podLogs:
             namespace: system-security
+            selector: '!chainsaw'
             tail: 100

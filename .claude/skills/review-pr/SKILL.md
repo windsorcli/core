@@ -84,6 +84,7 @@ For every changed facet or kustomize component:
 - For a new `when:` condition, is there a test case that verifies it gates correctly (both true and false branches)?
 - For a new conditional component, is there a test case for each branch?
 - For a schema addition, is the new field exercised in at least one test?
+- Does the diff add a `scripts/test-*.sh` file or a `script:` step in `tests/e2e/`? Cluster behavior MUST be tested with native Chainsaw steps.
 - Run the tests and report failures:
 
 ```

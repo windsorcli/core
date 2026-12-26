@@ -57,6 +57,11 @@ Good:
 # the windsorcli.dev/cluster tag the IAM role's condition requires.
 ```
 
+# Tests
+
+- A test of behavior on a cluster MUST be a Chainsaw step in `tests/e2e/`, not a shell script.
+- A test that no CI leg can run on a cluster MUST stay a `promtool` or Python test with a `Taskfile.yaml` task.
+
 # Commits
 
 - The subject line MUST be a short imperative sentence (Conventional Commits format, as already used in this repo's history).

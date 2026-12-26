@@ -23,6 +23,7 @@ spec:
             namespace: system-csi
         - podLogs:
             namespace: system-csi
+            selector: '!chainsaw'
             tail: 100
     - name: pvc-binds
       try:
@@ -53,6 +54,7 @@ spec:
                     type: RuntimeDefault
                 containers:
                   - name: sleep
+                    # artifact: type=image name=docker.io/openebs/linux-utils
                     image: docker.io/openebs/linux-utils:4.6.0@sha256:a3043d266b1c06fb42377ced0c3fc190c66e1e83ae1efda7670ed73feb4ede14
                     command:
                       - sleep
@@ -98,4 +100,5 @@ spec:
             namespace: system-csi
         - podLogs:
             namespace: system-csi
+            selector: '!chainsaw'
             tail: 100

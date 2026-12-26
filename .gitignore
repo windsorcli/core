@@ -19,12 +19,11 @@ contexts/**/.gcp/
 # Python bytecode cache from crossplane composition function tooling
 **/__pycache__/
 
-# scripts/test-prometheus-rules.sh promtool scratch output
+# promtool rule files rendered by task test:prometheus-rules
 **/.rendered-rule.yml
 
-# scripts/test-composition-functions.sh extraction scratch output
-**/.rendered-composition.py
-__pycache__/
+# manifests rendered by Chainsaw tests
+tests/e2e/**/*.rendered.yaml
 
 # IDE user config
 .cursor/

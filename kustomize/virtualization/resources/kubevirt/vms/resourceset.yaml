@@ -59,7 +59,7 @@ spec:
           requests:
             storage: << inputs.diskSize | quote >>
     <<- range $i, $cdrom := inputs.cdroms >>
-    <<- if hasKey $cdrom "url" >>
+    <<- if or (hasKey $cdrom "url") (hasKey $cdrom "upload") >>
     ---
     apiVersion: cdi.kubevirt.io/v1beta1
     kind: DataVolume
@@ -70,8 +70,12 @@ spec:
         fluxcd.controlplane.io/prune: disabled
     spec:
       source:
+        <<- if hasKey $cdrom "url" >>
         http:
           url: << $cdrom.url | quote >>
+        <<- else >>
+        upload: {}
+        <<- end >>
       storage:
         accessModes:
           - ReadWriteOnce
@@ -123,12 +127,17 @@ spec:
                 <<- range until (len inputs.cdroms) >>
                 - name: cdrom-<< . >>
                   bootOrder: << add . 2 >>
+                  <<- if inputs.cdromBus >>
+                  cdrom:
+                    bus: << inputs.cdromBus | quote >>
+                  <<- else >>
                   cdrom: {}
+                  <<- end >>
                 <<- end >>
                 <<- if inputs.sysprepSecret >>
                 - name: sysprep
                   cdrom:
-                    bus: sata
+                    bus: << inputs.cdromBus | default "sata" >>
                 <<- end >>
               interfaces:
                 - name: default
@@ -152,7 +161,7 @@ spec:
               <<- if hasKey $cdrom "image" >>
               containerDisk:
                 image: << $cdrom.image | quote >>
-              <<- else if hasKey $cdrom "url" >>
+              <<- else if or (hasKey $cdrom "url") (hasKey $cdrom "upload") >>
               dataVolume:
                 name: << printf "%s-cdrom-%d" inputs.name $i | quote >>
               <<- else >>

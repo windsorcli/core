@@ -126,7 +126,7 @@ flux:
           - kubevirt/vms
           - cdi
         substitutions:
-          kubevirt_vms: '[{"name": "demo", "namespace": "vms", "node": "worker-1", "cores": 2, "dedicated": false, "memory": "4Gi", "hugepages": "", "preference": "", "diskSize": "20Gi", "storageClass": "", "diskSource": {}, "runStrategy": "Always", "bootKey": false, "cdroms": [], "hostDevices": [], "ports": [], "serviceAnnotations": {}, "sysprepSecret": ""}]'
+          kubevirt_vms: '[{"name": "demo", "namespace": "vms", "node": "worker-1", "cores": 2, "dedicated": false, "memory": "4Gi", "hugepages": "", "preference": "", "diskSize": "20Gi", "storageClass": "", "diskSource": {}, "runStrategy": "Always", "bootKey": false, "cdromBus": "", "cdroms": [], "hostDevices": [], "ports": [], "serviceAnnotations": {}, "sysprepSecret": ""}]'
 ```
 
 ## Operations
@@ -213,7 +213,7 @@ Turns on the `CPUManager` feature gate. virt-handler then labels the nodes whose
 
 _Enabled when `virtualization.vms` has an entry._
 
-A Flux Operator `ResourceSet` that creates a namespace, a `<name>-root` DataVolume (blank, or filled from `diskSource`), a `<name>-cdrom-<n>` DataVolume for each `cdroms` entry with a `url`, and a `VirtualMachine` with the VM's `runStrategy` (default `Always`) for each VM. A VM with `ports` also gets a `LoadBalancer` Service named after it, which selects the VM's pod. A VM with a `sysprepSecret` also gets a CD-ROM built from that Secret, which holds a Windows answer file. For a VM with `os: windows` and no `sysprep.secret`, Windsor writes the file into the Secret `windows-answers` in `vms`. A VM with `os: windows`, a blank root disk and a start-on-apply `runStrategy` also gets a `<name>-boot-key` Job, with a ServiceAccount, Role and RoleBinding, that sends the up arrow to the guest until it passes the installer's boot prompt, for at most 90 presses. The Job then records the root disk's UID in a `<name>-boot-key` ConfigMap, and later runs exit while that ConfigMap matches the disk. Removing a VM deletes its `VirtualMachine` and keeps its root disk and namespace.
+A Flux Operator `ResourceSet` that creates a namespace, a `<name>-root` DataVolume (blank, or filled from `diskSource`), a `<name>-cdrom-<n>` DataVolume for each `cdroms` entry with a `url` or `upload`, and a `VirtualMachine` with the VM's `runStrategy` (default `Always`) for each VM. An `upload` DataVolume holds the VM until `virtctl image-upload` fills it. A VM with `ports` also gets a `LoadBalancer` Service named after it, which selects the VM's pod. A VM with a `sysprepSecret` also gets a CD-ROM built from that Secret, which holds a Windows answer file. For a VM with `os: windows` and no `sysprep.secret`, Windsor writes the file into the Secret `windows-answers` in `vms`. A VM with `os: windows`, a blank root disk and a start-on-apply `runStrategy` also gets a `<name>-boot-key` Job, with a ServiceAccount, Role and RoleBinding, that sends the up arrow to the guest until it passes the installer's boot prompt, for at most 90 presses. The Job then records the root disk's UID in a `<name>-boot-key` ConfigMap, and later runs exit while that ConfigMap matches the disk. Removing a VM deletes its `VirtualMachine` and keeps its root disk and namespace. CD-ROMs, the sysprep disc included, use the `scsi` bus on arm64 nodes, which is detected from `workstation.arch` on `docker` and `incus` and from `proxmox.arch` on `proxmox`.
 
 ### `resources/kubevirt/prometheus`
 

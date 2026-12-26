@@ -42,6 +42,7 @@ spec:
             tail: 100
         - podLogs:
             namespace: system-object-store
+            selector: '!chainsaw'
             tail: 100
 
     # Two consumers of the seaweedfs/bucket component, from the source of the blueprint.
@@ -253,6 +254,7 @@ spec:
             tail: 40
         - podLogs:
             namespace: system-object-store
+            selector: '!chainsaw'
             tail: 100
 
     # Prometheus scrapes the four parts and has a value for each side of the object store alerts.
