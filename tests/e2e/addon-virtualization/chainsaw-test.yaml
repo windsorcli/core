@@ -6,11 +6,103 @@ metadata:
     facet: addon-virtualization
 spec:
   steps:
-    - name: device-handoff
+    - name: render-device-handoff
       try:
         - script:
-            timeout: 10m
-            content: sh ./device-handoff.sh
+            content: |
+              set -eu
+              built=$(kubectl kustomize ../../../kustomize/virtualization/resources/kubevirt/device-handoff)
+              # A host device selector that matches no hardware.
+              printf '%s\n' "$built" |
+                kubevirt_pci_host_devices='[{"pciVendorSelector":"ffff:ffff","resourceName":"devices.kubevirt.io/none"}]' \
+                flux envsubst >device-handoff.rendered.yaml
+    - name: device-handoff
+      bindings:
+        - name: node
+          value: (x_k8s_list($client, 'v1', 'Node').items[0].metadata.name)
+      try:
+        - apply:
+            template: false
+            file: device-handoff.rendered.yaml
+        - patch:
+            resource:
+              apiVersion: v1
+              kind: Node
+              metadata:
+                name: ($node)
+                labels:
+                  virtualization.windsorcli.dev/vfio: "true"
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: DaemonSet
+              metadata:
+                name: device-handoff
+                namespace: system-virtualization
+              (status.observedGeneration == metadata.generation): true
+              status:
+                desiredNumberScheduled: 1
+                updatedNumberScheduled: 1
+                numberAvailable: 1
+        - create:
+            resource:
+              apiVersion: v1
+              kind: Node
+              metadata:
+                name: handoff-probe
+        # The probe patches nodes with the pod's own token, so it runs inside the pod.
+        - script:
+            timeout: 6m
+            content: >-
+              kubectl exec -i -n system-virtualization daemonset/device-handoff --
+              python3 - handoff-probe <device-handoff-probe.py
+        - command:
+            entrypoint: kubectl
+            args: [logs, daemonset/device-handoff, -n, system-virtualization]
+            check:
+              ($error == null): true
+              (contains($stdout, 'Traceback')): false
+              (contains($stdout, 'sync:')): false
+        - assert:
+            timeout: 30s
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                namespace: system-virtualization
+                labels:
+                  app.kubernetes.io/name: device-handoff
+              status:
+                containerStatuses:
+                  - restartCount: 0
+      catch:
+        - describe:
+            apiVersion: apps/v1
+            kind: DaemonSet
+            name: device-handoff
+            namespace: system-virtualization
+        - podLogs:
+            selector: app.kubernetes.io/name=device-handoff
+            namespace: system-virtualization
+            tail: 40
+      finally:
+        - delete:
+            timeout: 2m
+            template: false
+            file: device-handoff.rendered.yaml
+        - command:
+            entrypoint: kubectl
+            env:
+              - name: NODE
+                value: ($node)
+            args: [label, node, $NODE, virtualization.windsorcli.dev/vfio-]
+        - delete:
+            ref:
+              apiVersion: v1
+              kind: Node
+              name: handoff-probe
+        - script:
+            content: rm -f device-handoff.rendered.yaml
     - name: boot-cirros-guest
       try:
         - apply:
