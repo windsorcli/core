@@ -146,6 +146,7 @@
         "fluxcd/flux2",
         "/^ghcr\\.io/fluxcd/.+-controller$/",
         "flux-operator",
+        "controlplaneio-fluxcd/flux-operator",
         "flux-instance",
         "ghcr.io/controlplaneio-fluxcd/flux-operator"
       ],
@@ -288,6 +289,23 @@
       "matchUpdateTypes": ["lockFileMaintenance"],
       "minimumReleaseAge": "7 days",
       "automerge": false
+    },
+    {
+      "description": "A tool version input has no digest to pin",
+      "matchDepTypes": ["uses-with"],
+      "pinDigests": false
+    },
+    {
+      "description": "Open patch line updates on any day, and offer a patch when a newer minor exists",
+      "matchBaseBranches": ["/^release\\//"],
+      "schedule": ["at any time"],
+      "separateMinorPatch": true
+    },
+    {
+      "description": "Rebase automerge PRs on main, which requires up-to-date branches; this rule MUST stay last",
+      "matchBaseBranches": ["main"],
+      "matchJsonata": ["automerge = true"],
+      "rebaseWhen": "behind-base-branch"
     }
   ],
   "customManagers": [
