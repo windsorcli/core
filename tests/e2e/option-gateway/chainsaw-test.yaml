@@ -134,7 +134,7 @@ spec:
         - apply:
             bindings:
               - name: envoy_ip
-                value: (x_k8s_list($client, 'v1', 'Service', 'system-gateway').items[?regex_match('^(envoy|cilium-gateway)-', metadata.name) && spec.ports[?port == `443`]] | [0].spec.clusterIP)
+                value: (x_k8s_list($client, 'v1', 'Service', 'system-gateway').items[?regex_match('^(envoy|cilium-gateway)-', metadata.name) && spec.ports[?to_string(port) == '443']] | [0].spec.clusterIP)
             resource:
               apiVersion: batch/v1
               kind: Job

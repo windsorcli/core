@@ -39,7 +39,7 @@ spec:
         - apply:
             bindings:
               - name: dns_ip
-                value: (x_k8s_list($client, 'v1', 'Service', 'system-dns').items[?spec.ports[?port == `53`]] | [0].spec.clusterIP)
+                value: (x_k8s_list($client, 'v1', 'Service', 'system-dns').items[?spec.ports[?to_string(port) == '53']] | [0].spec.clusterIP)
             resource:
               apiVersion: batch/v1
               kind: Job
