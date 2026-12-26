@@ -39,7 +39,14 @@ virtualization:
 
 Core creates a VirtualMachine named `win11` and a root disk named `win11-root` in the `vms` namespace. The disk is empty unless [`disk.source`](#fill-the-root-disk-from-a-source) fills it. Set `namespace` on the entry to use another one, except a system namespace. The root disk boots first, followed by each entry of `cdroms` in order, so an empty disk falls through to the installer.
 
-A `cdroms` entry is `image`, a container disk pulled from a registry, `pvc`, a claim that already exists in the VM's namespace, or `url`, a disk image that CDI imports over HTTP into a volume named `<name>-cdrom-<n>` of the given `size`. A *preference* is a named set of KubeVirt guest settings, such as the firmware and device models, and `preference` selects one for the entry. The root disk uses the default StorageClass unless `disk.storage_class` names another.
+A `cdroms` entry is one of four kinds:
+
+- `image`, a container disk pulled from a registry.
+- `url`, a disk image that CDI imports over HTTP into a volume of the given `size`.
+- `upload: true`, an empty volume of the given `size` that you fill with `virtctl image-upload`.
+- `pvc`, a claim that already exists in the VM's namespace.
+
+Core names the volume of a `url` or `upload` entry `<name>-cdrom-<n>`, where `<n>` is the entry's position in `cdroms`, counted from 0. A *preference* is a named set of KubeVirt guest settings, such as the firmware and device models, and `preference` selects one for the entry. The root disk uses the default StorageClass unless `disk.storage_class` names another.
 
 > [!IMPORTANT]
 > Choose `disk.size`, `disk.storage_class`, and `disk.source` before the first apply. CDI rejects a change to any of them on an existing disk.
@@ -48,14 +55,36 @@ A `cdroms` entry is `image`, a container disk pulled from a registry, `pvc`, a c
 
 A `url` entry makes Core create a DataVolume that downloads the file and attaches it as a CD-ROM, so no upload step is needed. `size` must be at least the size of the file. Microsoft's consumer download links expire, so Core sets no default. Host the ISO yourself and set `url` to it.
 
-To use a claim you uploaded, name it with `pvc` instead. Open a tunnel to the CDI upload proxy, leave it running, and upload from a second terminal.
+To upload a file from your own computer, set `upload: true`.
+
+```yaml
+virtualization:
+  vms:
+    win11:
+      cdroms:
+        - upload: true
+          size: 10Gi
+```
+
+Core creates a DataVolume named `win11-cdrom-0` that waits for the file, and the virtual machine does not start until the upload finishes. Apply the change, open a tunnel to the CDI upload proxy, and leave it running.
 
 ```bash
 windsor exec -- kubectl -n system-virtualization port-forward svc/cdi-uploadproxy 8443:443
 ```
 
+Then upload the file from a second terminal. `--no-create` writes into the volume that Core made.
+
 ```bash
-windsor exec -- virtctl image-upload pvc win11-iso --namespace vms --size 8Gi \
+windsor exec -- virtctl image-upload dv win11-cdrom-0 --no-create --namespace vms \
+  --image-path ./win11.iso --uploadproxy-url https://127.0.0.1:8443 --insecure
+```
+
+On a StorageClass that binds on first use, the volume gets a node only when the machine asks to start. Keep `run_strategy` at `Always` while you upload. With `Manual`, run `virtctl start` first. Until the volume has a node, `virtctl` stops with `cannot upload to DataVolume in WaitForFirstConsumer phase` or `PendingPopulation phase`.
+
+A `pvc` entry attaches a claim that you fill yourself, and KubeVirt does not wait for an upload into it. A machine that starts while `virtctl` is still writing locks the disk image, and the upload fails with `Failed to get "write" lock`. Set `run_strategy: Halted` on the machine before you apply the entry. Upload the file, and remove `run_strategy` after `virtctl` reports that processing completed.
+
+```bash
+windsor exec -- virtctl image-upload pvc win11-iso --namespace vms --size 10Gi \
   --image-path ./win11.iso --uploadproxy-url https://127.0.0.1:8443 --insecure --force-bind
 ```
 

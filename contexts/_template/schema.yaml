@@ -2587,6 +2587,7 @@ properties:
                   - required: [image]
                   - required: [pvc]
                   - required: [url]
+                  - required: [upload]
                 properties:
                   image:
                     type: string
@@ -2598,10 +2599,14 @@ properties:
                     type: string
                     pattern: '^https?://'
                     description: Disk image to import over HTTP into a volume of the given size.
+                  upload:
+                    type: boolean
+                    enum: [true]
+                    description: Volume of the given size that virtctl image-upload fills. The VM waits for it.
                   size:
                     type: string
                     pattern: '^[0-9]+(Mi|Gi|Ti)$'
-                    description: Size of the volume that url fills. At least the size of the image.
+                    description: Size of the volume that url or upload fills. At least the size of the image.
                 additionalProperties: false
             host_devices:
               type: array

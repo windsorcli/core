@@ -84,8 +84,8 @@ requires:
       any(toPairs(virtualization.vms ?? {}), get(#, 1).expose != nil && !(get(#, 0) matches '^[a-z]'))
     message: A virtualization.vms name must start with a letter to set expose.
   - when: >-
-      any(values(virtualization.vms ?? {}), any(#.cdroms ?? [], #.url != nil && (#.size ?? '') == ''))
-    message: A virtualization.vms cdroms entry with url needs size.
+      any(values(virtualization.vms ?? {}), any(#.cdroms ?? [], (#.url != nil || #.upload == true) && (#.size ?? '') == ''))
+    message: A virtualization.vms cdroms entry with url or upload needs size.
 
 # Config
 # =============================================================================
