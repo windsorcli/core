@@ -133,6 +133,41 @@ spec:
         - podLogs:
             namespace: system-observability
             tail: 100
+    - name: grafana-loads-plugins-from-image
+      try:
+        - assert:
+            resource:
+              apiVersion: helm.toolkit.fluxcd.io/v2
+              kind: HelmRelease
+              metadata:
+                name: grafana
+                namespace: system-observability
+              spec:
+                values:
+                  grafana.ini:
+                    analytics:
+                      reporting_enabled: false
+                      check_for_updates: false
+                      check_for_plugin_updates: false
+                    plugins:
+                      preinstall_disabled: true
+                      public_key_retrieval_disabled: true
+                  plugins: []
+                  (extraInitContainers): null
+                  (length(extraVolumes[?name == 'plugins'] || `[]`)): 0
+                  (regex_match('^ghcr[.]io/windsorcli/grafana-plugins:[^@]+@sha256:[0-9a-f]{64}$', extraContainerVolumes[?name == 'plugins'].image.reference | [0])): true
+                  extraVolumeMounts:
+                    - name: plugins
+                      mountPath: /var/lib/grafana/plugins/quickwit-quickwit-datasource
+                      subPath: quickwit-quickwit-datasource
+                      readOnly: true
+      catch:
+        - get:
+            apiVersion: helm.toolkit.fluxcd.io/v2
+            kind: HelmRelease
+            name: grafana
+            namespace: system-observability
+            format: yaml
     - name: pod-log-reaches-quickwit
       try:
         - apply:

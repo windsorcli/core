@@ -1,13 +1,12 @@
 """Unit tests for postgres-monitor/composition.yaml's embedded script.
 
-Run via scripts/test-composition-functions.sh, which extracts the script's
-text into a real .py file and points COMPOSITION_SCRIPT at it. Builder
-functions are exercised directly. compose() is exercised with fakes where
-it assigns Resource.ready, because that field is a protobuf enum.
+Run with task test:composition-functions. Builder functions are exercised
+directly. compose() is exercised with fakes where it assigns Resource.ready,
+because that field is a protobuf enum.
 """
 
-import importlib.util
-import os
+import pathlib
+import subprocess
 import sys
 import types
 import unittest
@@ -45,11 +44,12 @@ def _stub_crossplane_sdk():
 
 _stub_crossplane_sdk()
 
-_spec = importlib.util.spec_from_file_location(
-    "composition", os.environ["COMPOSITION_SCRIPT"]
+_source = pathlib.Path(__file__).with_name("composition.yaml")
+_script = subprocess.check_output(
+    ["yq", "-r", ".spec.pipeline[0].input.script", str(_source)], text=True
 )
-composition = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(composition)
+composition = types.ModuleType("composition")
+exec(compile(_script, str(_source), "exec"), composition.__dict__)
 
 
 class MonitorRoleNameTests(unittest.TestCase):
