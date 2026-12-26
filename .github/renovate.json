@@ -255,16 +255,6 @@
       "automerge": false
     },
     {
-      "description": "Take Talos and Kubernetes patches on every patch line after 7 days",
-      "matchBaseBranches": ["/^release\\//"],
-      "matchDepNames": ["talos", "siderolabs/talos", "ghcr.io/siderolabs/talos", "ghcr.io/siderolabs/kubelet", "registry.k8s.io/kube-apiserver", "registry.k8s.io/kube-controller-manager", "registry.k8s.io/kube-scheduler", "registry.k8s.io/kube-proxy", "eks-kubernetes", "aks-kubernetes"],
-      "matchDatasources": ["github-releases", "github-tags", "docker"],
-      "matchUpdateTypes": ["patch"],
-      "automerge": true,
-      "automergeType": "pr",
-      "automergeStrategy": "squash"
-    },
-    {
       "description": "Merge major updates by hand",
       "matchUpdateTypes": ["major"],
       "automerge": false
@@ -272,7 +262,7 @@
     {
       "description": [
         "Review Terraform provider updates by hand after 7 days",
-        "The three review rules MUST stay after every rule that sets automerge"
+        "The three review rules MUST stay after every rule that sets automerge, except the patch line rule"
       ],
       "matchDatasources": ["terraform-provider"],
       "minimumReleaseAge": "7 days",
@@ -289,6 +279,27 @@
       "matchUpdateTypes": ["lockFileMaintenance"],
       "minimumReleaseAge": "7 days",
       "automerge": false
+    },
+    {
+      "description": "A patch line takes Terraform provider patches",
+      "matchBaseBranches": ["/^release\\//"],
+      "matchDatasources": ["terraform-provider"],
+      "enabled": true
+    },
+    {
+      "description": "A patch line takes no other Terraform provider update",
+      "matchBaseBranches": ["/^release\\//"],
+      "matchDatasources": ["terraform-provider"],
+      "matchUpdateTypes": ["major", "minor", "pin", "lockFileMaintenance"],
+      "enabled": false
+    },
+    {
+      "description": "Merge every patch line update once CI passes; this rule MUST stay after the review rules",
+      "matchBaseBranches": ["/^release\\//"],
+      "matchUpdateTypes": ["patch", "digest", "pin", "pinDigest"],
+      "automerge": true,
+      "automergeType": "pr",
+      "automergeStrategy": "squash"
     },
     {
       "description": "A tool version input has no digest to pin",
