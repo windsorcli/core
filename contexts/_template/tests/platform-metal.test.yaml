@@ -173,6 +173,10 @@ cases:
       gateway:
         enabled: true
         driver: envoy
+        external:
+          ip: 192.168.1.50
+        internal:
+          ip: 192.168.1.51
       network:
         loadbalancer_driver: metallb
         loadbalancer_mode: arp

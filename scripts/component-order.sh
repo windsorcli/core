@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Fail when a kustomize component list is wrong in the order the facets declare.
 #
-# Builds the Windsor CLI without its component sort, renders each values block of the blueprint
-# tests, and fails a component list that does not build or has a patch that changes nothing.
+# Builds the Windsor CLI without its component sort, renders each blueprint test case that expects
+# no error, and fails a component list that does not build or has a patch that changes nothing.
+# A list MUST also build in sorted order.
 
 set -euo pipefail
 
 cli_repo="${CLI_REPO:-https://github.com/windsorcli/cli.git}"
-cli_ref="${CLI_REF:-main}"
+# renovate: datasource=github-releases depName=windsorcli/cli
+cli_ref="${CLI_REF:-v0.10.3}"
 root="$(pwd)"
 template="$root/contexts/_template"
 
@@ -59,25 +61,31 @@ mkdir -p "$project/contexts" "$work/out"
 cp "$root/windsor.yaml" "$project/"
 cp -R "$template" "$project/contexts/_template"
 
-yq -o=json -I=0 'explode(.) | .cases[].values' "$template"/tests/*.test.yaml |
-  grep -v '^null$' | sort -u >"$work/values.jsonl"
+yq -o=json -I=0 'explode(.) | .cases[] | select(.expectError != true) | {"values": .values, "env": .env}' \
+  "$template"/tests/*.test.yaml | jq -c 'select(.values != null)' | sort -u >"$work/cases.jsonl"
 count=0
-while IFS= read -r values; do
+while IFS= read -r case; do
   count=$((count + 1))
   mkdir "$project/contexts/case$count"
-  printf '%s\n' "$values" >"$project/contexts/case$count/values.yaml"
-done <"$work/values.jsonl"
+  jq -c '.values' <<<"$case" >"$project/contexts/case$count/values.yaml"
+  jq -r '.env // {} | to_entries[] | "\(.key)=\(.value)"' <<<"$case" >"$work/out/$count.env"
+done <"$work/cases.jsonl"
 
-# A values block that the CLI rejects renders nothing.
 export -f render
 export work project
 # shellcheck disable=SC2016
 seq "$count" | xargs -P8 -I{} bash -c \
-  'cd "$project" && render "$project" case{} >"$work/out/{}.json" 2>/dev/null || rm -f "$work/out/{}.json"'
+  'cd "$project" && while IFS= read -r pair; do export "$pair"; done <"$work/out/{}.env" &&
+  render "$project" case{} >"$work/out/{}.json" 2>"$work/out/{}.log" || rm "$work/out/{}.json"'
 
 rendered=$(find "$work/out" -name '*.json' | wc -l | tr -d ' ')
-if [ "$rendered" -lt $((count / 2)) ]; then
-  echo "error: only $rendered of $count values blocks render" >&2
+if [ "$rendered" -ne "$count" ]; then
+  for ((i = 1; i <= count; i++)); do
+    [ -f "$work/out/$i.json" ] && continue
+    echo "error: test case does not render: $(cat "$project/contexts/case$i/values.yaml")" >&2
+    tail -n 3 "$work/out/$i.log" >&2
+  done
+  echo "error: $rendered of $count test cases render" >&2
   exit 1
 fi
 
@@ -107,12 +115,16 @@ build() {
 
 # Print one error line per failure in the list on line $1 of lists.tsv.
 check() {
-  local path components full component i dir="$build_dir/$1"
+  local path components sorted full component full_sorted i dir="$build_dir/$1"
   IFS=$'\t' read -r path components < <(sed -n "$1p" "$work/lists.tsv")
   mkdir "$dir"
   if ! full=$(build "$path" "$components" "$dir"); then
     echo "error: $path $components: ${full%%$'\n'*}"
     return
+  fi
+  sorted=$(jq -c 'sort' <<<"$components")
+  if [ "$sorted" != "$components" ] && ! full_sorted=$(build "$path" "$sorted" "$dir"); then
+    echo "error: $path $sorted: ${full_sorted%%$'\n'*}"
   fi
   for ((i = 0; i < $(jq length <<<"$components"); i++)); do
     component=$(jq -r ".[$i]" <<<"$components")
@@ -131,5 +143,5 @@ seq "$total" | xargs -P8 -I{} bash -c 'set -euo pipefail; check {}' >"$work/erro
 
 errors=$(wc -l <"$work/errors" | tr -d ' ')
 cat "$work/errors" >&2
-echo "$rendered of $count values blocks render, $total component lists, $errors failures"
+echo "$count test cases, $total component lists, $errors failures"
 [ "$errors" -eq 0 ]
