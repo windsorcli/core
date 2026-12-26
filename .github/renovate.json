@@ -231,6 +231,23 @@
       "automerge": false
     },
     {
+      "description": "Review dashboard commit pins by hand, since they follow every upstream commit",
+      "matchFileNames": ["vendor.yaml"],
+      "matchDatasources": ["git-refs"],
+      "automerge": false
+    },
+    {
+      "description": "Review patched dashboards by hand, since a patch addresses panels by array index",
+      "matchFileNames": ["vendor.yaml"],
+      "matchPackageNames": [
+        "cloudnative-pg/grafana-dashboards",
+        "envoyproxy/gateway",
+        "keycloak/keycloak-grafana-dashboard",
+        "quickwit-oss/quickwit"
+      ],
+      "automerge": false
+    },
+    {
       "description": "Review Grafana plugin image bumps by hand: check Grafana support, bump images/grafana-plugins/VERSION, and run task grafana:plugins to set the checksum, the image tag and the digest",
       "matchFileNames": ["images/grafana-plugins/Dockerfile", "images/grafana-plugins/builder.yaml"],
       "automerge": false
