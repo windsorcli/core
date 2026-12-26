@@ -99,6 +99,10 @@ jobs:
       - name: Validate chart sources
         run: task charts:check
 
+      # Fail if a kustomize component list does not build in the order the facets declare.
+      - name: Validate component order
+        run: task components:check
+
       # Fail if the Terraform minimum pin differs from the required_version floor in terraform/.
       - name: Validate Terraform minimum version
         run: task terraform:min:check
