@@ -48,13 +48,13 @@ spec:
               status:
                 (conditions[?type == 'Ready']):
                   - status: 'True'
-        - script:
-            content: |
-              set -eu
-              pem=$(kubectl get secret e2e-dev-tls -n "$NAMESPACE" -o jsonpath='{.data.tls\.crt}' | base64 -d)
-              subject=$(echo "$pem" | openssl x509 -noout -subject | sed 's/^subject= *//')
-              issuer=$(echo "$pem" | openssl x509 -noout -issuer | sed 's/^issuer= *//')
-              [ "$subject" = "$issuer" ]
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: e2e-dev-tls
+              (x509_decode(base64_decode(data."tls.crt")).Subject == x509_decode(base64_decode(data."tls.crt")).Issuer): true
       catch:
         - describe:
             apiVersion: cert-manager.io/v1

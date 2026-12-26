@@ -852,6 +852,49 @@ cases:
               - url: https://images.example.com/win11.iso
     expectError: true
 
+  - name: an upload cdrom passes through to the vms list
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            cdroms:
+              - upload: true
+                size: 8Gi
+    expect:
+      flux:
+        - name: virtualization
+          resources:
+            - components:
+                - kubevirt
+                - kubevirt/vms
+                - kubevirt/prometheus
+                - cdi
+              substitutions:
+                kubevirt_vms: '[{"bootKey": false,"cdromBus": "","cdroms": [{"size": "8Gi","upload": true}],"cores": 4,"dedicated": false,"diskSize": "64Gi","diskSource": {},"hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [],"preference": "","runStrategy": "Always","serviceAnnotations": {},"storageClass": "","sysprepSecret": ""}]'
+
+  - name: an upload cdrom without size fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      virtualization:
+        enabled: true
+        vms:
+          win11:
+            <<: *default-vm
+            cdroms:
+              - upload: true
+    expectError: true
+
   - name: an unknown run_strategy fails composition
     values:
       platform: metal

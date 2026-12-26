@@ -53,21 +53,87 @@ spec:
                 name: e2e-policy
                 labels:
                   policy.windsorcli.dev/managed: 'true'
-        - script:
-            content: |
-              for i in $(seq 1 30); do
-                if out=$(kubectl run unpinned -n e2e-policy --image=registry.invalid/unpinned:1 --restart=Never 2>&1); then
-                  kubectl delete pod unpinned -n e2e-policy --wait=false
-                  sleep 5
-                else
-                  echo "$out" | grep -q 'SHA256 digest' && exit 0
-                  echo "$out"
-                  exit 1
-                fi
-              done
-              echo "pod without a digest was admitted"
-              exit 1
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: ServiceAccount
+              metadata:
+                name: unpinned
+                namespace: e2e-policy
+        - apply:
+            resource:
+              apiVersion: rbac.authorization.k8s.io/v1
+              kind: Role
+              metadata:
+                name: unpinned
+                namespace: e2e-policy
+              rules:
+                - apiGroups: ['']
+                  resources: [pods]
+                  verbs: [create]
+        - apply:
+            resource:
+              apiVersion: rbac.authorization.k8s.io/v1
+              kind: RoleBinding
+              metadata:
+                name: unpinned
+                namespace: e2e-policy
+              roleRef:
+                apiGroup: rbac.authorization.k8s.io
+                kind: Role
+                name: unpinned
+              subjects:
+                - kind: ServiceAccount
+                  name: unpinned
+                  namespace: e2e-policy
+        - apply:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: unpinned
+                namespace: e2e-policy
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    serviceAccountName: unpinned
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65532
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: unpinned
+                        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                        command:
+                          - /bin/sh
+                          - -c
+                          - |
+                            until kubectl run unpinned --image=registry.invalid/unpinned:1 --restart=Never --dry-run=server 2>&1 |
+                              grep 'SHA256 digest'; do
+                              sleep 5
+                            done
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          capabilities:
+                            drop: [ALL]
+        - assert:
+            timeout: 3m
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: unpinned
+                namespace: e2e-policy
+              status:
+                succeeded: 1
       catch:
+        - podLogs:
+            namespace: e2e-policy
+            selector: job-name=unpinned
+            tail: 20
         - events:
             namespace: system-policy
         - podLogs:

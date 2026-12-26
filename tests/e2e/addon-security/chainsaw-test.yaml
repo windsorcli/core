@@ -47,20 +47,98 @@ spec:
     # Reading /etc/shadow in a container matches the default rule "Read sensitive file untrusted".
     - name: alert-logged
       try:
-        - script:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                name: shadow-read
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: shadow-read
+                    image: busybox:1.37
+                    command: [cat, /etc/shadow]
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: ServiceAccount
+              metadata:
+                name: alert
+        - apply:
+            resource:
+              apiVersion: rbac.authorization.k8s.io/v1
+              kind: Role
+              metadata:
+                name: alert
+                namespace: system-security
+              rules:
+                - apiGroups: ['']
+                  resources: [pods, pods/log]
+                  verbs: [get, list, watch]
+                - apiGroups: ['apps']
+                  resources: [daemonsets]
+                  verbs: [get]
+        - apply:
+            resource:
+              apiVersion: rbac.authorization.k8s.io/v1
+              kind: RoleBinding
+              metadata:
+                name: alert
+                namespace: system-security
+              roleRef:
+                apiGroup: rbac.authorization.k8s.io
+                kind: Role
+                name: alert
+              subjects:
+                - kind: ServiceAccount
+                  name: alert
+                  namespace: ($namespace)
+        - apply:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: alert
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    serviceAccountName: alert
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65532
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: alert
+                        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                        command:
+                          - /bin/sh
+                          - -c
+                          - |
+                            until kubectl logs -n system-security ds/falco --tail=-1 |
+                              grep '"rule":"Read sensitive file untrusted"' | grep -q shadow-read; do
+                              sleep 2
+                            done
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          capabilities:
+                            drop: [ALL]
+        - assert:
             timeout: 2m
-            content: |
-              kubectl run shadow-read -n "$NAMESPACE" --image=busybox:1.37 --restart=Never \
-                --command -- cat /etc/shadow
-              for i in $(seq 1 30); do
-                if kubectl logs -n system-security ds/falco --tail=-1 | grep '"rule":"Read sensitive file untrusted"' | grep -q shadow-read; then
-                  exit 0
-                fi
-                sleep 2
-              done
-              echo "no Falco alert for shadow-read" >&2
-              exit 1
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: alert
+              status:
+                succeeded: 1
       catch:
+        - podLogs:
+            selector: job-name=alert
+            tail: 20
         - podLogs:
             namespace: system-security
             tail: 100

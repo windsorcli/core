@@ -14,9 +14,13 @@ spec:
               kind: Namespace
               metadata:
                 name: system-terraform
-        - script:
-            content: |
-              kubectl get secrets -n system-terraform -o name | grep -q 'secret/tfstate-'
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                namespace: system-terraform
+              (starts_with(metadata.name, 'tfstate-')): true
       catch:
         - events:
             namespace: system-terraform

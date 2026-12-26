@@ -56,18 +56,49 @@ spec:
             tail: 100
     - name: prometheus-scrapes-and-answers
       try:
-        - script:
+        - apply:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: scrape
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    automountServiceAccountToken: false
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65532
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: scrape
+                        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                        command:
+                          - /bin/sh
+                          - -c
+                          - 'until curl -sG --max-time 10 "$URL" --data-urlencode "query=$QUERY" | grep -q "\"result\":\[{"; do sleep 10; done'
+                        env:
+                          - name: URL
+                            value: http://prometheus-operated.system-telemetry:9090/api/v1/query
+                          - name: QUERY
+                            value: >-
+                              count(up == 1) >= 3 and on() (count(kube_node_info) >= 1)
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          capabilities:
+                            drop: [ALL]
+        - assert:
             timeout: 6m
-            content: |
-              base=/api/v1/namespaces/system-telemetry/services/prometheus-operated:9090/proxy/api/v1
-              for i in $(seq 1 36); do
-                up=$(kubectl get --raw "$base/targets?state=active" | jq '[.data.activeTargets[] | select(.health == "up")] | length')
-                nodes=$(kubectl get --raw "$base/query?query=count(kube_node_info)" | jq -r '.data.result[0].value[1] // 0')
-                [ "$up" -ge 3 ] && [ "$nodes" -ge 1 ] && exit 0
-                sleep 10
-              done
-              echo "healthy targets: $up, kube_node_info series: $nodes"
-              exit 1
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: scrape
+              status:
+                succeeded: 1
       catch:
         - events:
             namespace: system-telemetry
@@ -104,20 +135,80 @@ spec:
             tail: 100
     - name: pod-log-reaches-quickwit
       try:
-        - script:
+        - apply:
+            bindings:
+              - name: token
+                value: (join('', ['e2elog', regex_replace_all('[^a-z0-9]', $namespace, '')]))
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                name: logger
+              spec:
+                restartPolicy: Never
+                terminationGracePeriodSeconds: 0
+                automountServiceAccountToken: false
+                securityContext:
+                  runAsNonRoot: true
+                  runAsUser: 65532
+                  seccompProfile:
+                    type: RuntimeDefault
+                containers:
+                  - name: logger
+                    image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                    command: [/bin/sh, -c, 'while true; do echo "$TOKEN"; sleep 5; done']
+                    env:
+                      - name: TOKEN
+                        value: ($token)
+                    securityContext:
+                      allowPrivilegeEscalation: false
+                      capabilities:
+                        drop: [ALL]
+        - apply:
+            bindings:
+              - name: token
+                value: (join('', ['e2elog', regex_replace_all('[^a-z0-9]', $namespace, '')]))
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: search
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    automountServiceAccountToken: false
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65532
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: search
+                        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                        command:
+                          - /bin/sh
+                          - -c
+                          - 'until curl -sG --max-time 10 "$URL" --data-urlencode "query=$TOKEN" -d max_hits=1 | grep -Eq "\"num_hits\": *[1-9]"; do sleep 10; done'
+                        env:
+                          - name: URL
+                            value: http://quickwit-searcher.system-observability:7280/api/v1/logs-cluster/search
+                          - name: TOKEN
+                            value: ($token)
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          capabilities:
+                            drop: [ALL]
+        - assert:
             timeout: 8m
-            content: |
-              trap 'kubectl delete pod logger -n "$NAMESPACE" --now --ignore-not-found' EXIT
-              tok="e2elog$(echo "$NAMESPACE" | tr -dc 'a-z0-9')"
-              kubectl run logger -n "$NAMESPACE" --restart=Never --image=ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18 --command -- /bin/sh -c "while true; do echo $tok; sleep 5; done"
-              path=/api/v1/namespaces/system-observability/services/quickwit-searcher:7280/proxy/api/v1/logs-cluster/search
-              for i in $(seq 1 45); do
-                hits=$(kubectl get --raw "$path?query=$tok&max_hits=1" | jq -r '.num_hits // 0')
-                [ "$hits" -ge 1 ] && exit 0
-                sleep 10
-              done
-              echo "no log line with $tok reached Quickwit"
-              exit 1
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: search
+              status:
+                succeeded: 1
       catch:
         - events:
             namespace: system-observability

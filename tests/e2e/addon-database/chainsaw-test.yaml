@@ -93,10 +93,63 @@ spec:
                 name: e2e-pg
               status:
                 phase: Cluster in healthy state
-        - script:
-            content: |
-              out=$(kubectl exec -n "$NAMESPACE" e2e-pg-1 -c postgres -- psql -U postgres -tAc 'select 1 + 1')
-              [ "$out" = 2 ]
+        - apply:
+            bindings:
+              - name: pg_image
+                value: (x_k8s_get($client, 'postgresql.cnpg.io/v1', 'Cluster', $namespace, 'e2e-pg').status.image)
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: query
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    automountServiceAccountToken: false
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 26
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: query
+                        image: ($pg_image)
+                        command:
+                          - /bin/sh
+                          - -ec
+                          - 'test "$(psql -tAc "select 1 + 1")" = 2'
+                        env:
+                          - name: PGHOST
+                            value: e2e-pg-rw
+                          - name: PGUSER
+                            valueFrom:
+                              secretKeyRef:
+                                name: e2e-pg-app
+                                key: username
+                          - name: PGPASSWORD
+                            valueFrom:
+                              secretKeyRef:
+                                name: e2e-pg-app
+                                key: password
+                          - name: PGDATABASE
+                            valueFrom:
+                              secretKeyRef:
+                                name: e2e-pg-app
+                                key: dbname
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          capabilities:
+                            drop: [ALL]
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: query
+              status:
+                succeeded: 1
       catch:
         - describe:
             apiVersion: postgresql.cnpg.io/v1
