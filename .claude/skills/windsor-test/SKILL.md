@@ -21,6 +21,17 @@ task test:terraform                              # all terraform modules
 task test:terraform -- terraform/cluster/talos  # specific terraform module
 ```
 
+## Cluster tests
+
+Behavior on a running cluster is tested by the Chainsaw suite for the add-on, `tests/e2e/<suite>/chainsaw-test.yaml`. `tests/e2e/legs.yaml` lists the suites each CI leg runs.
+
+- Write steps with `apply`, `assert`, `error`, `wait`, `proxy` or a short Job, not a `script:` step or a shell file.
+- Keep a case as a `promtool` or Python test with a `Taskfile.yaml` task when no CI leg can run it, or a cluster cannot produce it (an alert that needs hours of metrics).
+
+```bash
+chainsaw lint test -f tests/e2e/<suite>/chainsaw-test.yaml
+```
+
 ## Blueprint test file structure
 
 Location: `contexts/_template/tests/<facet-name>.test.yaml`
