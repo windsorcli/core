@@ -10,6 +10,18 @@
   ],
   "packageRules": [
     {
+      "description": "Read the version from the cluster- tags of the CloudNativePG dashboards",
+      "matchFileNames": ["vendor.yaml"],
+      "matchPackageNames": ["cloudnative-pg/grafana-dashboards"],
+      "extractVersion": "^cluster-(?<version>.+)$"
+    },
+    {
+      "description": "Read the version from the controller- tags of the ingress-nginx dashboards",
+      "matchFileNames": ["vendor.yaml"],
+      "matchPackageNames": ["kubernetes/ingress-nginx"],
+      "extractVersion": "^controller-(?<version>.+)$"
+    },
+    {
       "description": "Pin GitHub Actions to specific commit SHAs",
       "matchManagers": [
         "github-actions"
@@ -291,6 +303,17 @@
     }
   ],
   "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Parse commit pins in vendor.yaml URLs",
+      "managerFilePatterns": ["/^vendor\\.yaml$/"],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=(?<datasource>git-refs)\\s+depName=(?<depName>\\S+)\\s+package=(?<package>\\S+)\\s+branch=(?<currentValue>\\S+)\\s*\\n\\s*url:\\s*\\S+/(?<currentDigest>[a-f0-9]{40})/"
+      ],
+      "datasourceTemplate": "{{datasource}}",
+      "packageNameTemplate": "{{package}}",
+      "depNameTemplate": "{{depName}}"
+    },
     {
       "customType": "regex",
       "managerFilePatterns": [
