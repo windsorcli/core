@@ -411,7 +411,7 @@ substitutions:
 # Vendored under kustomize/crds. The charts install with CRDs off.
 crds:
   # renovate: datasource=github-releases depName=cert-manager/cert-manager package=cert-manager/cert-manager
-  - cert-manager-1.21.3
+  - cert-manager-1.21.4
   # renovate: datasource=github-releases depName=prometheus-operator/prometheus-operator package=prometheus-operator/prometheus-operator
   - "${telemetry.metrics.enabled ? 'prometheus-operator-0.94.2' : ''}"
   # renovate: datasource=docker depName=ghcr.io/fluent/helm-charts/fluent-operator package=ghcr.io/fluent/helm-charts/fluent-operator
