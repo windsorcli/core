@@ -1,15 +1,13 @@
 """Unit tests for gcp-cloudsql/watch-operation.yaml's embedded script.
 
-Run via scripts/test-composition-functions.sh, which extracts the script's
-text into a real .py file and points COMPOSITION_SCRIPT at it. request/
-response are faked well enough to exercise operate()'s branching, not just
-the pure builder functions.
+Run with task test:composition-functions. request/response are faked well enough
+to exercise operate()'s branching, not just the pure builder functions.
 """
 
 import base64
 import collections
-import importlib.util
-import os
+import pathlib
+import subprocess
 import sys
 import types
 import unittest
@@ -70,11 +68,12 @@ def _stub_crossplane_sdk():
 
 _stub_crossplane_sdk()
 
-_spec = importlib.util.spec_from_file_location(
-    "watch_operation", os.environ["COMPOSITION_SCRIPT"]
+_source = pathlib.Path(__file__).with_name("watch-operation.yaml")
+_script = subprocess.check_output(
+    ["yq", "-r", ".spec.operationTemplate.spec.pipeline[0].input.script", str(_source)], text=True
 )
-watch_operation = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(watch_operation)
+watch_operation = types.ModuleType("watch_operation")
+exec(compile(_script, str(_source), "exec"), watch_operation.__dict__)
 
 
 def _b64(value):

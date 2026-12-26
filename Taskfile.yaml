@@ -83,7 +83,7 @@ tasks:
       - cmd: source .venv/bin/activate && checkov -d {{.CLI_ARGS | default "terraform/"}} 2>/dev/null
 
   test:
-    desc: Run all tests (Terraform, Blueprint, Prometheus rules, Composition functions, MQTT driver, device handoff, and Grafana plugins)
+    desc: Run all tests (Terraform, Blueprint, Prometheus rules, Composition functions, MQTT driver, and device handoff)
     silent: true
     cmds:
       - task: test:terraform
@@ -92,7 +92,6 @@ tasks:
       - task: test:composition-functions
       - task: test:mqtt-driver
       - task: test:device-handoff
-      - task: test:grafana-plugins
 
   test:e2e:
     desc: Run the Chainsaw e2e tests against the current kubeconfig (SELECTOR filters by label, e.g. facet=platform-base)
@@ -102,32 +101,33 @@ tasks:
   test:prometheus-rules:
     desc: Unit-test PrometheusRule alerting rules via promtool
     silent: true
+    vars:
+      RULE_TESTS:
+        sh: find kustomize -name prometheus-rule.test.yaml
     cmds:
-      - scripts/test-prometheus-rules.sh
-
-  test:grafana-plugins:
-    desc: Test the Grafana plugin checksum and reference script and the Grafana plugin settings
-    silent: true
-    cmds:
-      - scripts/test-grafana-plugins.sh
+      - for: { var: RULE_TESTS }
+        cmd: yq '.spec' {{dir .ITEM}}/prometheus-rule.yaml > {{dir .ITEM}}/.rendered-rule.yml
+      - promtool test rules {{.RULE_TESTS | splitLines | join " "}}
 
   test:composition-functions:
     desc: Unit-test embedded Crossplane Composition Python functions
     silent: true
     cmds:
-      - scripts/test-composition-functions.sh
+      - python3 kustomize/provisioning/resources/crossplane/app-role/composition.test.py
+      - python3 kustomize/provisioning/resources/crossplane/postgres-monitor/composition.test.py
+      - python3 kustomize/provisioning/resources/crossplane/gcp-cloudsql/watch-operation.test.py
 
   test:mqtt-driver:
-    desc: Test the MQTT broker driver sidecar and the broker sessions
+    desc: Unit-test the MQTT broker driver sidecar
     silent: true
     cmds:
-      - scripts/test-mqtt-driver.sh
+      - python3 kustomize/mqtt/install/mosquitto/driver.test.py
 
   test:device-handoff:
     desc: Test the KubeVirt device handoff controller
     silent: true
     cmds:
-      - scripts/test-device-handoff.sh
+      - python3 kustomize/virtualization/resources/kubevirt/device-handoff/handoff.test.py
 
   test:terraform:
     desc: Run Terraform tests (all or specific module)

@@ -7,6 +7,22 @@ metadata:
 spec:
   timeouts:
     assert: 10m
+  catch:
+    - events:
+        namespace: chainsawmqtt
+    - events:
+        namespace: chainsawpeer
+    - events:
+        namespace: system-mqtt
+    - podLogs:
+        namespace: chainsawmqtt
+        selector: batch.kubernetes.io/job-name
+    - podLogs:
+        namespace: chainsawpeer
+        selector: batch.kubernetes.io/job-name
+    - podLogs:
+        namespace: system-mqtt
+        tail: 100
   steps:
     - name: kustomization-ready
       try:
@@ -66,6 +82,14 @@ spec:
                   mqtt.windsorcli.dev/clients: 'true'
         - apply:
             resource:
+              apiVersion: v1
+              kind: Namespace
+              metadata:
+                name: chainsawpeer
+                labels:
+                  mqtt.windsorcli.dev/clients: 'true'
+        - apply:
+            resource:
               apiVersion: mqtt.windsorcli.dev/v1alpha1
               kind: MQTTUser
               metadata:
@@ -75,6 +99,17 @@ spec:
                 auth: password
                 topicRoots:
                   - chainsawmqtt
+                subscribe:
+                  - chainsawmqtt/#
+                publish:
+                  - chainsawmqtt/#
+                exports:
+                  subscribe:
+                    - chainsawmqtt/public/#
+                  borrowers:
+                    - namespace: chainsawpeer
+                      subscribe:
+                        - chainsawmqtt/public/#
         - assert:
             resource:
               apiVersion: mqtt.windsorcli.dev/v1alpha1
@@ -85,6 +120,7 @@ spec:
               status:
                 (conditions[?type == 'Ready']):
                   - status: 'True'
+                    reason: Applied
         - assert:
             resource:
               apiVersion: v1
@@ -92,6 +128,12 @@ spec:
               metadata:
                 name: mqtt-user-e2e
                 namespace: chainsawmqtt
+              type: servicebinding.io/mqtt
+              data:
+                (base64_decode(type)): mqtt
+                (base64_decode(host)): broker.system-mqtt.svc
+                (base64_decode(port)): '1883'
+                (base64_decode(username)): chainsawmqtt-e2e
         - apply:
             resource:
               apiVersion: mqtt.windsorcli.dev/v1alpha1
@@ -105,11 +147,809 @@ spec:
             expect:
               - check:
                   (contains($error, 'borrowAll cannot be set on a consumer')): true
-      catch:
-        - events:
-            namespace: chainsawmqtt
-        - events:
-            namespace: system-mqtt
-        - podLogs:
-            namespace: system-mqtt
-            tail: 100
+    - name: topic-acls
+      try:
+        - apply:
+            file: client-job.yaml
+            bindings:
+              - name: job
+                value: owner-publishes
+              - name: namespace
+                value: chainsawmqtt
+              - name: user
+                value: e2e
+              - name: commands
+                value: |
+                  mosquitto_pub $LOGIN -r -q 1 -t chainsawmqtt/public/state -m public
+                  mosquitto_pub $LOGIN -r -q 1 -t chainsawmqtt/private/state -m private
+                  mosquitto_pub $LOGIN -r -q 1 -t chainsawmqtt/session -m one
+                  test "$(mosquitto_sub $LOGIN -t chainsawmqtt/private/state -C 1 -W 30)" = private
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: owner-publishes
+                namespace: chainsawmqtt
+              status:
+                succeeded: 1
+        - apply:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: peer
+                namespace: chainsawpeer
+              spec:
+                topicRoots:
+                  - chainsawpeer
+                subscribe:
+                  - chainsawpeer/#
+                  - chainsawmqtt/public/#
+                publish:
+                  - chainsawpeer/#
+        - assert:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: peer
+                namespace: chainsawpeer
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+                    reason: Applied
+        - apply:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: consumer
+                namespace: chainsawpeer
+              spec:
+                consumer: true
+        - assert:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: consumer
+                namespace: chainsawpeer
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+                    reason: Applied
+        - apply:
+            file: client-job.yaml
+            bindings:
+              - name: job
+                value: peer-reads
+              - name: namespace
+                value: chainsawpeer
+              - name: user
+                value: peer
+              - name: commands
+                value: |
+                  test "$(mosquitto_sub $LOGIN -t chainsawmqtt/public/state -C 1 -W 30)" = public
+                  test "$(mosquitto_sub $LOGIN -t chainsawmqtt/private/state -C 1 -W 5 || echo $?)" = 27
+                  mosquitto_pub $LOGIN -r -q 1 -t chainsawpeer/session -m one
+                  mosquitto_pub $LOGIN -q 1 -t chainsawmqtt/public/state -r -m forged
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: peer-reads
+                namespace: chainsawpeer
+              status:
+                succeeded: 1
+        - apply:
+            file: client-job.yaml
+            bindings:
+              - name: job
+                value: consumer-reads
+              - name: namespace
+                value: chainsawpeer
+              - name: user
+                value: consumer
+              - name: commands
+                value: |
+                  test "$(mosquitto_sub $LOGIN -t chainsawmqtt/public/state -C 1 -W 30)" = public
+                  test "$(mosquitto_sub $LOGIN -t chainsawmqtt/private/state -C 1 -W 5 || echo $?)" = 27
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: consumer-reads
+                namespace: chainsawpeer
+              status:
+                succeeded: 1
+    - name: borrowed-filter-withdrawn
+      try:
+        - apply:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: e2e
+                namespace: chainsawmqtt
+              spec:
+                auth: password
+                topicRoots:
+                  - chainsawmqtt
+                subscribe:
+                  - chainsawmqtt/#
+                publish:
+                  - chainsawmqtt/#
+                exports:
+                  subscribe:
+                    - chainsawmqtt/public/#
+                  borrowers: []
+        - assert:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: peer
+                namespace: chainsawpeer
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'False'
+                    reason: FilterNotExported
+        - apply:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: e2e
+                namespace: chainsawmqtt
+              spec:
+                auth: password
+                topicRoots:
+                  - chainsawmqtt
+                subscribe:
+                  - chainsawmqtt/#
+                publish:
+                  - chainsawmqtt/#
+                exports:
+                  subscribe:
+                    - chainsawmqtt/public/#
+                  borrowers:
+                    - namespace: chainsawpeer
+                      subscribe:
+                        - chainsawmqtt/public/#
+        - assert:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: peer
+                namespace: chainsawpeer
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+                    reason: Applied
+        - apply:
+            file: client-job.yaml
+            bindings:
+              - name: job
+                value: peer-reads-again
+              - name: namespace
+                value: chainsawpeer
+              - name: user
+                value: peer
+              - name: commands
+                value: |
+                  test "$(mosquitto_sub $LOGIN -t chainsawmqtt/public/state -C 1 -W 30)" = public
+                  test "$(mosquitto_sub $LOGIN -t chainsawmqtt/private/state -C 1 -W 5 || echo $?)" = 27
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: peer-reads-again
+                namespace: chainsawpeer
+              status:
+                succeeded: 1
+    - name: claims-refused
+      try:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Namespace
+              metadata:
+                name: chainsawunlabeled
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Namespace
+              metadata:
+                name: chainsawmqtt-nested
+                labels:
+                  mqtt.windsorcli.dev/clients: 'true'
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: mqtt-user-foreign
+                namespace: chainsawmqtt
+              stringData:
+                password: not-the-driver
+        - apply:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: unlabeled
+                namespace: chainsawunlabeled
+              spec:
+                topicRoots:
+                  - chainsawunlabeled
+        - apply:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: nested
+                namespace: chainsawmqtt-nested
+              spec:
+                topicRoots:
+                  - nested
+        - apply:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: taken
+                namespace: chainsawmqtt
+              spec:
+                topicRoots:
+                  - chainsawmqtt
+        - apply:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: reserved
+                namespace: chainsawpeer
+              spec:
+                topicRoots:
+                  - chainsawmqtt
+        - apply:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: unexported
+                namespace: chainsawpeer
+              spec:
+                subscribe:
+                  - chainsawmqtt/private/#
+        - apply:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: invalid-filter
+                namespace: chainsawpeer
+              spec:
+                subscribe:
+                  - '#'
+        - apply:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: foreign
+                namespace: chainsawmqtt
+              spec:
+                topicRoots:
+                  - chainsawforeign
+        - assert:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: unlabeled
+                namespace: chainsawunlabeled
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'False'
+                    reason: NamespaceNotLabeled
+        - assert:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: nested
+                namespace: chainsawmqtt-nested
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'False'
+                    reason: NamespaceNested
+        - assert:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: taken
+                namespace: chainsawmqtt
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'False'
+                    reason: RootTaken
+        - assert:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: reserved
+                namespace: chainsawpeer
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'False'
+                    reason: RootReserved
+        - assert:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: unexported
+                namespace: chainsawpeer
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'False'
+                    reason: FilterNotExported
+        - assert:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: invalid-filter
+                namespace: chainsawpeer
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'False'
+                    reason: InvalidFilter
+        - assert:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: foreign
+                namespace: chainsawmqtt
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'False'
+                    reason: SecretConflict
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: mqtt-user-foreign
+                namespace: chainsawmqtt
+              data:
+                (base64_decode(password)): not-the-driver
+        - error:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: mqtt-user-unlabeled
+                namespace: chainsawunlabeled
+    - name: certificate-user
+      try:
+        - apply:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: device
+                namespace: chainsawmqtt
+              spec:
+                auth: certificate
+                topicRoots:
+                  - chainsawdevice
+                subscribe:
+                  - chainsawdevice/#
+                publish:
+                  - chainsawdevice/#
+        - assert:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: device
+                namespace: chainsawmqtt
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+                    reason: Applied
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: mqtt-user-device
+                namespace: chainsawmqtt
+              data:
+                (base64_decode(port)): '8884'
+                (base64_decode(username)): chainsawmqtt-device
+        - apply:
+            file: client-job.yaml
+            bindings:
+              - name: job
+                value: device-connects
+              - name: namespace
+                value: chainsawmqtt
+              - name: user
+                value: device
+              - name: commands
+                value: |
+                  TLS="-h $HOST -p $PORT --cafile /mqtt/ca.crt --cert /mqtt/tls.crt --key /mqtt/tls.key"
+                  mosquitto_pub $TLS -r -q 1 -t chainsawdevice/state -m device
+                  test "$(mosquitto_sub $TLS -t chainsawdevice/state -C 1 -W 30)" = device
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: device-connects
+                namespace: chainsawmqtt
+              status:
+                succeeded: 1
+    # The broker reload that adds the exporter keeps the connected session.
+    - name: borrow-all-follows-new-exporter
+      try:
+        - apply:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: borrower
+                namespace: chainsawpeer
+              spec:
+                borrowAll: true
+        - assert:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: borrower
+                namespace: chainsawpeer
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+                    reason: Applied
+        - apply:
+            file: client-job.yaml
+            bindings:
+              - name: job
+                value: borrower-watches
+              - name: namespace
+                value: chainsawpeer
+              - name: user
+                value: borrower
+              - name: commands
+                value: |
+                  test "$(mosquitto_sub $LOGIN -t chainsawmqtt/public/state -t 'chainsawlate/#' -C 2 -W 600 | tee /tmp/out)" = "$(printf 'public\nexported')"
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: borrower-watches
+                namespace: chainsawpeer
+              status:
+                ready: 1
+        - apply:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: late
+                namespace: chainsawmqtt
+              spec:
+                topicRoots:
+                  - chainsawlate
+                publish:
+                  - chainsawlate/#
+                exports:
+                  borrowers:
+                    - namespace: chainsawpeer
+                      subscribe:
+                        - chainsawlate/state
+        - assert:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: late
+                namespace: chainsawmqtt
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+                    reason: Applied
+        - apply:
+            file: client-job.yaml
+            bindings:
+              - name: job
+                value: late-publishes
+              - name: namespace
+                value: chainsawmqtt
+              - name: user
+                value: late
+              - name: commands
+                value: |
+                  mosquitto_pub $LOGIN -q 1 -t chainsawlate/private -m private
+                  mosquitto_pub $LOGIN -q 1 -t chainsawlate/state -m exported
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: late-publishes
+                namespace: chainsawmqtt
+              status:
+                succeeded: 1
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: borrower-watches
+                namespace: chainsawpeer
+              status:
+                succeeded: 1
+    # A new password drops the sessions of the old one and no others.
+    - name: password-rotation
+      try:
+        - apply:
+            file: client-job.yaml
+            bindings:
+              - name: job
+                value: old-password-session
+              - name: namespace
+                value: chainsawmqtt
+              - name: user
+                value: e2e
+              - name: commands
+                value: |
+                  test "$(mosquitto_sub $LOGIN -t chainsawmqtt/session -C 2 -W 600 >/tmp/out || echo $?)" = 5
+        - apply:
+            file: client-job.yaml
+            bindings:
+              - name: job
+                value: bystander-session
+              - name: namespace
+                value: chainsawpeer
+              - name: user
+                value: peer
+              - name: commands
+                value: |
+                  test "$(mosquitto_sub $LOGIN -t chainsawpeer/session -C 2 -W 600 | tee /tmp/out)" = "$(printf 'one\ntwo')"
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: old-password-session
+                namespace: chainsawmqtt
+              status:
+                ready: 1
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: bystander-session
+                namespace: chainsawpeer
+              status:
+                ready: 1
+        - apply:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: e2e
+                namespace: chainsawmqtt
+                annotations:
+                  mqtt.windsorcli.dev/rotate: '1'
+              spec:
+                auth: password
+                topicRoots:
+                  - chainsawmqtt
+                subscribe:
+                  - chainsawmqtt/#
+                publish:
+                  - chainsawmqtt/#
+                exports:
+                  subscribe:
+                    - chainsawmqtt/public/#
+                  borrowers:
+                    - namespace: chainsawpeer
+                      subscribe:
+                        - chainsawmqtt/public/#
+        - assert:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: e2e
+                namespace: chainsawmqtt
+              status:
+                rotation: '1'
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: old-password-session
+                namespace: chainsawmqtt
+              status:
+                succeeded: 1
+        - apply:
+            file: client-job.yaml
+            bindings:
+              - name: job
+                value: new-password-connects
+              - name: namespace
+                value: chainsawmqtt
+              - name: user
+                value: e2e
+              - name: commands
+                value: |
+                  test "$(mosquitto_sub $LOGIN -t chainsawmqtt/session -C 1 -W 30)" = one
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: new-password-connects
+                namespace: chainsawmqtt
+              status:
+                succeeded: 1
+        - apply:
+            file: client-job.yaml
+            bindings:
+              - name: job
+                value: bystander-publishes
+              - name: namespace
+                value: chainsawpeer
+              - name: user
+                value: peer
+              - name: commands
+                value: |
+                  mosquitto_pub $LOGIN -q 1 -t chainsawpeer/session -m two
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: bystander-publishes
+                namespace: chainsawpeer
+              status:
+                succeeded: 1
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: bystander-session
+                namespace: chainsawpeer
+              status:
+                succeeded: 1
+    - name: binding-secret-restored
+      try:
+        - delete:
+            ref:
+              apiVersion: v1
+              kind: Secret
+              name: mqtt-user-e2e
+              namespace: chainsawmqtt
+        - apply:
+            resource:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              metadata:
+                name: e2e
+                namespace: chainsawmqtt
+                annotations:
+                  e2e/resync: '1'
+              spec:
+                auth: password
+                topicRoots:
+                  - chainsawmqtt
+                subscribe:
+                  - chainsawmqtt/#
+                publish:
+                  - chainsawmqtt/#
+                exports:
+                  subscribe:
+                    - chainsawmqtt/public/#
+                  borrowers:
+                    - namespace: chainsawpeer
+                      subscribe:
+                        - chainsawmqtt/public/#
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: mqtt-user-e2e
+                namespace: chainsawmqtt
+              type: servicebinding.io/mqtt
+              data:
+                (base64_decode(type)): mqtt
+                (base64_decode(host)): broker.system-mqtt.svc
+                (base64_decode(port)): '1883'
+                (base64_decode(username)): chainsawmqtt-e2e
+        - apply:
+            file: client-job.yaml
+            bindings:
+              - name: job
+                value: restored-password-connects
+              - name: namespace
+                value: chainsawmqtt
+              - name: user
+                value: e2e
+              - name: commands
+                value: |
+                  test "$(mosquitto_sub $LOGIN -t chainsawmqtt/session -C 1 -W 30)" = one
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: restored-password-connects
+                namespace: chainsawmqtt
+              status:
+                succeeded: 1
+    - name: user-deleted
+      try:
+        - apply:
+            file: client-job.yaml
+            bindings:
+              - name: job
+                value: deleted-user-session
+              - name: namespace
+                value: chainsawpeer
+              - name: user
+                value: peer
+              - name: commands
+                value: |
+                  test "$(mosquitto_sub $LOGIN -t chainsawpeer/session -C 2 -W 600 >/tmp/out || echo $?)" = 5
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: deleted-user-session
+                namespace: chainsawpeer
+              status:
+                ready: 1
+        - delete:
+            ref:
+              apiVersion: mqtt.windsorcli.dev/v1alpha1
+              kind: MQTTUser
+              name: peer
+              namespace: chainsawpeer
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: deleted-user-session
+                namespace: chainsawpeer
+              status:
+                succeeded: 1
+        - error:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: mqtt-user-peer
+                namespace: chainsawpeer

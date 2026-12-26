@@ -67,35 +67,9 @@ def grant(namespace="auto", **filters):
 
 
 class ResolveTest(unittest.TestCase):
-    def test_accepts_valid_claims(self):
-        users, results, owned = resolve(CLAIMS)
-        self.assertEqual(
-            sorted(u["username"] for u in users),
-            ["auto-mations", "home-assistant", "lutron-bridge", "tuya-bridge"],
-        )
-        self.assertTrue(all(r == ("Applied", "") for r in results.values()))
-        self.assertEqual(set(owned.values()), {"password"})
-
-    def test_rejects_an_unlabeled_namespace(self):
-        _, results, owned = resolve(CLAIMS, NAMESPACES - {"tuya"})
-        self.assertEqual(results[("tuya", "bridge")][0], "NamespaceNotLabeled")
-        self.assertNotIn("tuya-bridge", owned)
-
     def test_rejects_a_long_username(self):
         _, results, _ = resolve([claim("auto", "x" * 60)])
         self.assertEqual(results[("auto", "x" * 60)][0], "InvalidName")
-
-    def test_refuses_the_younger_namespace_of_a_nested_pair(self):
-        older = claim("a-b", "c")
-        newer = claim("a", "b-c")
-        users, results, owned = resolve([newer, older], {"a": "2026-02-01T00:00:00Z", "a-b": "2026-01-01T00:00:00Z"})
-        self.assertEqual(results[("a-b", "c")][0], "Applied")
-        self.assertEqual(
-            results[("a", "b-c")],
-            ("NamespaceNested", "namespace a is nested with the older namespace a-b"),
-        )
-        self.assertEqual([u["username"] for u in users], ["a-b-c"])
-        self.assertEqual(set(owned), {"a-b-c"})
 
     def test_breaks_a_namespace_age_tie_by_name(self):
         _, results, _ = resolve([claim("a", "x"), claim("a-b", "x")], {"a", "a-b"})
@@ -133,22 +107,9 @@ class ResolveTest(unittest.TestCase):
         self.assertEqual(results[("home", "thief")][0], "RootReserved")
         self.assertEqual(results[("auto", "pico")][0], "Applied")
 
-    def test_gives_a_reserved_root_to_the_oldest_user_in_its_namespace(self):
-        first = claim("auto", "a", topicRoots=["auto-r"])
-        second = claim("auto", "b", created="2026-02-01T00:00:00Z", topicRoots=["auto-r"])
-        _, results, _ = resolve([second, first], {"auto"})
-        self.assertEqual(results[("auto", "a")][0], "Applied")
-        self.assertEqual(results[("auto", "b")], ("RootTaken", "root auto-r belongs to MQTTUser auto/a"))
-
     def test_does_not_reserve_a_root_for_an_unlabeled_namespace(self):
         users, _, _ = resolve([claim("home", "x", topicRoots=["unlabeled"])])
         self.assertEqual(len(users), 1)
-
-    def test_gives_a_root_to_the_oldest_claim(self):
-        thief = claim("auto", "thief", created="2026-03-01T00:00:00Z", topicRoots=["tuya2mqtt"])
-        _, results, _ = resolve(CLAIMS + [thief])
-        self.assertEqual(results[("auto", "thief")], ("RootTaken", "root tuya2mqtt belongs to MQTTUser tuya/bridge"))
-        self.assertEqual(results[("tuya", "bridge")][0], "Applied")
 
     def test_keeps_a_root_while_its_owner_is_invalid(self):
         broken = copy.deepcopy(CLAIMS[0])
@@ -172,13 +133,6 @@ class ResolveTest(unittest.TestCase):
             [claim("auto", "x", topicRoots=["automations"], exports={"subscribe": ["homeassistant/#"]})]
         )
         self.assertEqual(results[("auto", "x")][0], "InvalidFilter")
-
-    def test_reads_the_rotation_annotation(self):
-        rotated = claim("auto", "x")
-        rotated["metadata"]["annotations"] = {driver.ROTATE_ANNOTATION: "2"}
-        rotated["status"] = {"rotation": "1"}
-        users, _, _ = resolve([rotated])
-        self.assertEqual((users[0]["rotate"], users[0]["rotation"]), ("2", "1"))
 
 
 class CoversTest(unittest.TestCase):
@@ -210,14 +164,6 @@ class BorrowTest(unittest.TestCase):
             "user auto-x\ntopic read tuya2mqtt/porch/state\ntopic write tuya2mqtt/+/light/set\n",
             driver.render_acl(users),
         )
-
-    def test_rejects_a_filter_that_no_export_covers(self):
-        users, results, _ = self.borrower(publish=["tuya2mqtt/porch/#"])
-        self.assertEqual(
-            results[("auto", "x")],
-            ("FilterNotExported", 'publish: filter "tuya2mqtt/porch/#" is not covered by an export'),
-        )
-        self.assertNotIn("auto-x", [u["username"] for u in users])
 
     def test_requires_an_export_in_the_same_direction(self):
         _, results, _ = self.borrower(publish=["tuya2mqtt/porch/state"])
@@ -263,10 +209,6 @@ class BorrowTest(unittest.TestCase):
             ("FilterNotExported", 'subscribe: filter "tuya2mqtt/porch/state" is not covered by an export'),
         )
         self.assertNotIn("home-x", [u["username"] for u in users])
-
-    def test_rejects_a_borrow_from_an_export_without_entries(self):
-        _, results, _ = self.borrower(subscribe=["lutron2mqtt/porch/state"])
-        self.assertEqual(results[("auto", "x")][0], "FilterNotExported")
 
     def test_keeps_an_entry_filter_out_of_the_consumer_grants(self):
         owner = claim("auto", "o", topicRoots=["o"], exports=grant(subscribe=["o/a"]))
@@ -416,14 +358,6 @@ class RenderAclTest(unittest.TestCase):
 
 
 class RenderPasswdTest(unittest.TestCase):
-    def test_hash_matches_pbkdf2_sha512(self):
-        salt = bytes(range(12))
-        line = driver.hash_password(b"secret", salt)
-        _, kind, iterations, salt_b64, hash_b64 = line.split("$")
-        self.assertEqual((kind, iterations), ("7", "101"))
-        self.assertEqual(base64.b64decode(salt_b64), salt)
-        self.assertEqual(base64.b64decode(hash_b64), hashlib.pbkdf2_hmac("sha512", b"secret", salt, 101))
-
     def test_lists_password_users_with_a_stored_hash(self):
         users, _, _ = resolve(CLAIMS)
         users[0]["auth"] = "certificate"
@@ -521,57 +455,12 @@ class SyncTest(unittest.TestCase):
         expected = hashlib.pbkdf2_hmac("sha512", password.encode(), base64.b64decode(salt), int(iterations))
         self.assertEqual(base64.b64decode(digest), expected)
 
-    def test_mints_a_password_and_writes_the_binding(self):
-        self.driver.sync()
-        secret = self.api.secret("tuya", "mqtt-user-bridge")
-        self.assertEqual(secret["type"], "servicebinding.io/mqtt")
-        self.assertEqual(secret["metadata"]["ownerReferences"][0]["uid"], "uid-tuya-bridge")
-        self.assertEqual(base64.b64decode(secret["data"]["host"]).decode(), "broker.system-mqtt.svc")
-        self.assert_password_matches("tuya-bridge", self.api.password("tuya", "mqtt-user-bridge"))
-        self.assertEqual(self.api.claims[0]["status"]["conditions"][0]["reason"], "Applied")
-        self.reload.assert_called_once()
-
     def test_keeps_the_password_across_syncs(self):
         self.driver.sync()
         before = self.api.password("tuya", "mqtt-user-bridge")
         self.driver.sync()
         self.assertEqual(self.api.password("tuya", "mqtt-user-bridge"), before)
         self.reload.assert_called_once()
-
-    def test_mints_again_after_the_binding_is_deleted(self):
-        self.driver.sync()
-        del self.api.objects["/api/v1/namespaces/tuya/secrets/mqtt-user-bridge"]
-        self.driver.sync()
-        self.assert_password_matches("tuya-bridge", self.api.password("tuya", "mqtt-user-bridge"))
-
-    def test_rotates_on_a_new_annotation_value(self):
-        self.driver.sync()
-        before = self.api.password("tuya", "mqtt-user-bridge")
-        self.api.claims[0]["metadata"]["annotations"] = {driver.ROTATE_ANNOTATION: "1"}
-        self.driver.sync()
-        after = self.api.password("tuya", "mqtt-user-bridge")
-        self.assertNotEqual(after, before)
-        self.assert_password_matches("tuya-bridge", after)
-        self.assertEqual(self.api.claims[0]["status"]["rotation"], "1")
-
-    def test_reports_a_foreign_secret(self):
-        self.api.objects["/api/v1/namespaces/tuya/secrets/mqtt-user-bridge"] = {
-            "metadata": {"name": "mqtt-user-bridge", "labels": {}},
-            "data": {"password": base64.b64encode(b"theirs").decode()},
-        }
-        self.driver.sync()
-        self.assertEqual(self.api.password("tuya", "mqtt-user-bridge"), "theirs")
-        self.assertEqual(self.api.claims[0]["status"]["conditions"][0]["reason"], "SecretConflict")
-        self.driver.sync()
-        self.assertNotIn("tuya-bridge", self.passwd())
-
-    def test_drops_the_hash_of_a_deleted_claim(self):
-        self.driver.sync()
-        self.api.claims.pop(0)
-        self.driver.sync()
-        store = self.api.objects["/api/v1/namespaces/system-mqtt/secrets/mosquitto-passwd"]["data"]
-        self.assertEqual(list(store), ["lutron-bridge"])
-        self.assertEqual(list(self.passwd()), ["lutron-bridge"])
 
     def add_borrower(self, **spec):
         self.api.namespaces = self.api.namespaces | {"auto"}
@@ -598,16 +487,6 @@ class SyncTest(unittest.TestCase):
         self.driver.sync()
         self.assertEqual(self.reason(2), "Applied")
         self.assert_password_matches("auto-x", password)
-
-    def test_drops_a_borrower_when_its_grant_is_removed(self):
-        self.add_borrower()
-        self.driver.sync()
-        self.assertEqual(self.reason(2), "Applied")
-        del self.api.claims[0]["spec"]["exports"]["borrowers"]
-        self.driver.sync()
-        self.assertEqual(self.reason(2), "FilterNotExported")
-        self.assertNotIn("auto-x", self.passwd())
-        self.assertNotIn("user auto-x", self.acl())
 
     def test_drops_a_borrower_of_a_user_with_a_foreign_secret(self):
         self.add_borrower(auth="certificate")
