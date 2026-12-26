@@ -22,6 +22,7 @@ spec:
         selector: batch.kubernetes.io/job-name
     - podLogs:
         namespace: system-mqtt
+        selector: '!chainsaw'
         tail: 100
   steps:
     - name: kustomization-ready
@@ -68,6 +69,7 @@ spec:
             namespace: system-mqtt
         - podLogs:
             namespace: system-mqtt
+            selector: '!chainsaw'
             tail: 100
     # The driver applies users only in namespaces labeled mqtt.windsorcli.dev/clients.
     - name: user-credentials-issued

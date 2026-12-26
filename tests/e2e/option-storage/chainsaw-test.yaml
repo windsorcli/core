@@ -23,6 +23,7 @@ spec:
             namespace: system-csi
         - podLogs:
             namespace: system-csi
+            selector: '!chainsaw'
             tail: 100
     - name: pvc-binds
       try:
@@ -99,4 +100,5 @@ spec:
             namespace: system-csi
         - podLogs:
             namespace: system-csi
+            selector: '!chainsaw'
             tail: 100

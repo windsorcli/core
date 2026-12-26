@@ -60,6 +60,7 @@ spec:
             namespace: system-database
         - podLogs:
             namespace: system-database
+            selector: '!chainsaw'
             tail: 100
     - name: cluster-answers-queries
       try:
@@ -156,7 +157,9 @@ spec:
             kind: Cluster
         - events: {}
         - podLogs:
+            selector: '!chainsaw'
             tail: 100
         - podLogs:
             namespace: system-database
+            selector: '!chainsaw'
             tail: 100
