@@ -63,7 +63,7 @@ windsor exec -- virtctl image-upload pvc win11-iso --namespace vms --size 8Gi \
 
 ### Install Windows unattended
 
-`os: windows` installs Windows 11 Pro without clicks. The entry gets the `windows.11.virtio` preference, a CD of virtio drivers, and an *answer file* that Windows Setup reads its choices from. The file loads the storage and network drivers, erases the root disk and installs Windows on it, creates the administrator `localadmin`, turns on Remote Desktop with its firewall rules, and installs the virtio guest tools. The language and keyboard are `en-US`, and Windows stays unactivated until you enter your own key.
+`os: windows` installs Windows 11 Pro without clicks. The entry gets the `windows.11.virtio` preference, a CD of virtio drivers, and an *answer file* that Windows Setup reads its choices from. The file loads the storage and network drivers, erases the root disk and installs Windows on it, creates the administrator `localadmin`, turns on Remote Desktop with its firewall rules, and installs the virtio guest tools. The language and keyboard are `en-US`, and Windows stays unactivated until you enter your own key. Unattended installs work on amd64 nodes only, because the answer file targets `amd64` and KubeVirt rejects the Secure Boot setting of the preference on arm64.
 
 Every `os: windows` machine shares the password in `virtualization.windows.password`, which accepts a `${secret(...)}` reference. The password MUST NOT contain `]]>`. Windsor writes the answer file into the Secret `windows-answers` in the `vms` namespace, so these machines stay in that namespace.
 
