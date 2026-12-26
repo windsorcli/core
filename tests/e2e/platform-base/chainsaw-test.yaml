@@ -53,31 +53,13 @@ spec:
                 name: e2e-policy
                 labels:
                   policy.windsorcli.dev/managed: 'true'
-        - assert:
-            resource:
-              apiVersion: policies.kyverno.io/v1
-              kind: ValidatingPolicy
-              metadata:
-                name: require-image-digest
-              status:
-                conditionStatus:
-                  ready: true
-        - create:
-            resource:
-              apiVersion: v1
-              kind: Pod
-              metadata:
-                name: unpinned
-                namespace: e2e-policy
-              spec:
-                restartPolicy: Never
-                containers:
-                  - name: unpinned
-                    image: registry.invalid/unpinned:1
-            expect:
-              - check:
-                  ($error != null): true
-                  (contains($error, 'SHA256 digest')): true
+        - script:
+            timeout: 3m
+            content: |
+              until kubectl run unpinned -n e2e-policy --image=registry.invalid/unpinned:1 --restart=Never --dry-run=server 2>&1 |
+                grep 'SHA256 digest'; do
+                sleep 5
+              done
       catch:
         - events:
             namespace: system-policy
