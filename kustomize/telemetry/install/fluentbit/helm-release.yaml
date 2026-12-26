@@ -26,7 +26,7 @@ spec:
       initcontainer:
         image:
           # artifact: type=image name=docker.io/library/docker
-          tag: 20.10@sha256:2967f0819c84dd589ed0a023b9d25dcfe7a3c123d5bf784ffbb77edf55335f0c
+          tag: 29.10@sha256:2e5afaf0dca61bfd7da2939d4d446772b9fdcd2f9da0d18a4613d4a454dfb30c
       tolerations:
         - key: CriticalAddonsOnly
           operator: Exists
