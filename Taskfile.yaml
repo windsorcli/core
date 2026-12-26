@@ -18,6 +18,9 @@ tasks:
 
   components:check:
     desc: Verify each kustomize component list builds in the order the facets declare (CI guard)
+    env:
+      # renovate: datasource=github-releases depName=cli package=windsorcli/cli
+      CLI_REF: v0.10.3
     cmds:
       - scripts/component-order.sh
 

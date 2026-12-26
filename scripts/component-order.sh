@@ -8,8 +8,7 @@
 set -euo pipefail
 
 cli_repo="${CLI_REPO:-https://github.com/windsorcli/cli.git}"
-# renovate: datasource=github-releases depName=windsorcli/cli
-cli_ref="${CLI_REF:-v0.10.3}"
+cli_ref="${CLI_REF:?run task components:check or set CLI_REF}"
 root="$(pwd)"
 template="$root/contexts/_template"
 
