@@ -112,16 +112,22 @@ tasks:
   test:composition-functions:
     desc: Unit-test embedded Crossplane Composition Python functions
     silent: true
+    vars:
+      FUNCTION_TESTS:
+        sh: find kustomize -name composition.test.py -o -name watch-operation.test.py
     cmds:
-      - python3 kustomize/provisioning/resources/crossplane/app-role/composition.test.py
-      - python3 kustomize/provisioning/resources/crossplane/postgres-monitor/composition.test.py
-      - python3 kustomize/provisioning/resources/crossplane/gcp-cloudsql/watch-operation.test.py
+      - for: { var: FUNCTION_TESTS }
+        cmd: python3 {{.ITEM}}
 
   test:mqtt-driver:
     desc: Unit-test the MQTT broker driver sidecar
     silent: true
+    vars:
+      DRIVER_TESTS:
+        sh: find kustomize/mqtt -name '*.test.py'
     cmds:
-      - python3 kustomize/mqtt/install/mosquitto/driver.test.py
+      - for: { var: DRIVER_TESTS }
+        cmd: python3 {{.ITEM}}
 
   test:device-handoff:
     desc: Test the KubeVirt device handoff controller
