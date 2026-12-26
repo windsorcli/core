@@ -60,13 +60,10 @@ spec:
               status:
                 (conditions[?type == 'Ready']):
                   - status: 'True'
-        - script:
-            content: |
-              kubectl get pod server -n "$NAMESPACE" -o jsonpath='{.status.podIP}'
-            outputs:
-              - name: server_ip
-                value: ($stdout)
         - apply:
+            bindings:
+              - name: server_ip
+                value: (x_k8s_get($client, 'v1', 'Pod', $namespace, 'server').status.podIP)
             resource:
               apiVersion: batch/v1
               kind: Job

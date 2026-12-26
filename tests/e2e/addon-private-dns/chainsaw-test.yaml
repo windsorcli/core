@@ -36,13 +36,10 @@ spec:
                   - backendRefs:
                       - name: backend
                         port: 80
-        - script:
-            content: |
-              kubectl get svc -n system-dns -o json | jq -j '[.items[] | select(any(.spec.ports[]?; .port == 53))][0].spec.clusterIP'
-            outputs:
-              - name: dns_ip
-                value: ($stdout)
         - apply:
+            bindings:
+              - name: dns_ip
+                value: (x_k8s_list($client, 'v1', 'Service', 'system-dns').items[?spec.ports[?to_string(port) == '53']] | [0].spec.clusterIP)
             resource:
               apiVersion: batch/v1
               kind: Job
@@ -95,10 +92,29 @@ spec:
             apiVersion: batch/v1
             kind: Job
         - events: {}
-        - script:
-            content: |
-              kubectl logs -l job-name=resolver --tail=50
-              kubectl get gateway internal -n system-gateway -o jsonpath='{.status.addresses}{"\n"}'
-              kubectl get httproute e2e-dns -o jsonpath='{.status}{"\n"}'
-              kubectl get pods,svc -n system-dns
-              for p in $(kubectl get pods -n system-dns -o name); do echo "== $p"; kubectl logs -n system-dns $p --all-containers --tail=30; done
+        - podLogs:
+            selector: job-name=resolver
+            tail: 50
+        - get:
+            apiVersion: gateway.networking.k8s.io/v1
+            kind: Gateway
+            name: internal
+            namespace: system-gateway
+            format: yaml
+        - get:
+            apiVersion: gateway.networking.k8s.io/v1
+            kind: HTTPRoute
+            name: e2e-dns
+            format: yaml
+        - get:
+            apiVersion: v1
+            kind: Pod
+            namespace: system-dns
+        - get:
+            apiVersion: v1
+            kind: Service
+            namespace: system-dns
+        - podLogs:
+            namespace: system-dns
+            selector: '!chainsaw'
+            tail: 30

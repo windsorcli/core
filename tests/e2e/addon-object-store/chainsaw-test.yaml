@@ -47,14 +47,10 @@ spec:
     # Two consumers of the seaweedfs/bucket component, from the source of the blueprint.
     - name: consumers-provisioned
       try:
-        - script:
-            content: |
-              kubectl get kustomizations.kustomize.toolkit.fluxcd.io object-store-install -n system-gitops -o json |
-                jq '{sourceRef: .spec.sourceRef, path: (.spec.path | sub("/install$"; "/resources"))}'
-            outputs:
-              - name: store
-                value: (json_parse($stdout))
         - apply:
+            bindings:
+              - name: store
+                value: (x_k8s_get($client, 'kustomize.toolkit.fluxcd.io/v1', 'Kustomization', 'system-gitops', 'object-store-install').spec)
             resource:
               apiVersion: kustomize.toolkit.fluxcd.io/v1
               kind: Kustomization
@@ -68,7 +64,7 @@ spec:
                 prune: true
                 wait: true
                 sourceRef: ($store.sourceRef)
-                path: ($store.path)
+                path: (regex_replace_all('/install$', $store.path, '/resources'))
                 components:
                   - seaweedfs/bucket
                 postBuild:
@@ -77,6 +73,9 @@ spec:
                     object_store_namespace: ($namespace)
                     object_store_bucket: e2e-one
         - apply:
+            bindings:
+              - name: store
+                value: (x_k8s_get($client, 'kustomize.toolkit.fluxcd.io/v1', 'Kustomization', 'system-gitops', 'object-store-install').spec)
             resource:
               apiVersion: kustomize.toolkit.fluxcd.io/v1
               kind: Kustomization
@@ -90,7 +89,7 @@ spec:
                 prune: true
                 wait: true
                 sourceRef: ($store.sourceRef)
-                path: ($store.path)
+                path: (regex_replace_all('/install$', $store.path, '/resources'))
                 components:
                   - seaweedfs/bucket
                 postBuild:
@@ -266,30 +265,55 @@ spec:
               metadata:
                 name: object-store-alerts
                 namespace: system-telemetry
-        - script:
+        - apply:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: metrics
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    automountServiceAccountToken: false
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65532
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: metrics
+                        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                        command:
+                          - /bin/sh
+                          - -c
+                          - 'until curl -sG --max-time 10 "$URL" --data-urlencode "query=$QUERY" | grep -q "\"result\":\[{"; do sleep 10; done'
+                        env:
+                          - name: URL
+                            value: http://kube-prometheus-stack-prometheus.system-telemetry:9090/api/v1/query
+                          - name: QUERY
+                            value: >-
+                              count(count by (pod) (up{namespace="system-object-store",pod=~"seaweedfs-(volume|filer|s3)-.*"} == 1)) >= 3
+                              and on() sum(SeaweedFS_volumeServer_max_volumes{namespace="system-object-store"}) > 0
+                              and on() sum(SeaweedFS_volumeServer_volumes{namespace="system-object-store",type="volume"}) > 0
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          capabilities:
+                            drop: [ALL]
+        - assert:
             timeout: 5m30s
-            content: |
-              set -eu
-              api=/api/v1/namespaces/system-telemetry/services/kube-prometheus-stack-prometheus:9090/proxy/api/v1/query
-
-              # query <PromQL> prints the value of the first series, or 0 when there is none.
-              query() {
-                kubectl get --raw "$api?query=$(printf '%s' "$1" | jq -sRr @uri)" |
-                  jq -r '.data.result[0].value[1] // "0"'
-              }
-
-              parts='count(count by (pod) (up{namespace="system-object-store",pod=~"seaweedfs-(volume|filer|s3)-.*"} == 1))'
-              max='sum(SeaweedFS_volumeServer_max_volumes{namespace="system-object-store"})'
-              used='sum(SeaweedFS_volumeServer_volumes{namespace="system-object-store",type="volume"})'
-
-              for i in $(seq 1 30); do
-                p=$(query "$parts"); m=$(query "$max"); u=$(query "$used")
-                echo "pods scraped: $p, volumes allowed: $m, volumes used: $u"
-                if [ "$p" -ge 3 ] && [ "$m" -gt 0 ] && [ "$u" -gt 0 ]; then exit 0; fi
-                sleep 10
-              done
-              exit 1
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: metrics
+              status:
+                succeeded: 1
       catch:
+        - podLogs:
+            selector: job-name=metrics
+            tail: 20
         - podLogs:
             namespace: system-telemetry
             selector: app.kubernetes.io/name=prometheus

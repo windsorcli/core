@@ -18,10 +18,12 @@ spec:
               status:
                 (conditions[?type == 'Ready']):
                   - status: 'True'
-        - script:
-            content: |
-              not_ready=$(kubectl get nodes -o json | jq '[.items[] | select(([.status.conditions[] | select(.type == "Ready" and .status == "True")] | length) == 0)] | length')
-              [ "$not_ready" = "0" ]
+        - error:
+            resource:
+              apiVersion: v1
+              kind: Node
+              status:
+                (length(conditions[?type == 'Ready' && status == 'True'])): 0
       catch:
         - describe:
             apiVersion: v1
