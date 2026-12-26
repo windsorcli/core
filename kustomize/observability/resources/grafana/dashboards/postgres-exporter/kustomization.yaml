@@ -6,7 +6,7 @@ kind: Component
 # See: vendor.yaml for provenance
 
 configMapGenerator:
-  - name: grafana-dashboards-databases
+  - name: grafana-dashboards-postgres-exporter
     namespace: system-observability
     files:
       - postgres-overview.json

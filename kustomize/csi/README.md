@@ -22,7 +22,7 @@ each volume across multiple nodes.
 
 The default StorageClass is always named `single`, whatever the driver.
 A workload asks for `single` and gets the provisioner that cluster
-wired. Longhorn HA clusters also expose a `replicated` class for
+wired. Longhorn clusters also expose a `replicated` class for
 explicit multi-replica volumes.
 
 The OpenEBS, Mayastor, and Longhorn drivers also expose a `local`
@@ -127,7 +127,7 @@ flowchart LR
     hr[HelmRelease longhorn]
     mgr[longhorn-manager DaemonSet<br/>+ instance-manager + csi-plugin]
     sc_single[StorageClass 'single']
-    sc_repl[StorageClass 'replicated'<br/>ha only]
+    sc_repl[StorageClass 'replicated']
   end
 
   pvc[PersistentVolumeClaim] --> sc_single
@@ -242,7 +242,7 @@ Helm release of Longhorn in `system-csi`, plus a StorageClass `single` (default 
 | Variant | Enabled when | Effect |
 |---|---|---|
 | `single-node` | longhorn driver AND (single-node topology OR `cluster.controlplanes.schedulable: true`) | Patches the longhorn HelmRelease to add `defaultSettings.taintToleration: "node-role.kubernetes.io/control-plane:NoSchedule"` so Longhorn pods schedule on tainted control planes. |
-| `ha` | longhorn driver AND ha topology | Patches the longhorn HelmRelease for HA: `defaultReplicaCount: 3`, hard `replicaSoftAntiAffinity: false`, `longhornUI.replicas: 2`, CSI sidecar replicas at 3. Adds a second StorageClass `replicated` with `numberOfReplicas: "3"` for explicit multi-replica volumes. |
+| `ha` | longhorn driver AND ha topology | Patches the longhorn HelmRelease for HA: `defaultReplicaCount: 3`, hard `replicaSoftAntiAffinity: false`, `longhornUI.replicas: 2`, CSI sidecar replicas at 3. |
 | `prometheus` | longhorn driver AND `observability.enabled: true` | ServiceMonitor for `longhorn-manager` metrics on the `manager` port. |
 
 ## Dependencies
