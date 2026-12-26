@@ -127,12 +127,17 @@ spec:
                 <<- range until (len inputs.cdroms) >>
                 - name: cdrom-<< . >>
                   bootOrder: << add . 2 >>
+                  <<- if inputs.cdromBus >>
+                  cdrom:
+                    bus: << inputs.cdromBus | quote >>
+                  <<- else >>
                   cdrom: {}
+                  <<- end >>
                 <<- end >>
                 <<- if inputs.sysprepSecret >>
                 - name: sysprep
                   cdrom:
-                    bus: sata
+                    bus: << inputs.cdromBus | default "sata" >>
                 <<- end >>
               interfaces:
                 - name: default
