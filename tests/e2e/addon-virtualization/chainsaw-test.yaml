@@ -77,6 +77,7 @@ spec:
                     volumes:
                       - name: root
                         containerDisk:
+                          # artifact: type=image name=quay.io/kubevirt/cirros-container-disk-demo
                           image: quay.io/kubevirt/cirros-container-disk-demo:v1.10.0@sha256:990e5cc9dce936711ef798f8c8009fccb1fb609c36c92a3173bb792ce334d1da
         - assert:
             timeout: 12m

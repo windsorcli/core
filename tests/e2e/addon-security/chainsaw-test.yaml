@@ -50,7 +50,9 @@ spec:
         - script:
             timeout: 2m
             content: |
-              kubectl run shadow-read -n "$NAMESPACE" --image=busybox:1.37 --restart=Never \
+              # artifact: type=image name=busybox
+              image=busybox:1.37
+              kubectl run shadow-read -n "$NAMESPACE" --image="$image" --restart=Never \
                 --command -- cat /etc/shadow
               for i in $(seq 1 30); do
                 if kubectl logs -n system-security ds/falco --tail=-1 | grep '"rule":"Read sensitive file untrusted"' | grep -q shadow-read; then
