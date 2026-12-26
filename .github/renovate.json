@@ -10,18 +10,6 @@
   ],
   "packageRules": [
     {
-      "description": "Read the version from the cluster- tags of the CloudNativePG dashboards",
-      "matchFileNames": ["vendor.yaml"],
-      "matchPackageNames": ["cloudnative-pg/grafana-dashboards"],
-      "extractVersion": "^cluster-(?<version>.+)$"
-    },
-    {
-      "description": "Read the version from the controller- tags of the ingress-nginx dashboards",
-      "matchFileNames": ["vendor.yaml"],
-      "matchPackageNames": ["kubernetes/ingress-nginx"],
-      "extractVersion": "^controller-(?<version>.+)$"
-    },
-    {
       "description": "Pin GitHub Actions to specific commit SHAs",
       "matchManagers": [
         "github-actions"
@@ -165,13 +153,8 @@
       "automerge": false
     },
     {
-      "description": "Update the Kyverno chart and images in one PR, reviewed by hand; image tags MUST match the chart appVersion",
-      "matchDepNames": [
-        "kyverno",
-        "/^reg\\.kyverno\\.io/kyverno/.+$/",
-        "ghcr.io/kyverno/readiness-checker"
-      ],
-      "groupName": "kyverno",
+      "description": "Review Kyverno bumps by hand, since image tags MUST match the chart appVersion",
+      "matchDepTypes": ["group:kyverno"],
       "automerge": false
     },
     {
@@ -180,19 +163,9 @@
       "groupName": "prometheus"
     },
     {
-      "description": "Update the Alertmanager version and image tag in one PR",
-      "matchDepNames": ["prometheus/alertmanager", "quay.io/prometheus/alertmanager"],
-      "groupName": "alertmanager"
-    },
-    {
-      "description": "Update the node exporter version and image tag in one PR",
-      "matchDepNames": ["prometheus/node_exporter", "quay.io/prometheus/node-exporter"],
-      "groupName": "node-exporter"
-    },
-    {
-      "description": "Update the kubelet-csr-approver chart and image tag in one PR",
-      "matchDepNames": ["kubelet-csr-approver", "ghcr.io/postfinance/kubelet-csr-approver"],
-      "groupName": "kubelet-csr-approver"
+      "description": "Group the dependencies whose comments share a depType=group: name",
+      "matchDepTypes": ["/^group:/"],
+      "groupName": "{{{replace '^group:' '' depType}}}"
     },
     {
       "description": "Update the apko version and the apko tool in one PR",
@@ -203,11 +176,6 @@
       "description": "Update omni and omnictl in one PR",
       "matchDepNames": ["siderolabs/omni/omni", "siderolabs/omni/omnictl"],
       "groupName": "omni"
-    },
-    {
-      "description": "Update the Keycloak and Keycloak operator image digests in one PR",
-      "matchDepNames": ["quay.io/keycloak/keycloak", "quay.io/keycloak/keycloak-operator"],
-      "groupName": "keycloak"
     },
     {
       "description": "Pin ghcr.io/distribution/distribution at 3.0.0 - bug in 3.1.0",
@@ -238,14 +206,7 @@
     },
     {
       "description": "Review patched dashboards by hand, since a patch addresses panels by array index",
-      "matchFileNames": ["vendor.yaml"],
-      "matchPackageNames": [
-        "cilium/cilium",
-        "cloudnative-pg/grafana-dashboards",
-        "envoyproxy/gateway",
-        "keycloak/keycloak-grafana-dashboard",
-        "quickwit-oss/quickwit"
-      ],
+      "matchDepTypes": ["patched-dashboard"],
       "automerge": false
     },
     {
@@ -351,7 +312,7 @@
       ],
       "description": "Parse artifact tags for images",
       "matchStrings": [
-        "(?:#|//)[ \\t]*artifact:[ \\t]+type=image[ \\t]+name=(?<depName>\\S+)[^\\n]*\\n(?:[ \\t]*(?:(?:#|//)[^\\n]*)?\\n)*[^\\n]*?(?<currentValue>[^\\s@\"':,]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"',]?[ \\t]*(?:\\n|$)",
+        "(?:#|//)[ \\t]*artifact:[ \\t]+type=image[ \\t]+name=(?<depName>\\S+)(?:[ \\t]+depType=(?<depType>\\S+))?[^\\n]*\\n(?:[ \\t]*(?:(?:#|//)[^\\n]*)?\\n)*[^\\n]*?(?<currentValue>[^\\s@\"':,]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"',]?[ \\t]*(?:\\n|$)",
         "[\\s:='\"](?<depName>[a-z0-9][^\\s@\"':]*/[^\\s@\"']+):(?<currentValue>[^\\s@\"':,]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"',]?[ \\t]*(?:#|//)[ \\t]*artifact:[ \\t]+type=image[ \\t]*(?:\\n|$)"
       ],
       "datasourceTemplate": "docker"
@@ -364,7 +325,7 @@
       ],
       "description": "Parse artifact tags for OCI charts",
       "matchStrings": [
-        "(?:#|//)[ \\t]*artifact:[ \\t]+type=chart[ \\t]+name=(?<depName>\\S+)[ \\t]+repo=oci://(?<repo>\\S+)[^\\n]*\\n(?:[ \\t]*(?:(?:#|//)[^\\n]*)?\\n)*[^\\n]*?(?<currentValue>[^\\s@\"':,]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"',]?[ \\t]*(?:\\n|$)"
+        "(?:#|//)[ \\t]*artifact:[ \\t]+type=chart[ \\t]+name=(?<depName>\\S+)[ \\t]+repo=oci://(?<repo>\\S+)(?:[ \\t]+depType=(?<depType>\\S+))?[^\\n]*\\n(?:[ \\t]*(?:(?:#|//)[^\\n]*)?\\n)*[^\\n]*?(?<currentValue>[^\\s@\"':,]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"',]?[ \\t]*(?:\\n|$)"
       ],
       "datasourceTemplate": "docker",
       "packageNameTemplate": "{{repo}}/{{depName}}"
@@ -443,8 +404,8 @@
       ],
       "description": "Parse helm annotations with explicit helmRepo",
       "matchStrings": [
-        "\\s*#\\s*renovate:\\s*datasource=(?<datasource>[^\\s]+)\\s*depName=(?<depName>[^\\s]+)\\s*package=(?<package>[^\\s]+)\\s+helmRepo=(?<helmRepo>[^\\s]+)[^\\n]*\\n[^\\n]*[:\\s][\"']?(?<currentValue>v?\\d+\\.\\d+\\.\\d+(-[a-zA-Z0-9]+)?)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?(?:[\\s\"']|$)",
-        "\\s*#\\s*renovate:\\s*datasource=(?<datasource>[^\\s]+)\\s*depName=(?<depName>[^\\s]+)\\s*package=(?<package>[^\\s]+)\\s+helmRepo=(?<helmRepo>[^\\s]+)[^\\n]*\\n[^\\n]*[:\\s][\"']?(?<currentValue>v?\\d+\\.\\d+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?(?:[\\s\"']|$)"
+        "\\s*#\\s*renovate:\\s*datasource=(?<datasource>[^\\s]+)\\s*depName=(?<depName>[^\\s]+)\\s*package=(?<package>[^\\s]+)\\s+helmRepo=(?<helmRepo>[^\\s]+)(?:[ \\t]+depType=(?<depType>\\S+))?[^\\n]*\\n[^\\n]*[:\\s][\"']?(?<currentValue>v?\\d+\\.\\d+\\.\\d+(-[a-zA-Z0-9]+)?)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?(?:[\\s\"']|$)",
+        "\\s*#\\s*renovate:\\s*datasource=(?<datasource>[^\\s]+)\\s*depName=(?<depName>[^\\s]+)\\s*package=(?<package>[^\\s]+)\\s+helmRepo=(?<helmRepo>[^\\s]+)(?:[ \\t]+depType=(?<depType>\\S+))?[^\\n]*\\n[^\\n]*[:\\s][\"']?(?<currentValue>v?\\d+\\.\\d+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?(?:[\\s\"']|$)"
       ],
       "versioningTemplate": "semver",
       "datasourceTemplate": "{{datasource}}",
@@ -461,8 +422,8 @@
       ],
       "description": "Parse non-helm renovate annotations",
       "matchStrings": [
-        "\\s*#\\s*renovate:\\s*datasource=(?<datasource>[^\\s]+)\\s*depName=(?<depName>[^\\s]+)\\s*package=(?<package>[^\\s]+)\\s*\\n[^\\n]*[:\\s][\"']?(?<currentValue>v?\\d+\\.\\d+\\.\\d+(-[a-zA-Z0-9]+)?)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?(?:[\\s\"']|$)",
-        "\\s*#\\s*renovate:\\s*datasource=(?<datasource>[^\\s]+)\\s*depName=(?<depName>[^\\s]+)\\s*package=(?<package>[^\\s]+)\\s*\\n[^\\n]*[:\\s][\"']?(?<currentValue>v?\\d+\\.\\d+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?(?:[\\s\"']|$)"
+        "\\s*#\\s*renovate:\\s*datasource=(?<datasource>[^\\s]+)\\s*depName=(?<depName>[^\\s]+)\\s*package=(?<package>[^\\s]+)(?:[ \\t]+extractVersion=(?<extractVersion>\\S+))?(?:[ \\t]+depType=(?<depType>\\S+))?\\s*\\n[^\\n]*[:\\s][\"']?(?<currentValue>v?\\d+\\.\\d+\\.\\d+(-[a-zA-Z0-9]+)?)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?(?:[\\s\"']|$)",
+        "\\s*#\\s*renovate:\\s*datasource=(?<datasource>[^\\s]+)\\s*depName=(?<depName>[^\\s]+)\\s*package=(?<package>[^\\s]+)(?:[ \\t]+extractVersion=(?<extractVersion>\\S+))?(?:[ \\t]+depType=(?<depType>\\S+))?\\s*\\n[^\\n]*[:\\s][\"']?(?<currentValue>v?\\d+\\.\\d+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?(?:[\\s\"']|$)"
       ],
       "versioningTemplate": "semver",
       "datasourceTemplate": "{{datasource}}",
@@ -535,7 +496,7 @@
       ],
       "description": "Parse non-helm renovate annotations on CRD layer refs (<name>-<version>)",
       "matchStrings": [
-        "\\s*#\\s*renovate:\\s*datasource=(?<datasource>[^\\s]+)\\s*depName=(?<depName>[^\\s]+)\\s*package=(?<package>[^\\s]+)\\s*\\n[^\\n]*-(?<currentValue>v?\\d+\\.\\d+\\.\\d+(-[a-zA-Z0-9]+)?)"
+        "\\s*#\\s*renovate:\\s*datasource=(?<datasource>[^\\s]+)\\s*depName=(?<depName>[^\\s]+)\\s*package=(?<package>[^\\s]+)(?:[ \\t]+extractVersion=(?<extractVersion>\\S+))?(?:[ \\t]+depType=(?<depType>\\S+))?\\s*\\n[^\\n]*-(?<currentValue>v?\\d+\\.\\d+\\.\\d+(-[a-zA-Z0-9]+)?)"
       ],
       "versioningTemplate": "semver",
       "datasourceTemplate": "{{datasource}}",

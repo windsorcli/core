@@ -88,7 +88,7 @@ files:
     dest: kustomize/identity/install/keycloak-operator/operator.yaml
 
   - name: kubelet-csr-approver
-    # renovate: datasource=helm depName=kubelet-csr-approver package=kubelet-csr-approver helmRepo=https://postfinance.github.io/kubelet-csr-approver
+    # renovate: datasource=helm depName=kubelet-csr-approver package=kubelet-csr-approver helmRepo=https://postfinance.github.io/kubelet-csr-approver depType=group:kubelet-csr-approver
     version: 1.2.16
     helm:
       repo: https://postfinance.github.io/kubelet-csr-approver
@@ -100,7 +100,7 @@ files:
       values:
         image:
           repository: ghcr.io/postfinance/kubelet-csr-approver
-          # artifact: type=image name=ghcr.io/postfinance/kubelet-csr-approver
+          # artifact: type=image name=ghcr.io/postfinance/kubelet-csr-approver depType=group:kubelet-csr-approver
           tag: v1.2.16@sha256:3a09df2f9e1e628863fccbe5479e63b11bbc1f411c82134ee975778e1a25b5e6
     dest: contexts/_template/manifests/kubelet-csr-approver.yaml
 
@@ -132,7 +132,7 @@ files:
 
   - name: cilium-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/cilium
-    # renovate: datasource=github-releases depName=cilium/cilium package=cilium/cilium
+    # renovate: datasource=github-releases depName=cilium/cilium package=cilium/cilium depType=patched-dashboard
     version: v1.16.19
     files:
       - name: cilium-dashboard.json
@@ -150,7 +150,7 @@ files:
 
   - name: cloudnativepg-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/cloudnativepg
-    # renovate: datasource=github-releases depName=cloudnative-pg/grafana-dashboards package=cloudnative-pg/grafana-dashboards
+    # renovate: datasource=github-releases depName=cloudnative-pg/grafana-dashboards package=cloudnative-pg/grafana-dashboards extractVersion=^cluster-(?<version>.+)$ depType=patched-dashboard
     version: v0.0.5
     url: https://raw.githubusercontent.com/cloudnative-pg/grafana-dashboards/cluster-${version}/charts/cluster
     files:
@@ -159,7 +159,7 @@ files:
 
   - name: envoy-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/envoy
-    # renovate: datasource=github-releases depName=envoyproxy/gateway package=envoyproxy/gateway
+    # renovate: datasource=github-releases depName=envoyproxy/gateway package=envoyproxy/gateway depType=patched-dashboard
     version: v1.7.1
     url: https://raw.githubusercontent.com/envoyproxy/gateway/${version}/charts/gateway-addons-helm/dashboards
     files:
@@ -196,7 +196,7 @@ files:
 
   - name: identity-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/identity
-    # renovate: datasource=github-releases depName=keycloak/keycloak-grafana-dashboard package=keycloak/keycloak-grafana-dashboard
+    # renovate: datasource=github-releases depName=keycloak/keycloak-grafana-dashboard package=keycloak/keycloak-grafana-dashboard depType=patched-dashboard
     version: 26.4.0
     url: https://raw.githubusercontent.com/keycloak/keycloak-grafana-dashboard/${version}/dashboards
     files:
@@ -226,7 +226,7 @@ files:
 
   - name: nginx-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/nginx
-    # renovate: datasource=github-releases depName=kubernetes/ingress-nginx package=kubernetes/ingress-nginx
+    # renovate: datasource=github-releases depName=kubernetes/ingress-nginx package=kubernetes/ingress-nginx extractVersion=^controller-(?<version>.+)$
     version: v1.14.1
     url: https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-${version}/deploy/grafana/dashboards
     files:
@@ -259,7 +259,7 @@ files:
 
   - name: quickwit-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/quickwit
-    # renovate: datasource=github-releases depName=quickwit-oss/quickwit package=quickwit-oss/quickwit
+    # renovate: datasource=github-releases depName=quickwit-oss/quickwit package=quickwit-oss/quickwit depType=patched-dashboard
     version: v0.8.2
     url: https://raw.githubusercontent.com/quickwit-oss/quickwit/${version}/monitoring/grafana/dashboards
     files:
