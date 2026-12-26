@@ -106,4 +106,5 @@ spec:
             kind: Job
         - events: {}
         - podLogs:
+            selector: '!chainsaw'
             tail: 50

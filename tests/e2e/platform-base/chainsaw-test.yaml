@@ -42,6 +42,7 @@ spec:
             namespace: system-pki
         - podLogs:
             namespace: system-pki
+            selector: '!chainsaw'
             tail: 100
     - name: policy-rejects-unpinned-image
       try:
@@ -138,4 +139,5 @@ spec:
             namespace: system-policy
         - podLogs:
             namespace: system-policy
+            selector: '!chainsaw'
             tail: 100

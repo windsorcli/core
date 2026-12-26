@@ -43,6 +43,7 @@ spec:
             namespace: system-security
         - podLogs:
             namespace: system-security
+            selector: '!chainsaw'
             tail: 100
     # Reading /etc/shadow in a container matches the default rule "Read sensitive file untrusted".
     - name: alert-logged
@@ -142,4 +143,5 @@ spec:
             tail: 20
         - podLogs:
             namespace: system-security
+            selector: '!chainsaw'
             tail: 100

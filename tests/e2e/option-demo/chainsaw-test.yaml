@@ -48,6 +48,7 @@ spec:
             namespace: demo-database
         - podLogs:
             namespace: system-database
+            selector: '!chainsaw'
             tail: 100
     # CloudNativePG generates the app credential in the demo-cluster-app Secret.
     - name: app-credential-queries

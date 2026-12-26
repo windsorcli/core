@@ -39,6 +39,7 @@ spec:
             namespace: system-gateway
         - podLogs:
             namespace: system-gateway
+            selector: '!chainsaw'
             tail: 100
     - name: route-serves-https
       try:

@@ -53,6 +53,7 @@ spec:
             namespace: system-telemetry
         - podLogs:
             namespace: system-telemetry
+            selector: '!chainsaw'
             tail: 100
     - name: prometheus-scrapes-and-answers
       try:
@@ -104,6 +105,7 @@ spec:
             namespace: system-telemetry
         - podLogs:
             namespace: system-telemetry
+            selector: '!chainsaw'
             tail: 100
     - name: grafana-ready
       try:
@@ -132,6 +134,7 @@ spec:
             namespace: system-observability
         - podLogs:
             namespace: system-observability
+            selector: '!chainsaw'
             tail: 100
     - name: grafana-loads-plugins-from-image
       try:
@@ -249,4 +252,5 @@ spec:
             namespace: system-observability
         - podLogs:
             namespace: system-observability
+            selector: '!chainsaw'
             tail: 50
