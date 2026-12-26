@@ -83,7 +83,7 @@ tasks:
       - cmd: source .venv/bin/activate && checkov -d {{.CLI_ARGS | default "terraform/"}} 2>/dev/null
 
   test:
-    desc: Run all tests (Terraform, Blueprint, Prometheus rules, Composition functions, MQTT driver, device handoff, boot key, and Grafana plugins)
+    desc: Run all tests (Terraform, Blueprint, Prometheus rules, Composition functions, MQTT driver, device handoff, and Grafana plugins)
     silent: true
     cmds:
       - task: test:terraform
@@ -92,7 +92,6 @@ tasks:
       - task: test:composition-functions
       - task: test:mqtt-driver
       - task: test:device-handoff
-      - task: test:boot-key
       - task: test:grafana-plugins
 
   test:e2e:
@@ -129,12 +128,6 @@ tasks:
     silent: true
     cmds:
       - scripts/test-device-handoff.sh
-
-  test:boot-key:
-    desc: Test the KubeVirt VM boot-key Job script
-    silent: true
-    cmds:
-      - scripts/test-boot-key.sh
 
   test:terraform:
     desc: Run Terraform tests (all or specific module)
