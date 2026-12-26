@@ -22,6 +22,9 @@ contexts/**/.gcp/
 # promtool rule files rendered by task test:prometheus-rules
 **/.rendered-rule.yml
 
+# manifests rendered by Chainsaw tests
+tests/e2e/**/*.rendered.yaml
+
 # IDE user config
 .cursor/
 .vscode/*.local.*

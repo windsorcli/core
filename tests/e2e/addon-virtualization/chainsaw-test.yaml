@@ -103,10 +103,28 @@ spec:
               name: handoff-probe
         - script:
             content: rm -f device-handoff.rendered.yaml
-    - name: boot-key
+    # The vms ResourceSet, under a test name, with one blank-disk guest that has a boot-key Job.
+    - name: render-boot-key
+      bindings:
+        - name: node
+          value: (x_k8s_list($client, 'v1', 'Node').items[0].metadata.name)
       try:
         - script:
-            content: sh ./boot-key.sh
+            env:
+              - name: NODE
+                value: ($node)
+            content: |
+              set -eu
+              built=$(kubectl kustomize ../../../kustomize/virtualization/resources/kubevirt/vms)
+              vms=$(printf '[{"name":"bootkey","namespace":"%s","node":"%s","bootKey":true,"runStrategy":"Always","cores":1,"memory":"256Mi","diskSize":"1Gi","diskSource":{},"storageClass":"","cdroms":[],"hostDevices":[],"ports":[],"serviceAnnotations":{},"preference":"","sysprepSecret":"","dedicated":false,"hugepages":""}]' "$NAMESPACE" "$NODE")
+              printf '%s\n' "$built" |
+                kubevirt_vms="$vms" flux envsubst |
+                yq '.metadata.name = "vms-boot-key-test"' >boot-key.rendered.yaml
+    - name: boot-key
+      try:
+        - apply:
+            template: false
+            file: boot-key.rendered.yaml
         # A blank disk never passes the read threshold, so success means KubeVirt took the keys.
         - assert:
             timeout: 10m
@@ -143,8 +161,12 @@ spec:
         - podLogs:
             selector: job-name=bootkey-boot-key
       finally:
+        - delete:
+            timeout: 2m
+            template: false
+            file: boot-key.rendered.yaml
         - script:
-            content: kubectl delete resourceset vms-boot-key-test -n system-virtualization --ignore-not-found
+            content: rm -f boot-key.rendered.yaml
     - name: boot-cirros-guest
       try:
         - apply:
