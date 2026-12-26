@@ -11,6 +11,48 @@ spec:
         - script:
             timeout: 10m
             content: sh ./device-handoff.sh
+    - name: boot-key
+      try:
+        - script:
+            content: sh ./boot-key.sh
+        # A blank disk never passes the read threshold, so success means KubeVirt took the keys.
+        - assert:
+            timeout: 10m
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: bootkey-boot-key
+              status:
+                succeeded: 1
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: bootkey-boot-key
+              (data.disk != null): true
+        - script:
+            content: |
+              set -eu
+              pod=$(kubectl get pod -n "$NAMESPACE" -l kubevirt.io/domain=bootkey -o name)
+              kubectl exec -n "$NAMESPACE" "$pod" -c compute -- virsh -c 'qemu+unix:///session?socket=/var/run/libvirt/virtqemud-sock' \
+                domstats "${NAMESPACE}_bootkey" --block | grep -E 'rd\.bytes=[0-9]+'
+      catch:
+        - describe:
+            apiVersion: fluxcd.controlplane.io/v1
+            kind: ResourceSet
+            name: vms-boot-key-test
+            namespace: system-virtualization
+        - describe:
+            apiVersion: batch/v1
+            kind: Job
+        - events: {}
+        - podLogs:
+            selector: job-name=bootkey-boot-key
+      finally:
+        - script:
+            content: kubectl delete resourceset vms-boot-key-test -n system-virtualization --ignore-not-found
     - name: boot-cirros-guest
       try:
         - apply:

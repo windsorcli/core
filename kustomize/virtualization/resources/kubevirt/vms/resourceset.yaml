@@ -265,11 +265,24 @@ spec:
                     pod=$(kubectl -n $ns get pod -l kubevirt.io=virt-launcher,kubevirt.io/domain=$vm -o name | head -1)
                     kubectl -n $ns exec $pod -c compute -- virsh -c 'qemu+unix:///session?socket=/var/run/libvirt/virtqemud-sock' "$@"
                   }
+                  # Disk reads over 32 MiB mean the guest is past the installer prompt.
+                  disk_reads() {
+                    stats=$(launcher domstats "$dom" --block 2>/dev/null) || return 1
+                    echo "$stats" | awk -F= '/rd\.bytes=/ { s += $2 } END { printf "%.0f", s }'
+                  }
+                  booted() { bytes=$(disk_reads) && [ "$bytes" -gt 33554432 ]; }
                   # The prompt times out after a few seconds, so a Job that starts late resets the guest first.
-                  if [ $age -gt 15 ]; then launcher reset "$dom"; fi
+                  if [ $age -gt 15 ]; then
+                    # Unreadable disk reads fail the Job ahead of the reset.
+                    disk_reads >/dev/null || exit 1
+                    if booted; then mark; exit; fi
+                    launcher reset "$dom"
+                  fi
                   sent=0
                   for i in $(seq 90); do
-                    if launcher send-key "$dom" KEY_SPACE >/dev/null 2>&1; then sent=1; fi
+                    if booted; then sent=1; break; fi
+                    # The up arrow passes the prompt and presses no button in Windows Setup.
+                    if launcher send-key "$dom" KEY_UP >/dev/null 2>&1; then sent=1; fi
                     sleep 1
                   done
                   [ $sent = 1 ] || exit 1
