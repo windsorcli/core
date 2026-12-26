@@ -840,7 +840,7 @@ cases:
             components:
               - openebs
               - openebs/dynamic-localpv
-              - openebs/local-topology
+              - openebs/topology
 
   # A single worker node with local_storage false triggers the same term
   - name: a worker node with local_storage false adds the topology component on longhorn
@@ -873,7 +873,7 @@ cases:
               - longhorn
               - openebs
               - longhorn/local
-              - openebs/local-topology
+              - openebs/topology
 
   # Mayastor etcd claims get an unscoped class once the topology term applies
   - name: mayastor opt-out adds the topology term and the etcd class
@@ -905,7 +905,7 @@ cases:
             components:
               - openebs
               - openebs/mayastor
-              - openebs/local-topology
+              - openebs/topology
               - openebs/mayastor-etcd-class
 
   # A metal worker with a local disk and storage_devices keeps both: the disk mounts at the local path, the devices join the pool

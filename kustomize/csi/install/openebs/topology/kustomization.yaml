@@ -1,5 +1,6 @@
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
+# This component's name MUST sort after every component that adds a local StorageClass.
 patches:
   - target:
       kind: StorageClass
