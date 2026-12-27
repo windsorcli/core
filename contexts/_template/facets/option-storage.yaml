@@ -126,7 +126,7 @@ flux:
       components:
         - openebs
         - openebs/dynamic-localpv
-        - "${local_volume.opt_out ? 'openebs/local-topology' : ''}"
+        - "${local_volume.opt_out ? 'openebs/topology' : ''}"
       substitutions:
         local_volume_path: ${talos_common.csi_local_volume_path}
         # cluster.storage.quota, else on outside docker.
@@ -142,7 +142,7 @@ flux:
         - longhorn
         - openebs
         - longhorn/local
-        - "${local_volume.opt_out ? 'openebs/local-topology' : ''}"
+        - "${local_volume.opt_out ? 'openebs/topology' : ''}"
         - "${((cluster.controlplanes.schedulable ?? false) || topology == 'single-node') ? 'longhorn/single-node' : ''}"
         - "${topology == 'ha' ? 'longhorn/ha' : ''}"
         - "${chart_registry != '' ? 'longhorn/chart-registry' : ''}"
@@ -166,7 +166,7 @@ flux:
       components:
         - openebs
         - openebs/mayastor
-        - "${local_volume.opt_out ? 'openebs/local-topology' : ''}"
+        - "${local_volume.opt_out ? 'openebs/topology' : ''}"
         - "${local_volume.opt_out ? 'openebs/mayastor-etcd-class' : ''}"
       substitutions:
         mayastor_arch: "${(workstation.arch ?? 'amd64') == 'arm64' ? 'arm64' : 'amd64'}"
