@@ -33,6 +33,8 @@ flux:
   # Grafana admin password, grafana unless set by observability.admin_password.
   - name: observability
     when: observability.enabled != false
+    # Places grafana/dev after the grafana component that it patches.
+    ordinal: 500
     install:
       components:
         - grafana/dev
