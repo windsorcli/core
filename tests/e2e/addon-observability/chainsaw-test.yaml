@@ -27,6 +27,30 @@ spec:
             namespace: system-gitops
             selector: app.kubernetes.io/part-of=flux
             tail: 100
+    - name: metrics-server-serves-node-metrics
+      try:
+        - assert:
+            resource:
+              apiVersion: apiregistration.k8s.io/v1
+              kind: APIService
+              metadata:
+                name: v1beta1.metrics.k8s.io
+              status:
+                (conditions[?type == 'Available']):
+                  - status: 'True'
+        - assert:
+            resource:
+              apiVersion: metrics.k8s.io/v1beta1
+              kind: NodeMetrics
+              (usage.cpu != null): true
+              (usage.memory != null): true
+      catch:
+        - events:
+            namespace: system-telemetry
+        - podLogs:
+            namespace: system-telemetry
+            selector: app.kubernetes.io/name=metrics-server
+            tail: 100
     - name: prometheus-ready
       try:
         - assert:
