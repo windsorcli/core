@@ -88,7 +88,7 @@ files:
     dest: kustomize/identity/install/keycloak-operator/operator.yaml
 
   - name: kubelet-csr-approver
-    # renovate: datasource=helm depName=kubelet-csr-approver package=kubelet-csr-approver helmRepo=https://postfinance.github.io/kubelet-csr-approver
+    # renovate: datasource=helm depName=kubelet-csr-approver package=kubelet-csr-approver helmRepo=https://postfinance.github.io/kubelet-csr-approver depType=group:kubelet-csr-approver
     version: 1.2.16
     helm:
       repo: https://postfinance.github.io/kubelet-csr-approver
@@ -100,7 +100,7 @@ files:
       values:
         image:
           repository: ghcr.io/postfinance/kubelet-csr-approver
-          # artifact: type=image name=ghcr.io/postfinance/kubelet-csr-approver
+          # artifact: type=image name=ghcr.io/postfinance/kubelet-csr-approver depType=group:kubelet-csr-approver
           tag: v1.2.16@sha256:3a09df2f9e1e628863fccbe5479e63b11bbc1f411c82134ee975778e1a25b5e6
     dest: contexts/_template/manifests/kubelet-csr-approver.yaml
 
@@ -125,14 +125,14 @@ files:
   # Pinned to a commit: upstream publishes no releases.
   - name: cert-manager-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/cert-manager
-    # renovate: datasource=git-refs depName=monitoring-mixins/website packageName=https://github.com/monitoring-mixins/website
+    # renovate: datasource=git-refs depName=monitoring-mixins/website package=https://github.com/monitoring-mixins/website branch=master
     url: https://raw.githubusercontent.com/monitoring-mixins/website/49f393535f2a88a5f5f3c1a281797beb83f3d214/assets/cert-manager/dashboards
     files:
       - name: cert-manager-overview.json
 
   - name: cilium-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/cilium
-    # renovate: datasource=github-releases depName=cilium/cilium versioning=semver
+    # renovate: datasource=github-releases depName=cilium/cilium package=cilium/cilium depType=patched-dashboard
     version: v1.16.19
     files:
       - name: cilium-dashboard.json
@@ -150,16 +150,18 @@ files:
 
   - name: cloudnativepg-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/cloudnativepg
-    # renovate: datasource=github-releases depName=cloudnative-pg/grafana-dashboards versioning=semver
-    url: https://raw.githubusercontent.com/cloudnative-pg/grafana-dashboards/cluster-v0.0.5/charts/cluster
+    # renovate: datasource=github-releases depName=cloudnative-pg/grafana-dashboards package=cloudnative-pg/grafana-dashboards extractVersion=^cluster-(?<version>.+)$ depType=patched-dashboard
+    version: v0.0.5
+    url: https://raw.githubusercontent.com/cloudnative-pg/grafana-dashboards/cluster-${version}/charts/cluster
     files:
       - name: grafana-dashboard.json
         patch: patches/pod-name-regex.json
 
   - name: envoy-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/envoy
-    # renovate: datasource=github-releases depName=envoyproxy/gateway versioning=semver
-    url: https://raw.githubusercontent.com/envoyproxy/gateway/v1.7.1/charts/gateway-addons-helm/dashboards
+    # renovate: datasource=github-releases depName=envoyproxy/gateway package=envoyproxy/gateway depType=patched-dashboard
+    version: v1.7.1
+    url: https://raw.githubusercontent.com/envoyproxy/gateway/${version}/charts/gateway-addons-helm/dashboards
     files:
       - name: envoy-clusters.json
         patch: patches/envoy-clusters.json
@@ -183,19 +185,20 @@ files:
   # Pinned to a commit: upstream publishes no releases.
   - name: flux-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/flux
-    # renovate: datasource=git-refs depName=fluxcd/flux2-monitoring-example packageName=https://github.com/fluxcd/flux2-monitoring-example
+    # renovate: datasource=git-refs depName=fluxcd/flux2-monitoring-example package=https://github.com/fluxcd/flux2-monitoring-example branch=main
     url: https://raw.githubusercontent.com/fluxcd/flux2-monitoring-example/82c37257787bba13a40b17bed9bd8191ee7aa049/monitoring/configs/dashboards
     files:
       - name: control-plane.json
       - name: cluster.json
       - name: flux-performance.json
-        # renovate: datasource=git-refs depName=controlplaneio-fluxcd/flux-operator packageName=https://github.com/controlplaneio-fluxcd/flux-operator
+        # renovate: datasource=git-refs depName=controlplaneio-fluxcd/flux-operator package=https://github.com/controlplaneio-fluxcd/flux-operator branch=main
         url: https://raw.githubusercontent.com/controlplaneio-fluxcd/flux-operator/c087e2263e2988d31b1f66039ad3d7a3b4378673/config/monitoring/dashboards/flux-performance.json
 
   - name: identity-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/identity
-    # renovate: datasource=github-releases depName=keycloak-grafana-dashboard versioning=semver packageName=keycloak/keycloak-grafana-dashboard
-    url: https://raw.githubusercontent.com/keycloak/keycloak-grafana-dashboard/26.4.0/dashboards
+    # renovate: datasource=github-releases depName=keycloak/keycloak-grafana-dashboard package=keycloak/keycloak-grafana-dashboard depType=patched-dashboard
+    version: 26.4.0
+    url: https://raw.githubusercontent.com/keycloak/keycloak-grafana-dashboard/${version}/dashboards
     files:
       - name: keycloak-capacity-planning-dashboard.json
         patch: patches/capacity-planning.json
@@ -204,8 +207,9 @@ files:
 
   - name: kubernetes-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/kubernetes
-    # renovate: datasource=github-releases depName=dotdc/grafana-dashboards-kubernetes versioning=semver
-    url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/v3.0.1/dashboards
+    # renovate: datasource=github-releases depName=dotdc/grafana-dashboards-kubernetes package=dotdc/grafana-dashboards-kubernetes
+    version: v3.0.1
+    url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/${version}/dashboards
     files:
       - name: k8s-system-api-server.json
       - name: k8s-system-coredns.json
@@ -222,8 +226,9 @@ files:
 
   - name: nginx-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/nginx
-    # renovate: datasource=github-releases depName=kubernetes/ingress-nginx versioning=semver
-    url: https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.14.1/deploy/grafana/dashboards
+    # renovate: datasource=github-releases depName=kubernetes/ingress-nginx package=kubernetes/ingress-nginx extractVersion=^controller-(?<version>.+)$
+    version: v1.14.1
+    url: https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-${version}/deploy/grafana/dashboards
     files:
       - name: nginx.json
       - name: request-handling-performance.json
@@ -231,29 +236,32 @@ files:
   # Pinned to a commit: upstream publishes no releases.
   - name: node-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/node
-    # renovate: datasource=git-refs depName=rfmoz/grafana-dashboards packageName=https://github.com/rfmoz/grafana-dashboards
+    # renovate: datasource=git-refs depName=rfmoz/grafana-dashboards package=https://github.com/rfmoz/grafana-dashboards branch=master
     url: https://raw.githubusercontent.com/rfmoz/grafana-dashboards/0ea0f0652e41f73bd41b82769baa32912184152b/prometheus
     files:
       - name: node-exporter-full.json
 
   - name: postgres-exporter-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/postgres-exporter
-    # renovate: datasource=github-releases depName=prometheus-community/postgres_exporter versioning=semver
-    url: https://raw.githubusercontent.com/prometheus-community/postgres_exporter/v0.20.1/postgres_mixin/dashboards
+    # renovate: datasource=github-releases depName=prometheus-community/postgres_exporter package=prometheus-community/postgres_exporter
+    version: v0.20.1
+    url: https://raw.githubusercontent.com/prometheus-community/postgres_exporter/${version}/postgres_mixin/dashboards
     files:
       - name: postgres-overview.json
 
   - name: prometheus-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/prometheus
-    # renovate: datasource=github-releases depName=dotdc/grafana-dashboards-kubernetes versioning=semver
-    url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/v3.0.1/dashboards
+    # renovate: datasource=github-releases depName=dotdc/grafana-dashboards-kubernetes package=dotdc/grafana-dashboards-kubernetes
+    version: v3.0.1
+    url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/${version}/dashboards
     files:
       - name: k8s-addons-prometheus.json
 
   - name: quickwit-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/quickwit
-    # renovate: datasource=github-releases depName=quickwit-oss/quickwit versioning=semver
-    url: https://raw.githubusercontent.com/quickwit-oss/quickwit/v0.8.2/monitoring/grafana/dashboards
+    # renovate: datasource=github-releases depName=quickwit-oss/quickwit package=quickwit-oss/quickwit depType=patched-dashboard
+    version: v0.8.2
+    url: https://raw.githubusercontent.com/quickwit-oss/quickwit/${version}/monitoring/grafana/dashboards
     files:
       - name: indexers.json
         patch: patches/indexers.patch.json
