@@ -1382,7 +1382,7 @@ properties:
         default:
           - "0.0.0.0/0"
         description: >
-          IPv4 CIDRs allowed to reach the cluster APIs (Hetzner, EKS, AKS) and, on Azure, the key vault and managed state
+          IPv4 CIDRs allowed to reach the cluster APIs (Hetzner, EKS, AKS, GKE) and, on Azure, the key vault and managed state
           storage. Open by default. A restricted list MUST contain the address that runs Terraform. Azure rejects private ranges.
       controlplanes:
         type: object
