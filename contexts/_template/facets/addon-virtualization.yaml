@@ -12,6 +12,11 @@ requires:
   - when: platform == 'docker' && virtualization.kubevirt.emulation != true
     message: "virtualization.enabled on platform docker needs virtualization.kubevirt.emulation: true"
   - when: >-
+      any(values(virtualization.vms ?? {}), #.disk.storage_class == 'replicated') && storage_classes.replicated != true
+    message: >-
+      virtualization.vms disk.storage_class is replicated, but this cluster has no replicated class. Use a replicated
+      storage driver, or remove disk.storage_class.
+  - when: >-
       virtualization.kubevirt.device_handoff.enabled == true && len(virtualization.kubevirt.host_devices ?? []) == 0
     message: "virtualization.kubevirt.device_handoff.enabled: true needs virtualization.kubevirt.host_devices."
   - when: virtualization.kubevirt.cdi == false && len(virtualization.vms ?? {}) > 0
@@ -110,7 +115,7 @@ config:
         "preference": vm.preference ?? (vm.os == 'windows' ? 'windows.11.virtio' : ''),
         "runStrategy": vm.run_strategy ?? 'Always',
         "bootKey": vm.os == 'windows' && vm.disk.source == nil && (vm.run_strategy ?? 'Always') in ['Always', 'RerunOnFailure'],
-        "diskSize": vm.disk.size, "storageClass": vm.disk.storage_class ?? '', "diskSource": vm.disk.source ?? {},
+        "diskSize": vm.disk.size, "storageClass": (vm.disk.storage_class ?? '') != '' ? vm.disk.storage_class : storage_classes.app_data, "diskSource": vm.disk.source ?? {},
         "cdromBus": (platform == 'proxmox' ? proxmox.arch : (platform == 'docker' || platform == 'incus' ? workstation.arch : '')) == 'arm64' ? 'scsi' : '',
         "cdroms": concat(vm.cdroms ?? [], vm.os == 'windows' ? [{"image": virtualization_images.virtio}] : []),
         "hostDevices": vm.host_devices ?? [],

@@ -89,6 +89,8 @@ mqtt:
   storage_class: fast
 ```
 
+Without `storage_class`, the claim uses `replicated` on `topology: ha` with a replicated storage driver, and the default StorageClass otherwise.
+
 ### Share topic roots between every client
 
 ```yaml
@@ -330,7 +332,7 @@ The Mosquitto Deployment with its `driver` sidecar, the `broker` Service, the `m
 
 ### `mosquitto/storage-class`
 
-_Enabled when `mqtt.storage_class` is set._
+_Enabled when `mqtt.storage_class` is set, or on `topology: ha` with a `replicated` StorageClass._
 
 Sets `storageClassName` on the `mosquitto-data` PVC.
 

@@ -2557,7 +2557,7 @@ properties:
                   description: Size of the root disk. At least the size of the source, when one is set.
                 storage_class:
                   type: string
-                  description: StorageClass of the root disk. Defaults to the cluster default.
+                  description: StorageClass of the root disk. Unset uses replicated on topology ha with a replicated class, else the cluster default.
                 source:
                   type: object
                   description: Fills the root disk when it is created. Without it the disk is blank.
@@ -2835,7 +2835,7 @@ properties:
         description: MQTT broker driver.
       storage_class:
         type: string
-        description: StorageClass of the broker volume. Empty uses the cluster default.
+        description: StorageClass of the broker volume. Unset uses replicated on topology ha with a replicated class, else the cluster default.
       shared_roots:
         type: array
         items:

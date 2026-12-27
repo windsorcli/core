@@ -5,6 +5,28 @@ for everything else are generated from merged PRs.
 
 ## Unreleased
 
+### Set the storage class of existing volumes on HA clusters
+
+With `topology: ha` and a `replicated` StorageClass, an unset
+`mqtt.storage_class` or `virtualization.vms.<name>.disk.storage_class` now
+means `replicated`. A bound PersistentVolumeClaim cannot change class. Flux or
+Helm fails to apply that layer and stops updating it, and the data stays on
+the volume.
+
+This affects a HA cluster on its first upgrade to this release, a context that
+changes `topology` to `ha` or changes `storage.driver`, and volumes that
+already use `single`. List the class of each claim before the change:
+
+```sh
+kubectl get pvc -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,CLASS:.spec.storageClassName
+```
+
+Then, for each layer that has volumes, do one of these:
+
+1. Set the key to the class the volumes have now.
+2. Back up the data, stop the app, delete the claim, apply with the new class
+   and restore the data.
+
 ### Reboot Talos nodes that use a private registry CA
 
 This applies to Talos contexts with `pki.trusted_cas` and an https
