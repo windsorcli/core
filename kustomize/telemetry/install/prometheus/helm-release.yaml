@@ -48,13 +48,13 @@ spec:
         registry: quay.io
         repository: prometheus-operator/prometheus-operator
         # artifact: type=image name=quay.io/prometheus-operator/prometheus-operator
-        tag: v0.95.2@sha256:7986c2afa118c9dea07d01c5e1a29555824582e92f6ee8607591d1a7178acf29
+        tag: v0.96.0@sha256:a723905fc35f36f63aad2cfbf2487d284fc0f5250ab64995581798a4750aabb0
       prometheusConfigReloader:
         image:
           registry: quay.io
           repository: prometheus-operator/prometheus-config-reloader
           # artifact: type=image name=quay.io/prometheus-operator/prometheus-config-reloader
-          tag: v0.95.2@sha256:cc74ddedad4ab1c49446971f6d51302ad4303d8660a2018af925c7f62c114304
+          tag: v0.96.0@sha256:02d6d5a3370df886addab82bc6c117c7b103899964e886d919a12bdd3a775a2d
       admissionWebhooks:
         patch:
           image:
@@ -71,7 +71,7 @@ spec:
           registry: quay.io
           repository: prometheus/prometheus
           # artifact: type=image name=quay.io/prometheus/prometheus depType=group:prometheus
-          tag: v3.16.0@sha256:9332054523223e2ddc18d8101799d54a4a8d823b030c53216f063a6c117773cd
+          tag: v3.17.0@sha256:6f3b8b7ead4fb2d146b89503b5d244ee51dfa58316badee0fabbbca78c141438
         ruleSelectorNilUsesHelmValues: false
         serviceMonitorSelectorNilUsesHelmValues: false
         podMonitorSelectorNilUsesHelmValues: false
