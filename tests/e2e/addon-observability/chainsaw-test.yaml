@@ -239,6 +239,149 @@ spec:
             name: grafana
             namespace: system-observability
             format: yaml
+    - name: grafana-loads-dashboards-and-datasources
+      try:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: e2e-dashboard
+                namespace: system-observability
+                labels:
+                  grafana_dashboard: "1"
+              data:
+                e2e.json: '{"uid":"e2e-sidecar","title":"e2e sidecar","panels":[]}'
+        - apply:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: grafana-api
+                namespace: system-observability
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    automountServiceAccountToken: false
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65532
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: grafana-api
+                        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                        command:
+                          - /bin/sh
+                          - -c
+                          - |
+                            get() { curl -sf --max-time 10 -u "$GRAFANA_USER:$GRAFANA_PASSWORD" "http://grafana.system-observability$1"; }
+                            until get /api/dashboards/uid/e2e-sidecar >/dev/null \
+                              && [ "$(get '/api/search?type=dash-db&limit=1000' | grep -o '"uid"' | wc -l)" -gt 1 ] \
+                              && get /api/datasources/uid/prometheus/health | grep -q '"status":"OK"' \
+                              && get /api/datasources/uid/quickwit-logs >/dev/null; do sleep 10; done
+                        env:
+                          - name: GRAFANA_USER
+                            valueFrom:
+                              secretKeyRef:
+                                name: grafana
+                                key: admin-user
+                          - name: GRAFANA_PASSWORD
+                            valueFrom:
+                              secretKeyRef:
+                                name: grafana
+                                key: admin-password
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          capabilities:
+                            drop: [ALL]
+        - assert:
+            timeout: 6m
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: grafana-api
+                namespace: system-observability
+              status:
+                succeeded: 1
+      catch:
+        - podLogs:
+            namespace: system-observability
+            selector: app.kubernetes.io/name=grafana
+            tail: 100
+        - podLogs:
+            namespace: system-observability
+            selector: job-name=grafana-api
+            tail: 20
+    - name: grafana-answers-on-route
+      try:
+        - assert:
+            resource:
+              apiVersion: gateway.networking.k8s.io/v1
+              kind: HTTPRoute
+              metadata:
+                name: grafana
+                namespace: system-observability
+              status:
+                parents:
+                  - (conditions[?type == 'Accepted']):
+                      - status: 'True'
+        - apply:
+            bindings:
+              - name: envoy_ip
+                value: (x_k8s_list($client, 'v1', 'Service', 'system-gateway').items[?regex_match('^(envoy|cilium-gateway)-', metadata.name) && spec.ports[?to_string(port) == '443']] | [0].spec.clusterIP)
+              - name: host
+                value: (x_k8s_get($client, 'gateway.networking.k8s.io/v1', 'HTTPRoute', 'system-observability', 'grafana').spec.hostnames[0])
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: grafana-route
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    automountServiceAccountToken: false
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65532
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: grafana-route
+                        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                        command:
+                          - /bin/sh
+                          - -c
+                          - 'until curl -sk --max-time 10 --resolve "$HOST:443:$GATEWAY_IP" "https://$HOST/api/health" | grep -q "\"database\": *\"ok\""; do sleep 10; done'
+                        env:
+                          - name: GATEWAY_IP
+                            value: ($envoy_ip)
+                          - name: HOST
+                            value: ($host)
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          capabilities:
+                            drop: [ALL]
+        - assert:
+            timeout: 6m
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: grafana-route
+              status:
+                succeeded: 1
+      catch:
+        - describe:
+            apiVersion: gateway.networking.k8s.io/v1
+            kind: HTTPRoute
+            namespace: system-observability
+            name: grafana
     - name: pod-log-reaches-quickwit
       try:
         - apply:
