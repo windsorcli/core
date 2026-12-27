@@ -1538,6 +1538,20 @@ properties:
               - longhorn
               - mayastor
             description: CSI storage driver. openebs for directory-based local storage; longhorn or mayastor for replicated block storage (each needs a dedicated disk and a Talos extension). Defaults to openebs.
+          disk_pool_labels:
+            type: object
+            propertyNames:
+              $ref: '#/$defs/dnsLabel'
+            additionalProperties:
+              type: object
+              propertyNames:
+                $ref: '#/$defs/k8sLabelKey'
+              additionalProperties:
+                $ref: '#/$defs/k8sLabelValue'
+            description: >-
+              Mayastor DiskPool topology labels, keyed by the <name> in pool-<node>-<name>: a disk name, or <node>-<index>
+              for a metal worker's storage_devices. Mayastor reads them only when it creates a pool. For an existing pool,
+              also set the label through the Mayastor REST API (see kustomize/csi/README.md).
         additionalProperties: false
       cni:
         type: object

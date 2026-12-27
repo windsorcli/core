@@ -225,6 +225,30 @@ Helm release of the `openebs` chart in `system-csi`. The hostpath `localpv-provi
 | `dynamic-localpv` | openebs driver | Enables the openebs localpv-provisioner and creates two StorageClasses (`local`, and `single` as default class). Both use `openebs.io/local` hostpath, `BasePath: ${local_volume_path}`, `WaitForFirstConsumer`. |
 | `mayastor` | mayastor driver | Enables the Mayastor sub-chart. The chart's `openebs-io-engine` DaemonSet uses `updateStrategy: OnDelete`, so the HelmRelease sets `healthCheckExprs` that skip the updated-pod count for OnDelete DaemonSets and keep kstatus's other DaemonSet checks. The `openebs/mayastor/io-engine-roll` resources component runs `roll.sh` from a CronJob every 30 minutes. The script replaces one outdated io-engine pod at a time, and only on a node that holds no target or replica of a degraded volume. Before each replacement it cordons the storage node and, when the HA node agent runs and every frontend supports NVMe ANA, drains the node's volume targets. It talks to the Mayastor REST API through the apiserver service proxy, so it does not depend on the chart version. RBAC cannot limit a service proxy to paths, so the job's Role reaches the whole REST API; any pod in the cluster can already reach that API on port 8081 without authentication. Flux reports the HelmRelease Ready before the io-engine pods update, and the roll starts at the next scheduled run. A run that cannot finish waits until the Job deadline, and the next run resumes from the current state. There is no maintenance window. |
 
+To give a DiskPool topology labels, list them in `values.yaml` under the pool's `<name>` in `pool-<node>-<name>`. The `<name>` is a disk name, or `<node>-<index>` for a metal worker's `storage_devices`, counted from 0:
+
+```yaml
+cluster:
+  storage:
+    driver: mayastor
+    disk_pool_labels:
+      data: # pool-<node>-data on every worker with a data disk
+        example.com/pool: bulk
+      minisforum-1-0: # pool-minisforum-1-minisforum-1-0
+        example.com/pool: fast
+```
+
+A StorageClass selects pools by these labels with `poolAffinityTopologyLabel`. A key that matches no pool is ignored.
+
+Mayastor reads the labels only when it creates a pool, so adding, changing or removing one in `values.yaml` has no effect on an existing pool. Set the label on an existing pool through the REST API as well, and write any `/` in the key as `%2F`:
+
+```bash
+kubectl -n system-csi port-forward svc/openebs-api-rest 8081
+curl -X PUT "http://localhost:8081/v0/pools/pool-<node>-<name>/label/example.com%2Fpool=bulk?overwrite=true"
+```
+
+To remove a label, send `DELETE` to `/v0/pools/pool-<node>-<name>/label/example.com%2Fpool`. Do not delete the DiskPool to apply a label, because deleting it destroys the pool and its data.
+
 With `cluster.storage.driver: mayastor`, drain a node when you reboot it:
 
 ```bash
