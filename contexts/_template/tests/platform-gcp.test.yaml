@@ -652,3 +652,37 @@ cases:
       pki:
         public_issuer: acme
     expectError: true
+
+  - name: gcp adds the default StorageClass on Persistent Disk
+    values:
+      platform: gcp
+      gcp:
+        project_id: test-project
+      gateway:
+        enabled: false
+    expect:
+      flux:
+        - name: csi
+          install:
+            components:
+              - gcp-pd
+            substitutions:
+              single_storage_type: pd-balanced
+
+  - name: storage.single_storage_type sets the gcp disk type
+    values:
+      platform: gcp
+      gcp:
+        project_id: test-project
+      gateway:
+        enabled: false
+      storage:
+        single_storage_type: pd-ssd
+    expect:
+      flux:
+        - name: csi
+          install:
+            components:
+              - gcp-pd
+            substitutions:
+              single_storage_type: pd-ssd
