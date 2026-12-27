@@ -15,7 +15,8 @@ cd "$(git rev-parse --show-toplevel)"
 FILES="contexts/_template/facets/config-talos.yaml
 contexts/_template/facets/platform-docker.yaml
 terraform/cluster/aws-eks/variables.tf
-terraform/cluster/azure-aks/variables.tf"
+terraform/cluster/azure-aks/variables.tf
+terraform/cluster/gcp-gke/variables.tf"
 
 # Prints "<kind> <index> <major>.<minor>" for each Talos or Kubernetes pin on stdin.
 pins() {
@@ -28,11 +29,11 @@ pins() {
       kind = ""
       next
     }
-    /k8s-versions/ { eks = 1; next }
-    eks && /default *= *"[0-9]+\.[0-9]+"/ {
+    /^variable "kubernetes_version"/ { cloud = 1; next }
+    cloud && /default *= *"[0-9]+\.[0-9]+"/ {
       match($0, /[0-9]+\.[0-9]+/)
       print "kubernetes", ++n["kubernetes"], substr($0, RSTART, RLENGTH)
-      eks = 0
+      cloud = 0
     }
   '
 }

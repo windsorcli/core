@@ -36,6 +36,11 @@ tasks:
     cmds:
       - scripts/pin-skew.sh --check
 
+  k8s:versions:check:
+    desc: Verify the default EKS, AKS and GKE Kubernetes versions are current and in standard support
+    cmds:
+      - scripts/k8s-version-support.sh --check
+
   grafana:plugins:
     desc: Set the Grafana plugin checksums from the plugin downloads, then the image tag from images/grafana-plugins/VERSION and the digest of a local build
     cmds:

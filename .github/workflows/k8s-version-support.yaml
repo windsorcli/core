@@ -1,0 +1,37 @@
+name: Check cloud Kubernetes versions
+
+on:
+  schedule:
+    - cron: '0 14 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Open or update an issue for a stale default
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Update the default EKS, AKS and GKE Kubernetes versions
+        run: |
+          rc=0
+          scripts/k8s-version-support.sh --check > report.md || rc=$?
+          cat report.md
+          [ "$rc" -eq 1 ] || exit "$rc"
+          number="$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
+            --jq "map(select(.title == env.TITLE)) | .[0].number // empty")"
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file report.md
+          else
+            gh issue create --title "$TITLE" --body-file report.md --label chore
+          fi

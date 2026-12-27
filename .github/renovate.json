@@ -111,15 +111,10 @@
       "automergeStrategy": "squash"
     },
     {
-      "matchPackageNames": ["windsorcli/k8s-versions"],
-      "matchDepNames": ["aks-kubernetes"],
-      "extractVersion": "^aks-kubernetes-(?<version>\\d+\\.\\d+)$",
-      "versioning": "loose"
-    },
-    {
-      "matchPackageNames": ["windsorcli/k8s-versions"],
-      "matchDepNames": ["eks-kubernetes"],
-      "extractVersion": "^eks-kubernetes-(?<version>\\d+\\.\\d+)$",
+      "description": "Compare cloud Kubernetes versions as major.minor, without the provider's build suffix",
+      "matchDatasources": ["endoflife-date"],
+      "matchPackageNames": ["amazon-eks", "azure-kubernetes-service", "google-kubernetes-engine"],
+      "extractVersion": "^(?<version>\\d+\\.\\d+)",
       "versioning": "loose"
     },
     {
@@ -194,15 +189,14 @@
       "enabled": false
     },
     {
-      "description": "Update the Kubernetes version tags on the weekly schedule after 7 days",
+      "description": "release/v0.9.x annotates its cloud Kubernetes pins with k8s-versions, which takes no new versions",
       "matchPackageNames": ["windsorcli/k8s-versions"],
-      "minimumReleaseAge": "7 days",
-      "schedule": ["before 6am on monday"]
+      "enabled": false
     },
     {
       "description": "Take Talos and Kubernetes updates one minor at a time, with a review by hand",
-      "matchDepNames": ["talos", "siderolabs/talos", "ghcr.io/siderolabs/talos", "ghcr.io/siderolabs/kubelet", "registry.k8s.io/kube-apiserver", "registry.k8s.io/kube-controller-manager", "registry.k8s.io/kube-scheduler", "registry.k8s.io/kube-proxy", "eks-kubernetes", "aks-kubernetes"],
-      "matchDatasources": ["github-releases", "github-tags", "docker"],
+      "matchDepNames": ["talos", "siderolabs/talos", "ghcr.io/siderolabs/talos", "ghcr.io/siderolabs/kubelet", "registry.k8s.io/kube-apiserver", "registry.k8s.io/kube-controller-manager", "registry.k8s.io/kube-scheduler", "registry.k8s.io/kube-proxy", "amazon-eks", "azure-kubernetes-service", "google-kubernetes-engine"],
+      "matchDatasources": ["github-releases", "github-tags", "docker", "endoflife-date"],
       "separateMultipleMinor": true,
       "rebaseWhen": "behind-base-branch",
       "minimumReleaseAge": "7 days",
