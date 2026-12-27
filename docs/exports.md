@@ -66,3 +66,16 @@ Admin credentials are not exported.
 | `single_storage_type` | string | Disk type of the StorageClass on EKS and AKS, absent when unset |
 
 EKS and AKS use the cloud CSI driver. On those clusters `driver` still resolves to `openebs`, and consumers MUST NOT read it as the installed driver.
+
+## storage_classes
+
+| Key | Type | Meaning |
+|---|---|---|
+| `names` | list of strings | StorageClasses core creates, out of `single`, `replicated` and `local`. Empty when core deploys no CSI driver |
+| `default` | string | StorageClass with the default annotation, empty when `names` is empty |
+| `replicated` | bool | `names` includes `replicated` |
+| `app_data` | string | StorageClass for data the app does not replicate itself. `replicated` on `topology: ha` with a `replicated` class, otherwise empty |
+
+An empty `app_data` means the claim omits `storageClassName` and takes the default class.
+
+`replicated` keeps three copies on three different nodes. On a cluster with fewer storage nodes, set the layer's `storage_class` to `single`.

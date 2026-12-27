@@ -147,6 +147,24 @@ config:
       quota: "${storage.quota ?? cluster.storage.quota ?? (platform != 'docker')}"
       single_storage_type: "${storage.single_storage_type ?? cluster.storage.single_storage_type}"
 
+  # The single, replicated and local StorageClasses of this cluster. Empty when core deploys no CSI driver.
+  - name: storage_class_names
+    value:
+      names: >-
+        ${cluster.driver == 'eks' || platform == 'azure' ? ['single']
+          : cluster.driver != 'talos' ? []
+          : storage_effective.driver == 'hcloud' ? ['single']
+          : storage_effective.driver in ['longhorn', 'mayastor'] ? ['single', 'replicated', 'local']
+          : ['single', 'local']}
+
+  - name: storage_classes
+    value:
+      names: "${storage_class_names.names}"
+      default: "${len(storage_class_names.names) > 0 ? 'single' : ''}"
+      replicated: "${'replicated' in storage_class_names.names}"
+      # replicated for data the app does not replicate itself, on topology ha with a replicated class.
+      app_data: "${topology == 'ha' && 'replicated' in storage_class_names.names ? 'replicated' : ''}"
+
   - name: cluster_node_counts
     value:
       controlplanes: "${max(1, cluster.controlplanes.count ?? len(cluster.controlplanes.nodes ?? {}))}"

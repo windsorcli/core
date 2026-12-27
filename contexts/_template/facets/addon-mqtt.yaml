@@ -6,12 +6,22 @@ metadata:
 
 when: mqtt.enabled == true
 
+# Requires
+# =============================================================================
+requires:
+  - when: mqtt.storage_class == 'replicated' && storage_classes.replicated != true
+    message: >-
+      mqtt.storage_class is replicated, but this cluster has no replicated class. Use a replicated storage driver,
+      or remove mqtt.storage_class.
+
 # Config
 # =============================================================================
 config:
 
   - name: mqtt_effective
     value:
+      # mqtt.storage_class, else storage_classes.app_data.
+      storage_class: "${(mqtt.storage_class ?? '') != '' ? mqtt.storage_class : storage_classes.app_data}"
       # The internal Envoy gateway carries 8883 and 8884 on a LoadBalancer, or on a NodePort that maps both ports.
       gateway: >-
         ${gateway.enabled == true && gateway.driver != 'cilium' && gateway_endpoints.internal_enabled == true &&
@@ -32,10 +42,10 @@ flux:
     install:
       components:
         - mosquitto
-        - "${(mqtt.storage_class ?? '') != '' ? 'mosquitto/storage-class' : ''}"
+        - "${mqtt_effective.storage_class != '' ? 'mosquitto/storage-class' : ''}"
         - "${mqtt_effective.gateway == true ? 'mosquitto/gateway' : ''}"
       substitutions:
-        mqtt_storage_class: "${mqtt.storage_class ?? ''}"
+        mqtt_storage_class: "${mqtt_effective.storage_class}"
         mqtt_shared_roots: "${join(mqtt.shared_roots ?? [], ',')}"
         # Broker certificate DNS SANs as a one-line JSON list, adding mqtt.<dns.private_domain> on the internal gateway.
         mqtt_server_dns_names: >-

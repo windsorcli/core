@@ -46,7 +46,7 @@ A `cdroms` entry is one of four kinds:
 - `upload: true`, an empty volume of the given `size` that you fill with `virtctl image-upload`.
 - `pvc`, a claim that already exists in the VM's namespace.
 
-Core names the volume of a `url` or `upload` entry `<name>-cdrom-<n>`, where `<n>` is the entry's position in `cdroms`, counted from 0. A *preference* is a named set of KubeVirt guest settings, such as the firmware and device models, and `preference` selects one for the entry. The root disk uses the default StorageClass unless `disk.storage_class` names another.
+Core names the volume of a `url` or `upload` entry `<name>-cdrom-<n>`, where `<n>` is the entry's position in `cdroms`, counted from 0. A *preference* is a named set of KubeVirt guest settings, such as the firmware and device models, and `preference` selects one for the entry. The root disk uses the StorageClass in `disk.storage_class`. Without it, the disk uses `replicated` on `topology: ha` with a replicated storage driver, and the default StorageClass otherwise.
 
 > [!IMPORTANT]
 > Choose `disk.size`, `disk.storage_class`, and `disk.source` before the first apply. CDI rejects a change to any of them on an existing disk.
