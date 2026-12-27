@@ -258,7 +258,7 @@ $defs:
         storage:
           type: boolean
           default: true
-          description: Whether this metal worker contributes its storage_devices to the cluster.storage.driver. Overrides the pool's storage for this node.
+          description: Whether this metal worker contributes its storage_devices to the storage.driver. Overrides the pool's storage for this node.
         local_storage:
           type: boolean
           default: true
@@ -268,7 +268,7 @@ $defs:
           items:
             type: string
             pattern: '^/dev/\S+$'
-          description: Block devices on this metal worker, such as /dev/disk/by-id/nvme-..., that the cluster.storage.driver consumes. Replaces the pool's storage_devices for this node.
+          description: Block devices on this metal worker, such as /dev/disk/by-id/nvme-..., that the storage.driver consumes. Replaces the pool's storage_devices for this node.
         volumes:
           type: array
           items:
@@ -374,7 +374,7 @@ $defs:
     storage:
       type: boolean
       default: true
-      description: Whether the pool's metal workers contribute their storage_devices to the cluster.storage.driver. A node's storage wins over it.
+      description: Whether the pool's metal workers contribute their storage_devices to the storage.driver. A node's storage wins over it.
     local_storage:
       type: boolean
       default: true
@@ -384,7 +384,7 @@ $defs:
       items:
         type: string
         pattern: '^/dev/\S+$'
-      description: Block devices on each metal worker in the pool that the cluster.storage.driver consumes. A node's storage_devices replace this list for that node.
+      description: Block devices on each metal worker in the pool that the storage.driver consumes. A node's storage_devices replace this list for that node.
     disk_selector: *diskSelector
     wipe_disk:
       type: boolean
@@ -425,7 +425,7 @@ $defs:
       type: array
       items:
         $ref: '#/$defs/bindMountPath'
-      description: Node directory paths for extra mounts. For directory-based storage include cluster.storage.local_base_path. Block/device storage uses disks instead.
+      description: Node directory paths for extra mounts. For directory-based storage include storage.local_base_path. Block/device storage uses disks instead.
 
 properties:
   # Context identity (from windsor.yaml or values)
@@ -1426,7 +1426,7 @@ properties:
               $ref: '#/$defs/bindMountPath'
             default:
               - "/var/mnt/local"
-            description: "Node directory paths for extra mounts. For directory-based storage include cluster.storage.local_base_path. Path or host:dest for local dev bind mounts. Block/device storage uses disks."
+            description: "Node directory paths for extra mounts. For directory-based storage include storage.local_base_path. Path or host:dest for local dev bind mounts. Block/device storage uses disks."
         additionalProperties: false
       # Node pools for elastic providers (aws, azure, gcp, omni). Map keyed by
       # user-chosen pool name. When set, takes precedence over cluster.workers
@@ -1523,35 +1523,21 @@ properties:
         properties:
           single_storage_type:
             type: string
-            description: Default storage driver. Directory-based (local_base_path), cloud default, or block (cluster.*.disks).
+            deprecated: true
+            description: Deprecated. Use storage.single_storage_type. Fallback when that is unset.
           local_base_path:
             $ref: '#/$defs/posixPath'
-            default: "/var/mnt/local"
-            description: Base path for directory-based storage. POSIX absolute path. Must be in the volumes list of every pool that can schedule pods using this storage (controlplanes.volumes when schedulable, workers.volumes).
+            deprecated: true
+            description: Deprecated. Use storage.local_base_path. Fallback when that is unset.
           quota:
             type: boolean
-            description: Enforce each PVC's requested size on openebs directory-based volumes with XFS project quotas. Defaults to true except on the docker platform. local_base_path must be on an XFS filesystem. Talos only.
+            deprecated: true
+            description: Deprecated. Use storage.quota. Fallback when that is unset.
           driver:
             type: string
-            enum:
-              - openebs
-              - longhorn
-              - mayastor
-            description: CSI storage driver. openebs for directory-based local storage; longhorn or mayastor for replicated block storage (each needs a dedicated disk and a Talos extension). Defaults to openebs.
-          disk_pool_labels:
-            type: object
-            propertyNames:
-              $ref: '#/$defs/dnsLabel'
-            additionalProperties:
-              type: object
-              propertyNames:
-                $ref: '#/$defs/k8sLabelKey'
-              additionalProperties:
-                $ref: '#/$defs/k8sLabelValue'
-            description: >-
-              Mayastor DiskPool topology labels, keyed by the <name> in pool-<node>-<name>: a disk name, or <node>-<index>
-              for a metal worker's storage_devices. Mayastor reads them only when it creates a pool. For an existing pool,
-              also set the label through the Mayastor REST API (see kustomize/csi/README.md).
+            enum: [openebs, longhorn, mayastor]
+            deprecated: true
+            description: Deprecated. Use storage.driver. Fallback when that is unset.
         additionalProperties: false
       cni:
         type: object
@@ -2752,6 +2738,35 @@ properties:
           devices.windsorcli.dev/<name>, with the block device mounted at /dev/sr0 and the generic node at /dev/sg0.
     additionalProperties: false
 
+  storage:
+    type: object
+    properties:
+      single_storage_type:
+        type: string
+        description: Disk type of the single StorageClass on aws (default gp3) and azure (default StandardSSD_LRS).
+      local_base_path:
+        $ref: '#/$defs/posixPath'
+        description: Base path for directory-based storage, default /var/mnt/local. POSIX absolute path. Must be in the volumes list of every pool that can schedule pods using this storage (controlplanes.volumes when schedulable, workers.volumes).
+      quota:
+        type: boolean
+        description: Enforce each PVC's requested size on openebs directory-based volumes with XFS project quotas. Defaults to true except on the docker platform. local_base_path must be on an XFS filesystem. Talos only.
+      driver:
+        type: string
+        enum: [openebs, longhorn, mayastor]
+        description: CSI storage driver. openebs for directory-based local storage; longhorn or mayastor for replicated block storage (each needs a dedicated disk and a Talos extension). Defaults to openebs, or hcloud on hetzner.
+      disk_pool_labels:
+        type: object
+        propertyNames: {$ref: '#/$defs/dnsLabel'}
+        additionalProperties:
+          type: object
+          propertyNames: {$ref: '#/$defs/k8sLabelKey'}
+          additionalProperties: {$ref: '#/$defs/k8sLabelValue'}
+        description: >-
+          Mayastor DiskPool topology labels, keyed by the <name> in pool-<node>-<name>: a disk name, or <node>-<index>
+          for a metal worker's storage_devices. Mayastor reads them only when it creates a pool. For an existing pool,
+          also set the label through the Mayastor REST API (see kustomize/csi/README.md).
+    additionalProperties: false
+
   object_store:
     type: object
     properties:
@@ -2999,9 +3014,8 @@ allOf:
       required:
         - platform
 
-  # cluster.storage.driver is Talos-only (config-talos.yaml reads it; managed
-  # clusters use cluster.storage.single_storage_type). Fires only when
-  # cluster.driver is explicit, so platform-derived defaults aren't blocked.
+  # storage.driver and cluster.storage.driver are Talos-only.
+  # Fires only when cluster.driver is explicit.
   - if:
       properties:
         cluster:
@@ -3017,6 +3031,26 @@ allOf:
             - storage
             - driver
       required:
+        - cluster
+    then:
+      properties:
+        cluster:
+          properties:
+            driver:
+              const: talos
+
+  - if:
+      properties:
+        storage:
+          type: object
+          required:
+            - driver
+        cluster:
+          type: object
+          required:
+            - driver
+      required:
+        - storage
         - cluster
     then:
       properties:

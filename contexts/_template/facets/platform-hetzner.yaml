@@ -41,7 +41,6 @@ config:
 
   - name: talos_common
     value:
-      storage_driver: "${cluster.storage.driver ?? 'hcloud'}"
       common_patch:
         machine:
           kubelet:

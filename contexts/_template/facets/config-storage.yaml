@@ -1,0 +1,19 @@
+kind: Facet
+apiVersion: blueprints.windsorcli.dev/v1alpha1
+metadata:
+  name: storage-config
+  description: "Resolves the storage settings from storage and the deprecated cluster.storage keys"
+
+# Config
+# =============================================================================
+config:
+
+  # Each storage key wins over its cluster.storage key.
+  - name: storage_effective
+    value:
+      # openebs, or hcloud on hetzner, when neither driver key is set.
+      driver: "${storage.driver ?? cluster.storage.driver ?? (platform == 'hetzner' ? 'hcloud' : 'openebs')}"
+      local_base_path: "${storage.local_base_path ?? cluster.storage.local_base_path ?? '/var/mnt/local'}"
+      # Quota is on outside docker when neither quota key is set.
+      quota: "${storage.quota ?? cluster.storage.quota ?? (platform != 'docker')}"
+      single_storage_type: "${storage.single_storage_type ?? cluster.storage.single_storage_type}"

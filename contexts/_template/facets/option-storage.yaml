@@ -75,12 +75,12 @@ config:
             let n = #;
             map((cluster.workers.nodes ?? {})[n].storage_devices ?? cluster.workers.storage_devices ?? [],
               n + '-' + string(#index) + ':' + # + ' ')))))}
-      # name:key=value entries from cluster.storage.disk_pool_labels, space-separated for the registrar DaemonSet.
+      # name:key=value entries from storage.disk_pool_labels, space-separated for the registrar DaemonSet.
       labels: >-
-        ${join(flatten(map(sort(keys(cluster.storage.disk_pool_labels ?? {})),
+        ${join(flatten(map(sort(keys(storage.disk_pool_labels ?? {})),
           let pool = #;
-          map(sort(keys(cluster.storage.disk_pool_labels[pool])),
-            pool + ':' + # + '=' + cluster.storage.disk_pool_labels[pool][#] + ' '))))}
+          map(sort(keys(storage.disk_pool_labels[pool])),
+            pool + ':' + # + '=' + storage.disk_pool_labels[pool][#] + ' '))))}
 
 # Terraform
 # =============================================================================
@@ -135,7 +135,6 @@ flux:
         - "${local_volume.opt_out ? 'openebs/topology' : ''}"
       substitutions:
         local_volume_path: ${talos_common.csi_local_volume_path}
-        # cluster.storage.quota, else on outside docker.
         local_volume_quota: "${string(talos_common.csi_local_volume_quota)}"
       timeout: 20m
       interval: 5m
