@@ -1,0 +1,56 @@
+rule_files:
+  - .rendered-rule.yml
+
+evaluation_interval: 1m
+
+tests:
+  # HTTPRouteWithoutStatus: a route with status
+  - interval: 1m
+    input_series:
+      - series: 'gatewayapi_httproute_info{exported_namespace="apps",name="web"}'
+        values: '1+0x20'
+      - series: 'gatewayapi_httproute_parent_info{exported_namespace="apps",name="web",controller_name="io.cilium/gateway-controller"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HTTPRouteWithoutStatus
+        exp_alerts: []
+
+  # A route without status, beside a route of the same name with status
+  - interval: 1m
+    input_series:
+      - series: 'gatewayapi_httproute_info{exported_namespace="apps",name="web"}'
+        values: '1+0x20'
+      - series: 'gatewayapi_httproute_info{exported_namespace="other",name="web"}'
+        values: '1+0x20'
+      - series: 'gatewayapi_httproute_parent_info{exported_namespace="other",name="web",controller_name="io.cilium/gateway-controller"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: HTTPRouteWithoutStatus
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: HTTPRouteWithoutStatus
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              exported_namespace: apps
+              name: web
+            exp_annotations:
+              summary: 'HTTPRoute apps/web has no status from a gateway controller'
+              description: "No gateway controller has written status on HTTPRoute apps/web for 5 minutes. Restart the gateway controller (cilium-operator or envoy-gateway) first. If the status stays empty, check the route's parentRefs.\n  VALUE = 1\n  LABELS = map[__name__:gatewayapi_httproute_info exported_namespace:apps name:web]"
+
+  # A route that got status in time
+  - interval: 1m
+    input_series:
+      - series: 'gatewayapi_httproute_info{exported_namespace="apps",name="web"}'
+        values: '1+0x20'
+      - series: 'gatewayapi_httproute_parent_info{exported_namespace="apps",name="web",controller_name="io.cilium/gateway-controller"}'
+        values: '_ _ _ 1+0x17'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: HTTPRouteWithoutStatus
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: HTTPRouteWithoutStatus
+        exp_alerts: []

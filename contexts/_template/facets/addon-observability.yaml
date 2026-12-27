@@ -51,6 +51,7 @@ flux:
       components:
         - prometheus
         - prometheus/flux
+        - prometheus/gateway-api
         - filebeat
         - metrics-server
         - "${chart_registry != '' ? 'filebeat/chart-registry' : ''}"
