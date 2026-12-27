@@ -1,0 +1,73 @@
+# =============================================================================
+# Vendor workflow
+# =============================================================================
+# Writes the vendored files and Terraform docs of a Renovate pull request
+# to a patch artifact. The Vendor push workflow commits the patch to the branch.
+name: Vendor
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+    branches:
+      - release/v0.9.x
+    paths:
+      - kustomize/crds/sources.yaml
+
+permissions: {}
+
+concurrency:
+  group: vendor-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  vendor:
+    name: Vendor files
+    runs-on: ubuntu-latest
+    if: startsWith(github.head_ref, 'renovate/') && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup tools
+        uses: ./.github/actions/setup-tools
+        with:
+          tools: task,yq,helm
+
+      - name: Vendor
+        run: task crds
+
+      # Stages the READMEs of the changed modules only.
+      - name: Terraform docs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- 'terraform/*.tf' | xargs -rn1 dirname | sort -u)"
+          [ -n "$changed" ] || exit 0
+          task docs:terraform
+          for dir in $changed; do
+            [ ! -f "$dir/README.md" ] || git add -- "$dir/README.md"
+          done
+
+      # An empty patch means the vendored files are current.
+      - name: Write patch
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir "$RUNNER_TEMP/vendor"
+          git add -A -- kustomize contexts/_template/manifests
+          git diff --cached --binary --no-renames "$HEAD_SHA" -- kustomize contexts/_template/manifests terraform > "$RUNNER_TEMP/vendor/vendor.patch"
+          echo "$HEAD_SHA" > "$RUNNER_TEMP/vendor/head-sha"
+
+      - name: Upload patch
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vendor-patch
+          path: ${{ runner.temp }}/vendor
+          retention-days: 1
