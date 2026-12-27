@@ -13,10 +13,13 @@ registries:
 packages:
   # Matches the required_version floor in terraform/; task terraform:min:check enforces it.
   - name: hashicorp/terraform@v1.12.2
-  - name: prometheus/prometheus@v3.17.0
+  - name: prometheus/prometheus
+    version: v3.17.0 # renovate: depType=group:prometheus
   - name: siderolabs/talos@v1.14.8
-  - name: siderolabs/omni/omnictl@v1.14.2
-  - name: siderolabs/omni/omni@v1.14.2
+  - name: siderolabs/omni/omnictl
+    version: v1.14.2 # renovate: depType=group:omni
+  - name: siderolabs/omni/omni
+    version: v1.14.2 # renovate: depType=group:omni
   - name: kubernetes/kubectl@v1.37.4
   - name: go-task/task@v3.55.0
   - name: kyverno/chainsaw@v0.2.15
@@ -25,15 +28,18 @@ packages:
   - name: docker/compose@v5.8.1
   - name: aws/aws-cli@2.43.7
   - name: helm/helm@v4.3.3
-  - name: fluxcd/flux2@v2.10.2
-  - name: controlplaneio-fluxcd/flux-operator@v0.64.1
+  - name: fluxcd/flux2
+    version: v2.10.2 # renovate: depType=manual-group:flux
+  - name: controlplaneio-fluxcd/flux-operator
+    version: v0.64.1 # renovate: depType=manual-group:flux
   - name: hashicorp/vault@v2.2.2
   - name: derailed/k9s@v0.60.0
   - name: getsops/sops@v3.13.3
   - name: 1password/cli@v2.30.3
   - name: evilmartians/lefthook@v2.3.2
   - name: mikefarah/yq@v4.55.1
-  - name: chainguard-dev/apko@v1.5.15
+  - name: chainguard-dev/apko
+    version: v1.5.15 # renovate: depType=group:apko
   - name: bridgecrewio/checkov@3.4.15
   - name: kubernetes-sigs/krew@v0.5.0
   - name: Azure/kubelogin@v0.2.22

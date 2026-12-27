@@ -7,7 +7,7 @@ variable "flux_namespace" {
 variable "flux_operator_version" {
   description = "The version of the flux-operator Helm chart to install"
   type        = string
-  # artifact: type=chart name=flux-operator repo=oci://ghcr.io/controlplaneio-fluxcd/charts
+  # artifact: type=chart name=flux-operator repo=oci://ghcr.io/controlplaneio-fluxcd/charts depType=manual-group:flux
   default = "0.65.0"
 
   validation {
@@ -19,7 +19,7 @@ variable "flux_operator_version" {
 variable "flux_instance_version" {
   description = "The version of the flux-instance Helm chart to install"
   type        = string
-  # artifact: type=chart name=flux-instance repo=oci://ghcr.io/controlplaneio-fluxcd/charts
+  # artifact: type=chart name=flux-instance repo=oci://ghcr.io/controlplaneio-fluxcd/charts depType=manual-group:flux
   default = "0.65.0"
 
   validation {
@@ -31,7 +31,7 @@ variable "flux_instance_version" {
 variable "flux_version" {
   description = "The Flux distribution version the operator installs (FluxInstance spec.distribution.version)"
   type        = string
-  # renovate: datasource=github-releases depName=flux package=fluxcd/flux2
+  # renovate: datasource=github-releases depName=flux package=fluxcd/flux2 depType=manual-group:flux
   default = "2.10.2"
 
   validation {
@@ -67,7 +67,7 @@ variable "operator_image_repository" {
 variable "operator_image_tag" {
   description = "Tag of the flux-operator image, with its digest."
   type        = string
-  # artifact: type=image name=ghcr.io/controlplaneio-fluxcd/flux-operator
+  # artifact: type=image name=ghcr.io/controlplaneio-fluxcd/flux-operator depType=manual-group:flux
   default  = "v0.65.0@sha256:5621f0e4df2aa9864ca3419ab60a288d7ccc413d546e72d21eb29d037bc2c464"
   nullable = false
 }
@@ -88,17 +88,17 @@ variable "controller_image_tags" {
   description = "Tag of each Flux controller image, with its digest. The images are read from <distribution_registry>/<controller>. The tags MUST match flux_version."
   type        = map(string)
   default = {
-    # artifact: type=image name=ghcr.io/fluxcd/source-controller
+    # artifact: type=image name=ghcr.io/fluxcd/source-controller depType=manual-group:flux
     "source-controller" = "v1.10.3@sha256:bd319b86a104e1e9ead3b72031f6c34effb667d05392e5ac6dda2b3ada53637d"
-    # artifact: type=image name=ghcr.io/fluxcd/kustomize-controller
+    # artifact: type=image name=ghcr.io/fluxcd/kustomize-controller depType=manual-group:flux
     "kustomize-controller" = "v1.10.3@sha256:1602681c9415de22d3dd9164b9e12713716e82856e1010c383b5f6dd3d5ccf4d"
-    # artifact: type=image name=ghcr.io/fluxcd/helm-controller
+    # artifact: type=image name=ghcr.io/fluxcd/helm-controller depType=manual-group:flux
     "helm-controller" = "v1.7.3@sha256:c242ddc0cc273b3c9c40081e67245c5f3e943f24276792938a3185418f9d4ebd"
-    # artifact: type=image name=ghcr.io/fluxcd/notification-controller
+    # artifact: type=image name=ghcr.io/fluxcd/notification-controller depType=manual-group:flux
     "notification-controller" = "v1.10.2@sha256:74d21c931e072ab5ec8880f4b83a1cc3d243e530b20633183deea125a1069098"
-    # artifact: type=image name=ghcr.io/fluxcd/image-reflector-controller
+    # artifact: type=image name=ghcr.io/fluxcd/image-reflector-controller depType=manual-group:flux
     "image-reflector-controller" = "v1.3.1@sha256:2b9bc474a0f806353e2367fad5cb1e05962c8c8f697979201446aa612b4cc532"
-    # artifact: type=image name=ghcr.io/fluxcd/image-automation-controller
+    # artifact: type=image name=ghcr.io/fluxcd/image-automation-controller depType=manual-group:flux
     "image-automation-controller" = "v1.3.1@sha256:63408d2ee35a1203d744561d8944dffed3d2c29c9dc18d99f82e1f2551675853"
   }
   nullable = false

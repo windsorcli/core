@@ -9,7 +9,7 @@ spec:
   timeout: 5m
   url: ${chart_registry:=oci://quay.io/cilium/charts}/cilium
   ref:
-    # artifact: type=chart name=cilium repo=oci://quay.io/cilium/charts
+    # artifact: type=chart name=cilium repo=oci://quay.io/cilium/charts depType=group:cilium
     tag: 1.20.5
   insecure: ${chart_registry_insecure:=false}
   layerSelector:

@@ -108,7 +108,7 @@ cases:
                 - fluentd/filters/otel
                 - fluentd/prometheus
       crds:
-        # renovate: datasource=github-releases depName=cert-manager/cert-manager package=cert-manager/cert-manager
+        # renovate: datasource=github-releases depName=cert-manager/cert-manager package=cert-manager/cert-manager depType=group:cert-manager
         - cert-manager-1.21.3
         # renovate: datasource=github-releases depName=prometheus-operator/prometheus-operator package=prometheus-operator/prometheus-operator
         - prometheus-operator-0.96.0
@@ -455,7 +455,7 @@ cases:
             components:
               - cert-manager
       crds:
-        # renovate: datasource=github-releases depName=cert-manager/cert-manager package=cert-manager/cert-manager
+        # renovate: datasource=github-releases depName=cert-manager/cert-manager package=cert-manager/cert-manager depType=group:cert-manager
         - cert-manager-1.21.3
     exclude:
       flux:
@@ -993,7 +993,7 @@ cases:
             - components:
                 - fluentd/filters/otel
       crds:
-        # renovate: datasource=github-releases depName=cert-manager/cert-manager package=cert-manager/cert-manager
+        # renovate: datasource=github-releases depName=cert-manager/cert-manager package=cert-manager/cert-manager depType=group:cert-manager
         - cert-manager-1.21.3
         # renovate: datasource=docker depName=ghcr.io/fluent/helm-charts/fluent-operator package=ghcr.io/fluent/helm-charts/fluent-operator
         - fluent-operator-4.5.0

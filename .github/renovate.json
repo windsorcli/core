@@ -131,56 +131,15 @@
       "automergeStrategy": "squash"
     },
     {
-      "description": "Group the Mayastor develop digest pins into one PR",
-      "matchPackageNames": ["/^docker\\.io/openebs/mayastor-/"],
-      "matchCurrentValue": "develop",
-      "matchUpdateTypes": ["digest"],
-      "groupName": "mayastor develop digests"
-    },
-    {
-      "description": "Group the Mayastor image version bumps into one PR",
-      "matchPackageNames": ["/^docker\\.io/openebs/mayastor-/"],
-      "matchUpdateTypes": ["major", "minor", "patch"],
-      "groupName": "mayastor"
-    },
-    {
-      "description": "Update Flux and the Flux Operator in one PR, reviewed by hand; controller image tags MUST match flux_version",
-      "matchDepNames": [
-        "flux",
-        "fluxcd/flux2",
-        "/^ghcr\\.io/fluxcd/.+-controller$/",
-        "flux-operator",
-        "controlplaneio-fluxcd/flux-operator",
-        "flux-instance",
-        "ghcr.io/controlplaneio-fluxcd/flux-operator"
-      ],
-      "groupName": "flux",
+      "description": "Group the dependencies whose comments share a depType=manual-group: name, reviewed by hand",
+      "matchDepTypes": ["/^manual-group:/"],
+      "groupName": "{{{replace '^manual-group:' '' depType}}}",
       "automerge": false
-    },
-    {
-      "description": "Review Kyverno bumps by hand, since image tags MUST match the chart appVersion",
-      "matchDepTypes": ["group:kyverno"],
-      "automerge": false
-    },
-    {
-      "description": "Update the Prometheus version and image tag in one PR",
-      "matchDepNames": ["prometheus/prometheus", "quay.io/prometheus/prometheus"],
-      "groupName": "prometheus"
     },
     {
       "description": "Group the dependencies whose comments share a depType=group: name",
       "matchDepTypes": ["/^group:/"],
       "groupName": "{{{replace '^group:' '' depType}}}"
-    },
-    {
-      "description": "Update the apko version and the apko tool in one PR",
-      "matchDepNames": ["apko", "chainguard-dev/apko"],
-      "groupName": "apko"
-    },
-    {
-      "description": "Update omni and omnictl in one PR",
-      "matchDepNames": ["siderolabs/omni/omni", "siderolabs/omni/omnictl"],
-      "groupName": "omni"
     },
     {
       "description": "Pin ghcr.io/distribution/distribution at 3.0.0 - bug in 3.1.0",
@@ -317,10 +276,19 @@
   "customManagers": [
     {
       "customType": "regex",
+      "description": "Parse aqua packages that carry a depType",
+      "managerFilePatterns": ["/^aqua\\.yaml$/"],
+      "matchStrings": [
+        "- name: (?<depName>(?<packageName>[^\\s/@]+/[^\\s/@]+)(?:/[^\\s@]+)?)\\n +version: (?<currentValue>\\S+) # renovate: depType=(?<depType>\\S+)"
+      ],
+      "datasourceTemplate": "github-releases"
+    },
+    {
+      "customType": "regex",
       "description": "Parse commit pins in vendor.yaml URLs",
       "managerFilePatterns": ["/^vendor\\.yaml$/"],
       "matchStrings": [
-        "#\\s*renovate:\\s*datasource=(?<datasource>git-refs)\\s+depName=(?<depName>\\S+)\\s+package=(?<package>\\S+)\\s+branch=(?<currentValue>\\S+)\\s*\\n\\s*url:\\s*\\S+/(?<currentDigest>[a-f0-9]{40})/"
+        "#\\s*renovate:\\s*datasource=(?<datasource>git-refs)\\s+depName=(?<depName>\\S+)\\s+package=(?<package>\\S+)\\s+branch=(?<currentValue>\\S+)(?:\\s+depType=(?<depType>\\S+))?\\s*\\n\\s*url:\\s*\\S+/(?<currentDigest>[a-f0-9]{40})/"
       ],
       "datasourceTemplate": "{{datasource}}",
       "packageNameTemplate": "{{package}}",
@@ -371,7 +339,7 @@
       ],
       "description": "Parse artifact tags for HTTP charts",
       "matchStrings": [
-        "(?:#|//)[ \\t]*artifact:[ \\t]+type=chart[ \\t]+name=(?<depName>\\S+)[ \\t]+repo=(?<registryUrl>https?://\\S+)[^\\n]*\\n(?:[ \\t]*(?:(?:#|//)[^\\n]*)?\\n)*[^\\n]*?(?<currentValue>[^\\s@\"':,]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"',]?[ \\t]*(?:\\n|$)"
+        "(?:#|//)[ \\t]*artifact:[ \\t]+type=chart[ \\t]+name=(?<depName>\\S+)[ \\t]+repo=(?<registryUrl>https?://\\S+)(?:[ \\t]+depType=(?<depType>\\S+))?[^\\n]*\\n(?:[ \\t]*(?:(?:#|//)[^\\n]*)?\\n)*[^\\n]*?(?<currentValue>[^\\s@\"':,]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"',]?[ \\t]*(?:\\n|$)"
       ],
       "datasourceTemplate": "helm"
     },

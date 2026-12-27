@@ -21,7 +21,7 @@ spec:
   chart:
     spec:
       chart: longhorn
-      # artifact: type=chart name=longhorn repo=https://charts.longhorn.io
+      # artifact: type=chart name=longhorn repo=https://charts.longhorn.io depType=group:longhorn
       version: 1.13.0
       sourceRef:
         kind: HelmRepository
@@ -32,32 +32,32 @@ spec:
         engine:
           registry: docker.io
           repository: longhornio/longhorn-engine
-          # artifact: type=image name=docker.io/longhornio/longhorn-engine
+          # artifact: type=image name=docker.io/longhornio/longhorn-engine depType=group:longhorn
           tag: v1.13.1@sha256:292e7aedc43c47c5a8d2625b8ec84287cce455c1d864c8a869d0a10b38d0342d
         manager:
           registry: docker.io
           repository: longhornio/longhorn-manager
-          # artifact: type=image name=docker.io/longhornio/longhorn-manager
+          # artifact: type=image name=docker.io/longhornio/longhorn-manager depType=group:longhorn
           tag: v1.13.0@sha256:7372f3c59239e9a67c0017b3af32fabdf08c4dcc0631140161da9a47e3b142f0
         ui:
           registry: docker.io
           repository: longhornio/longhorn-ui
-          # artifact: type=image name=docker.io/longhornio/longhorn-ui
+          # artifact: type=image name=docker.io/longhornio/longhorn-ui depType=group:longhorn
           tag: v1.13.0@sha256:f22fb0254ae50195c1635ce428dfae26375956b3d7bd39640fae8fe33a236023
         instanceManager:
           registry: docker.io
           repository: longhornio/longhorn-instance-manager
-          # artifact: type=image name=docker.io/longhornio/longhorn-instance-manager
+          # artifact: type=image name=docker.io/longhornio/longhorn-instance-manager depType=group:longhorn
           tag: v1.13.0@sha256:fc9e1c15e81988b04c146866ce7010b6df3a70f88302809bf53e19b27d1658a3
         shareManager:
           registry: docker.io
           repository: longhornio/longhorn-share-manager
-          # artifact: type=image name=docker.io/longhornio/longhorn-share-manager
+          # artifact: type=image name=docker.io/longhornio/longhorn-share-manager depType=group:longhorn
           tag: v1.13.0@sha256:53950f78b7af38b8a943c298cd3020622191a4661a13036f69d83c154cc8690d
         backingImageManager:
           registry: docker.io
           repository: longhornio/backing-image-manager
-          # artifact: type=image name=docker.io/longhornio/backing-image-manager
+          # artifact: type=image name=docker.io/longhornio/backing-image-manager depType=group:longhorn
           tag: v1.13.1@sha256:83cf117fd4e8d78cd6c1a671f879af6ca3d0fbed1e1ec05bda2b819f1f0fa97d
         supportBundleKit:
           registry: docker.io
