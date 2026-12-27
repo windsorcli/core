@@ -69,6 +69,8 @@ spec:
                   fieldPath: spec.nodeName
             - name: POOL_DEVICES
               value: ${mayastor_pool_devices}
+            - name: POOL_LABELS
+              value: "${mayastor_pool_labels:-}"
           command:
             - sh
             - -c
@@ -85,6 +87,17 @@ spec:
                     echo "skipping $${name}: $${device} not present on $${NODE_NAME}"
                     continue
                   fi
+                  # Mayastor reads topology labels only when it creates the pool.
+                  labels=""
+                  for entry in $${POOL_LABELS}; do
+                    [ "$${entry%%:*}" = "$${name}" ] || continue
+                    label=$${entry#*:}
+                    labels="$${labels}$$(printf '\n      "%s": "%s"' "$${label%%=*}" "$${label#*=}")"
+                  done
+                  topology=""
+                  if [ -n "$${labels}" ]; then
+                    topology="$$(printf '\n  topology:\n    labelled:')$${labels}"
+                  fi
                   cat <<EOF | kubectl apply -f -
               apiVersion: openebs.io/v1beta3
               kind: DiskPool
@@ -94,7 +107,7 @@ spec:
               spec:
                 node: $${NODE_NAME}
                 disks:
-                  - $${device}
+                  - $${device}$${topology}
               EOF
                 done
                 sleep 60
