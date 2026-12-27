@@ -410,7 +410,7 @@ substitutions:
 # =============================================================================
 # Vendored under kustomize/crds. The charts install with CRDs off.
 crds:
-  # renovate: datasource=github-releases depName=cert-manager/cert-manager package=cert-manager/cert-manager
+  # renovate: datasource=github-releases depName=cert-manager/cert-manager package=cert-manager/cert-manager depType=group:cert-manager
   - cert-manager-1.21.3
   # renovate: datasource=github-releases depName=prometheus-operator/prometheus-operator package=prometheus-operator/prometheus-operator
   - "${telemetry.metrics.enabled ? 'prometheus-operator-0.94.2' : ''}"
