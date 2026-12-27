@@ -21,6 +21,12 @@ requires:
 # Config
 # =============================================================================
 config:
+  # Keycloak server image that runs unless identity.keycloak.image is set.
+  - name: keycloak_images
+    value:
+      # artifact: type=image name=quay.io/keycloak/keycloak depType=group:keycloak
+      stock: quay.io/keycloak/keycloak:26.8.2@sha256:8671e6d0c04be1cbad611282a4f01180c548af08a2b028686b00245e90c24406
+
   # The OIDC issuer and realm that consumers read.
   - name: identity_provider
     value:
@@ -125,8 +131,7 @@ flux:
             (workstation.runtime == 'docker-desktop' ? ':8443' : '')}
           # The stock image builds at boot. A user-supplied image is assumed pre-built and starts optimized.
           # A custom image MUST be digest-pinned, since system-identity is policy-managed.
-          # renovate: datasource=docker depName=keycloak/keycloak package=quay.io/keycloak/keycloak
-          keycloak_image: "${(identity.keycloak.image ?? '') == '' ? 'quay.io/keycloak/keycloak:26.8.2@sha256:8671e6d0c04be1cbad611282a4f01180c548af08a2b028686b00245e90c24406' : identity.keycloak.image}"
+          keycloak_image: "${(identity.keycloak.image ?? '') == '' ? keycloak_images.stock : identity.keycloak.image}"
           keycloak_start_optimized: "${(identity.keycloak.image ?? '') == '' ? 'false' : 'true'}"
 
   # Login on the public route target, admin console on the internal gateway.
