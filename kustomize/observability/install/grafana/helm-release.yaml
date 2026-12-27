@@ -40,7 +40,7 @@ spec:
       registry: docker.io
       repository: grafana/grafana
       # artifact: type=image name=docker.io/grafana/grafana
-      tag: 13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
+      tag: 13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
     initChownData:
       image:
         registry: docker.io
@@ -57,7 +57,7 @@ spec:
         registry: quay.io
         repository: kiwigrid/k8s-sidecar
         # artifact: type=image name=quay.io/kiwigrid/k8s-sidecar
-        tag: 2.14.3@sha256:52d311dcedd587421a236c4d6c621f05614c40a51386e955e0699dca97ec0880
+        tag: 2.20.0@sha256:938a2115249efe1b4505444844760222303ea0965f6a640944f83612c819006a
       dashboards:
         enabled: true
         label: grafana_dashboard
