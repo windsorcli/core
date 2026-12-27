@@ -23,7 +23,7 @@ variable "cluster_name" {
 variable "kubernetes_version" {
   description = "The kubernetes version to deploy."
   type        = string
-  # renovate: datasource=github-tags depName=eks-kubernetes package=windsorcli/k8s-versions
+  # renovate: datasource=endoflife-date depName=amazon-eks package=amazon-eks
   default = "1.36"
   validation {
     condition     = can(regex("^1\\.\\d+$", var.kubernetes_version))

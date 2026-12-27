@@ -73,7 +73,7 @@ variable "region" {
 variable "kubernetes_version" {
   description = "Version of Kubernetes to use"
   type        = string
-  # renovate: datasource=github-tags depName=aks-kubernetes package=windsorcli/k8s-versions
+  # renovate: datasource=endoflife-date depName=azure-kubernetes-service package=azure-kubernetes-service
   default = "1.36"
   validation {
     condition     = can(regex("^1\\.\\d+$", var.kubernetes_version))

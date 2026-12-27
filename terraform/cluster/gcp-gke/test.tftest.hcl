@@ -629,7 +629,7 @@ run "destroy_operation_relaxes_sibling_input_validation" {
   }
 }
 
-# Tests that the control plane minimum version defaults to 1.36.
+# Tests that the control plane minimum version defaults to kubernetes_version.
 run "default_kubernetes_version" {
   command = plan
 
@@ -643,8 +643,8 @@ run "default_kubernetes_version" {
   }
 
   assert {
-    condition     = google_container_cluster.this.min_master_version == "1.36"
-    error_message = "Minimum master version should default to 1.36"
+    condition     = var.kubernetes_version != null && google_container_cluster.this.min_master_version == var.kubernetes_version
+    error_message = "Minimum master version should default to kubernetes_version"
   }
 }
 

@@ -1,0 +1,46 @@
+name: Check cloud Kubernetes versions
+
+on:
+  schedule:
+    - cron: '0 14 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Open or update an issue for a stale default
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Update the default EKS, AKS and GKE Kubernetes versions
+        run: |
+          rc=0
+          scripts/k8s-version-support.sh --check > report.md || rc=$?
+          [ "$rc" -le 1 ] || exit "$rc"
+          # Release branches take no new minors, so only their support dates are checked.
+          for branch in $(jq -r '.baseBranchPatterns[] | select(startswith("release/"))' .github/renovate.json); do
+            git fetch -q --depth 1 origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+            status=0
+            scripts/k8s-version-support.sh --check "origin/$branch" >> report.md || status=$?
+            [ "$status" -le 1 ] || exit "$status"
+            [ "$status" -eq 0 ] || rc=1
+          done
+          cat report.md
+          [ "$rc" -eq 1 ] || exit 0
+          number="$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
+            --jq "map(select(.title == env.TITLE)) | .[0].number // empty")"
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file report.md
+          else
+            gh issue create --title "$TITLE" --body-file report.md --label chore
+          fi
