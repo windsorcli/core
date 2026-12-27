@@ -144,6 +144,21 @@
       "groupName": "mayastor"
     },
     {
+      "description": "Update the Longhorn chart and images in one PR",
+      "matchDepNames": ["longhorn", "/^docker\\.io\\/longhornio\\/longhorn-/", "docker.io/longhornio/backing-image-manager"],
+      "groupName": "longhorn"
+    },
+    {
+      "description": "Update the cert-manager chart, images and CRDs in one PR",
+      "matchDepNames": ["cert-manager", "cert-manager/cert-manager", "/^quay\\.io\\/jetstack\\/cert-manager-/"],
+      "groupName": "cert-manager"
+    },
+    {
+      "description": "Update the Cilium chart and images in one PR, in kustomize and terraform",
+      "matchDepNames": ["cilium", "quay.io/cilium/charts/cilium", "quay.io/cilium/cilium", "quay.io/cilium/operator-generic", "quay.io/cilium/hubble-relay"],
+      "groupName": "cilium"
+    },
+    {
       "description": "Update Flux and the Flux Operator in one PR, reviewed by hand; controller image tags MUST match flux_version",
       "matchDepNames": [
         "flux",
