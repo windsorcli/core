@@ -9,7 +9,7 @@ spec:
       containers:
         - name: tls
           # artifact: type=image name=docker.io/ghostunnel/ghostunnel
-          image: docker.io/ghostunnel/ghostunnel:v1.11.5-distroless@sha256:a3199c5d87b90ebcaf83ac03ae4ae0c229e41118b6fc7ec5a7a4deb38ec6f0a4
+          image: docker.io/ghostunnel/ghostunnel:v1.12.0-distroless@sha256:ad682888ab92d159c569eab690c86fbe2bfd408c0e066532d92412f8a05269be
           args:
             - server
             - --listen=0.0.0.0:8443
