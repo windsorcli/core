@@ -30,7 +30,7 @@ packages:
   - name: fluxcd/flux2
     version: v2.10.2 # renovate: depType=manual-group:flux
   - name: controlplaneio-fluxcd/flux-operator
-    version: v0.64.1 # renovate: depType=manual-group:flux
+    version: v0.65.0 # renovate: depType=manual-group:flux
   - name: hashicorp/vault@v2.2.2
   - name: derailed/k9s@v0.60.0
   - name: getsops/sops@v3.13.3
