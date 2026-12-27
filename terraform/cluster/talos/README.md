@@ -25,19 +25,19 @@ On `incus`, `proxmox`, `vsphere`, `hyperv`, and `nutanix`, an entry in `cluster.
 | `install_image` | Full installer image. Wins over `board`. |
 | `labels`, `taints` | Written to the node's `machine.nodeLabels` and `machine.nodeTaints`. |
 | `disk_selector` | Picks the install disk by `model`, `serial`, or `type`. |
-| `storage` | Whether the worker contributes disks to `cluster.storage.driver`. Defaults to `true`. |
+| `storage` | Whether the worker contributes disks to `storage.driver`. Defaults to `true`. |
 | `storage_devices` | Block devices Mayastor consumes, as `/dev/disk/by-id/...` paths. |
 
 Every key except `platform` can also be set on `cluster.workers` as a pool default. `cluster.workers.platform: metal` makes every entry metal.
 
-With `cluster.storage.driver: mayastor`, a worker with `storage: true` runs an io-engine and creates one DiskPool per device, named `<node>-<index>`. It MUST set `storage_devices` and `disk_selector`, so Talos installs to a disk Mayastor does not claim. A worker with `storage: false` hosts no io-engine and can still mount volumes. Set it on machines with only an SD card, such as a Raspberry Pi.
+With `storage.driver: mayastor`, a worker with `storage: true` runs an io-engine and creates one DiskPool per device, named `<node>-<index>`. It MUST set `storage_devices` and `disk_selector`, so Talos installs to a disk Mayastor does not claim. A worker with `storage: false` hosts no io-engine and can still mount volumes. Set it on machines with only an SD card, such as a Raspberry Pi.
 
 On Incus with static addresses, each VM worker MUST be declared as `worker-1` to `worker-N` with a `node` address. Metal workers sort after the VM workers by name length, then by name.
 
 ```yaml
+storage:
+  driver: mayastor
 cluster:
-  storage:
-    driver: mayastor
   workers:
     nodes:
       worker-1: { node: 10.5.0.21 }

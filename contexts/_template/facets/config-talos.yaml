@@ -66,9 +66,9 @@ config:
   # Per-node patches on a virtualized platform with an opt-out, else the role patch.
   - name: local_volume
     value:
-      path: "${cluster.storage.local_base_path ?? '/var/mnt/local'}"
+      path: "${storage_effective.local_base_path}"
       # The worker role's own volumes, before the local base path.
-      worker_base: "${concat(cluster.workers.volumes ?? [], (cluster.storage.driver ?? 'openebs') == 'mayastor' ? ['/var/local'] : [])}"
+      worker_base: "${concat(cluster.workers.volumes ?? [], storage_effective.driver == 'mayastor' ? ['/var/local'] : [])}"
       # True when the workers pool or any worker node sets local_storage: false.
       opt_out: "${(cluster.workers.local_storage ?? true) == false || any(values(cluster.workers.nodes ?? {}), #.local_storage == false)}"
       per_node: "${platform in virtualized_platforms && local_volume.opt_out}"
@@ -81,7 +81,7 @@ config:
             windsorcli.dev/local-storage: "true"
           kubelet:
             extraMounts: >-
-              ${map(uniq(concat(cluster.workers.volumes ?? [], (cluster.storage.driver ?? 'openebs') == 'mayastor' ? ['/var/local'] : [], [cluster.storage.local_base_path ?? '/var/mnt/local'])),
+              ${map(uniq(concat(cluster.workers.volumes ?? [], storage_effective.driver == 'mayastor' ? ['/var/local'] : [], [storage_effective.local_base_path])),
                 let d = len(split(#, ':')) > 1 ? split(#, ':')[1] : #;
                 {source: d, destination: d, type: 'bind', options: ['rbind', 'rw']})}
 
@@ -89,8 +89,7 @@ config:
   - name: talos_common
     value:
 
-      # openebs unless set by cluster.storage.driver. Incus defaults to longhorn.
-      storage_driver: "${cluster.storage.driver ?? 'openebs'}"
+      storage_driver: "${storage_effective.driver}"
 
       # Longhorn data disk, unless a platform facet sets its size and name.
       longhorn_default_disk:
@@ -102,9 +101,8 @@ config:
       # The local base path joins the volumes of every node that hosts local volumes.
       controlplane_volumes: "${let vols = cluster.controlplanes.volumes ?? []; talos_common.allowSchedulingOnControlPlanes ? uniq(concat(vols, [local_volume.path])) : vols}"
       worker_volumes: "${local_volume.workers_role ? uniq(concat(local_volume.worker_base, [local_volume.path])) : local_volume.worker_base}"
-      csi_local_volume_path: "${cluster.storage.local_base_path ?? \"/var/mnt/local\"}"
-      # cluster.storage.quota, else on outside docker.
-      csi_local_volume_quota: "${cluster.storage.quota ?? (platform != 'docker')}"
+      csi_local_volume_path: "${storage_effective.local_base_path}"
+      csi_local_volume_quota: "${storage_effective.quota}"
 
       # Data disks Incus compute creates on each node, by default the longhorn disk under longhorn.
       controlplane_disks: "${cluster.controlplanes.disks ?? (talos_common.storage_driver == 'longhorn' ? talos_common.longhorn_default_disk : [])}"
@@ -158,7 +156,7 @@ config:
         mayastor:
           - siderolabs/nvme-cli
 
-      # Extensions for cluster.storage.driver.
+      # Extensions for the storage driver.
       storage_extensions: "${get(talos_common.csi_extensions, talos_common.storage_driver) ?? []}"
 
       # Storage extensions plus the GPU driver extensions of every node.

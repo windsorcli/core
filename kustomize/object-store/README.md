@@ -106,7 +106,7 @@ four. A 10Gi PVC therefore has room for six buckets with one copy of each
 object.
 
 The volume server takes its limit from the free space of the filesystem that
-backs the PVC. On a hostpath class with `cluster.storage.quota` off, that is
+backs the PVC. On a hostpath class with `storage.quota` off, that is
 the whole disk of the node, and `storage_size` does not limit the store.
 
 `storage_class` applies to every PVC of the store, and to the PostgreSQL volume

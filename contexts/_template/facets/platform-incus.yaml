@@ -67,8 +67,6 @@ config:
 
   - name: talos_common
     value:
-      # openebs by default, since the Incus Talos image has no iscsi-tools extension for longhorn.
-      storage_driver: "${cluster.storage.driver ?? 'openebs'}"
       longhorn_default_disk:
         - name: longhorn
           size: 30

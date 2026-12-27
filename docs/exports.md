@@ -55,3 +55,14 @@ Admin credentials are not exported.
 |---|---|---|
 | `controlplanes` | number | Control plane node count, at least 1 |
 | `workers` | number | Worker node count |
+
+## storage_effective
+
+| Key | Type | Meaning |
+|---|---|---|
+| `driver` | string | CSI driver for Talos clusters: `openebs`, `longhorn` or `mayastor`, and `hcloud` by default on Hetzner |
+| `local_base_path` | string | Base path for directory-based volumes on Talos nodes |
+| `quota` | bool | XFS project quotas apply to openebs volumes on Talos |
+| `single_storage_type` | string | Disk type of the StorageClass on EKS and AKS, absent when unset |
+
+EKS and AKS use the cloud CSI driver. On those clusters `driver` still resolves to `openebs`, and consumers MUST NOT read it as the installed driver.

@@ -361,6 +361,8 @@ cases:
       gateway:
         enabled: false
       network: *default-network
+      storage:
+        driver: mayastor
       cluster:
         driver: talos
         controlplanes:
@@ -377,8 +379,6 @@ cases:
               node: 10.5.0.41
               disk_selector: {model: "Samsung SSD 870*"}
               storage_devices: [/dev/disk/by-id/nvme-a]
-        storage:
-          driver: mayastor
     terraformOutputs:
       compute:
         controlplanes:
@@ -416,6 +416,8 @@ cases:
       gateway:
         enabled: false
       network: *default-network
+      storage:
+        driver: mayastor
       cluster:
         driver: talos
         controlplanes:
@@ -426,8 +428,6 @@ cases:
             worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
             pi-1: {platform: metal, endpoint: "10.5.0.31:50000", node: 10.5.0.31, storage_devices: [/dev/disk/by-id/usb-pi1], disk_selector: {type: sd}}
             pi-2: {platform: metal, storage: false, endpoint: "10.5.0.32:50000", node: 10.5.0.32}
-        storage:
-          driver: mayastor
     terraformOutputs:
       compute:
         controlplanes:
@@ -673,6 +673,8 @@ cases:
       gateway:
         enabled: false
       network: *default-network
+      storage:
+        driver: mayastor
       cluster:
         driver: talos
         controlplanes:
@@ -681,8 +683,6 @@ cases:
         workers:
           nodes:
             minisforum-1: {platform: metal, endpoint: "10.5.0.41:50000", node: 10.5.0.41, storage_devices: [/dev/disk/by-id/nvme-a]}
-        storage:
-          driver: mayastor
     expectError: true
 
   - name: metal worker without an address fails composition
@@ -939,6 +939,8 @@ cases:
         loadbalancer_ips:
           start: "10.10.1.20"
           end: "10.10.1.100"
+      storage:
+        local_base_path: /mnt/storage
       cluster:
         driver: talos
         cni:
@@ -973,8 +975,6 @@ cases:
             worker-2:
               endpoint: 10.10.0.21:50000
               node: 10.10.0.21
-        storage:
-          local_base_path: /mnt/storage
     terraformOutputs:
       compute:
         controlplanes:
@@ -1253,6 +1253,8 @@ cases:
       gateway:
         enabled: false
       network: *default-network
+      storage:
+        local_base_path: /data/local
       cluster:
         driver: talos
         controlplanes:
@@ -1262,8 +1264,6 @@ cases:
           nodes:
             controlplane-1: *cp1-node
         workers: *default-workers
-        storage:
-          local_base_path: /data/local
     terraformOutputs: *default-terraform-outputs
     expect:
       flux:
@@ -1309,6 +1309,9 @@ cases:
       gateway:
         enabled: false
       network: *default-network
+      storage:
+        driver: longhorn
+        local_base_path: /var/mnt/longhorn
       cluster:
         driver: talos
         controlplanes:
@@ -1322,9 +1325,6 @@ cases:
             worker-1:
               endpoint: 10.5.0.20:50000
               node: 10.5.0.20
-        storage:
-          driver: longhorn
-          local_base_path: /var/mnt/longhorn
     terraformOutputs: *default-terraform-outputs
     expect:
       terraform:

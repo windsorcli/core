@@ -1199,6 +1199,8 @@ cases:
       gateway:
         enabled: false
       network: *default-network
+      storage:
+        driver: longhorn
       cluster:
         driver: talos
         controlplanes:
@@ -1210,8 +1212,6 @@ cases:
         workers:
           volumes:
             - /var/mnt/local
-        storage:
-          driver: longhorn
     expect:
       flux:
         - name: telemetry

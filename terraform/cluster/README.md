@@ -150,7 +150,7 @@ VM or container has to be up. Check the compute step's outputs first.
 On elastic providers (EKS, AKS), `cluster.workers` is ignored. Define
 `cluster.pools` instead.
 
-`cluster.storage.driver` is Talos-only. Managed clusters use the
+`storage.driver` is Talos-only. Managed clusters use the
 cloud's default CSI (EBS on EKS, Azure Disk on AKS) and ignore
 whatever's set here.
 
