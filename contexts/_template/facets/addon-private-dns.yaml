@@ -47,17 +47,6 @@ terraform:
 # =============================================================================
 flux:
 
-  # Recursor on the internal gateway address, forwarding the private zones to the pdns Service.
-  - name: dns
-    when: dns.private.driver == 'pdns' && (dns.private.recursor.enabled ?? false) == true
-    install:
-      components:
-        - pdns/recursor
-      substitutions:
-        recursor_upstreams: "${join(dns.private.recursor.upstreams ?? [], ' ')}"
-        recursor_allow_from: >-
-          ${join(dns.private.recursor.allow_from ?? concat([network.cidr_block ?? '10.0.0.0/8'], ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']), ' ')}
-
   # CoreDNS or PowerDNS, with one external-dns instance per zone.
   - name: dns
     dependsOn:
