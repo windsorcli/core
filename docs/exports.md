@@ -77,3 +77,5 @@ EKS and AKS use the cloud CSI driver. On those clusters `driver` still resolves 
 | `app_data` | string | StorageClass for data the app does not replicate itself. `replicated` on `topology: ha` with a `replicated` class, otherwise empty |
 
 An empty `app_data` means the claim omits `storageClassName` and takes the default class.
+
+`replicated` keeps three copies on three different nodes. On a cluster with fewer storage nodes, set the layer's `storage_class` to `single`.
