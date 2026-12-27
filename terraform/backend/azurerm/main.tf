@@ -88,10 +88,13 @@ resource "azurerm_storage_account" "this" {
   )
 
   # Azure storage takes a single address without /32.
-  network_rules {
-    default_action = var.allow_public_access ? "Allow" : "Deny"
-    bypass         = ["AzureServices"]
-    ip_rules       = [for c in var.allowed_ip_ranges : trimsuffix(c, "/32")]
+  dynamic "network_rules" {
+    for_each = var.allow_public_access ? [] : [1]
+    content {
+      default_action = "Deny"
+      bypass         = ["AzureServices"]
+      ip_rules       = [for c in var.allowed_ip_ranges : trimsuffix(c, "/32")]
+    }
   }
 }
 

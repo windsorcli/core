@@ -30,11 +30,6 @@ run "minimal_configuration" {
   }
 
   assert {
-    condition     = azurerm_storage_account.this.network_rules[0].default_action == "Allow"
-    error_message = "Network rule action should be 'Allow' when public access is allowed"
-  }
-
-  assert {
     condition     = azurerm_storage_account.this.account_tier == "Standard"
     error_message = "Default account tier should be 'Standard'"
   }

@@ -80,7 +80,7 @@ variable "key_vault_key_id" {
 }
 
 variable "allow_public_access" {
-  description = "Allow public access to the storage account"
+  description = "Allow public access to the storage account. True leaves the account's existing network rules unchanged."
   type        = bool
   default     = true
 }
