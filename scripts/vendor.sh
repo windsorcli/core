@@ -98,7 +98,7 @@ render_chart() {
 read_source() {
   local entry="$1" url="$2" version="$3" count j
   if [ -n "$url" ]; then
-    curl -fsSL "$(expand "$url" "$version")"
+    curl -fsSL --retry 5 "$(expand "$url" "$version")"
     return
   fi
   count=$(query "$entry.urls // [] | length")
@@ -106,7 +106,7 @@ read_source() {
     j=0
     while [ "$j" -lt "$count" ]; do
       [ "$j" = 0 ] || printf -- '---\n'
-      curl -fsSL "$(expand "$(query "$entry.urls[$j]")" "$version")"
+      curl -fsSL --retry 5 "$(expand "$(query "$entry.urls[$j]")" "$version")"
       j=$((j + 1))
     done
   elif [ -n "$(query "$entry.helm.chart // \"\"")" ]; then

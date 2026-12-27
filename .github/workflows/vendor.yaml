@@ -1,7 +1,7 @@
 # =============================================================================
 # Vendor workflow
 # =============================================================================
-# Writes the vendored files of a Renovate pull request that changes vendor.yaml
+# Writes the vendored files and Terraform docs of a Renovate pull request
 # to a patch artifact. The Vendor push workflow commits the patch to the branch.
 name: Vendor
 
@@ -12,6 +12,7 @@ on:
       - main
     paths:
       - vendor.yaml
+      - terraform/**/*.tf
 
 permissions: {}
 
@@ -32,6 +33,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Setup tools
         uses: ./.github/actions/setup-tools
@@ -41,6 +43,19 @@ jobs:
       - name: Vendor
         run: task vendor
 
+      # Stages the READMEs of the changed modules only.
+      - name: Terraform docs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- 'terraform/*.tf' | xargs -rn1 dirname | sort -u)"
+          [ -n "$changed" ] || exit 0
+          task docs:terraform
+          for dir in $changed; do
+            [ ! -f "$dir/README.md" ] || git add -- "$dir/README.md"
+          done
+
       # An empty patch means the vendored files are current.
       - name: Write patch
         env:
@@ -48,7 +63,7 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/vendor"
           git add -A -- kustomize contexts/_template/manifests
-          git diff --cached --binary --no-renames "$HEAD_SHA" -- kustomize contexts/_template/manifests > "$RUNNER_TEMP/vendor/vendor.patch"
+          git diff --cached --binary --no-renames "$HEAD_SHA" -- kustomize contexts/_template/manifests terraform > "$RUNNER_TEMP/vendor/vendor.patch"
           echo "$HEAD_SHA" > "$RUNNER_TEMP/vendor/head-sha"
 
       - name: Upload patch

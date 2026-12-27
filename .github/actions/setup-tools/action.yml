@@ -75,9 +75,9 @@ runs:
       run: |
         cd "$(mktemp -d)"
         base="https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}"
-        curl -fsSLO "${base}/yq_linux_amd64"
-        curl -fsSL "${base}/checksums" -o checksums
-        curl -fsSL "${base}/checksums_hashes_order" -o checksums_hashes_order
+        curl -fsSLO --retry 5 --retry-all-errors "${base}/yq_linux_amd64"
+        curl -fsSL --retry 5 --retry-all-errors "${base}/checksums" -o checksums
+        curl -fsSL --retry 5 --retry-all-errors "${base}/checksums_hashes_order" -o checksums_hashes_order
         # The checksums table is one column per hash type; take the SHA-256
         # column (+1 for the leading filename field) and verify that entry.
         col=$(( $(grep -n '^SHA-256$' checksums_hashes_order | cut -d: -f1) + 1 ))
@@ -97,8 +97,8 @@ runs:
         cd "$(mktemp -d)"
         base="https://github.com/prometheus/prometheus/releases/download/${PROMETHEUS_VERSION}"
         asset="prometheus-${PROMETHEUS_VERSION#v}.linux-amd64.tar.gz"
-        curl -fsSLO "${base}/${asset}"
-        curl -fsSL "${base}/sha256sums.txt" -o checksums.txt
+        curl -fsSLO --retry 5 --retry-all-errors "${base}/${asset}"
+        curl -fsSL --retry 5 --retry-all-errors "${base}/sha256sums.txt" -o checksums.txt
         want=$(awk -v f="$asset" '$2 == f || $2 == "*" f { print $1; exit }' checksums.txt)
         [ -n "$want" ] || { echo "::error::no checksum listed for $asset"; exit 1; }
         [ "$want" = "$(sha256sum "$asset" | awk '{print $1}')" ] || { echo "::error::checksum mismatch for $asset"; exit 1; }
@@ -116,8 +116,8 @@ runs:
         cd "$(mktemp -d)"
         base="https://github.com/fluxcd/flux2/releases/download/${FLUX_VERSION}"
         asset="flux_${FLUX_VERSION#v}_linux_amd64.tar.gz"
-        curl -fsSLO "${base}/${asset}"
-        curl -fsSL "${base}/flux_${FLUX_VERSION#v}_checksums.txt" -o checksums.txt
+        curl -fsSLO --retry 5 --retry-all-errors "${base}/${asset}"
+        curl -fsSL --retry 5 --retry-all-errors "${base}/flux_${FLUX_VERSION#v}_checksums.txt" -o checksums.txt
         want=$(awk -v f="$asset" '$2 == f || $2 == "*" f { print $1; exit }' checksums.txt)
         [ -n "$want" ] || { echo "::error::no checksum listed for $asset"; exit 1; }
         [ "$want" = "$(sha256sum "$asset" | awk '{print $1}')" ] || { echo "::error::checksum mismatch for $asset"; exit 1; }
@@ -135,8 +135,8 @@ runs:
         cd "$(mktemp -d)"
         base="https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}"
         asset="kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz"
-        curl -fsSLO "${base}/${asset}"
-        curl -fsSL "${base}/checksums.txt" -o checksums.txt
+        curl -fsSLO --retry 5 --retry-all-errors "${base}/${asset}"
+        curl -fsSL --retry 5 --retry-all-errors "${base}/checksums.txt" -o checksums.txt
         want=$(awk -v f="$asset" '$2 == f || $2 == "*" f { print $1; exit }' checksums.txt)
         [ -n "$want" ] || { echo "::error::no checksum listed for $asset"; exit 1; }
         [ "$want" = "$(sha256sum "$asset" | awk '{print $1}')" ] || { echo "::error::checksum mismatch for $asset"; exit 1; }
@@ -153,8 +153,8 @@ runs:
       run: |
         cd "$(mktemp -d)"
         asset="helm-${HELM_VERSION}-linux-amd64.tar.gz"
-        curl -fsSLO "https://get.helm.sh/${asset}"
-        curl -fsSL "https://get.helm.sh/${asset}.sha256sum" -o checksums.txt
+        curl -fsSLO --retry 5 --retry-all-errors "https://get.helm.sh/${asset}"
+        curl -fsSL --retry 5 --retry-all-errors "https://get.helm.sh/${asset}.sha256sum" -o checksums.txt
         want=$(awk '{ print $1; exit }' checksums.txt)
         [ -n "$want" ] || { echo "::error::no checksum for $asset"; exit 1; }
         [ "$want" = "$(sha256sum "$asset" | awk '{print $1}')" ] || { echo "::error::checksum mismatch for $asset"; exit 1; }
@@ -172,8 +172,8 @@ runs:
         cd "$(mktemp -d)"
         base="https://github.com/replicatedhq/troubleshoot/releases/download/${SUPPORT_BUNDLE_VERSION}"
         asset="support-bundle_linux_amd64.tar.gz"
-        curl -fsSLO "${base}/${asset}"
-        curl -fsSL "${base}/troubleshoot_${SUPPORT_BUNDLE_VERSION#v}_checksums.txt" -o checksums.txt
+        curl -fsSLO --retry 5 --retry-all-errors "${base}/${asset}"
+        curl -fsSL --retry 5 --retry-all-errors "${base}/troubleshoot_${SUPPORT_BUNDLE_VERSION#v}_checksums.txt" -o checksums.txt
         want=$(awk -v f="$asset" '$2 == f || $2 == "*" f { print $1; exit }' checksums.txt)
         [ -n "$want" ] || { echo "::error::no checksum listed for $asset"; exit 1; }
         [ "$want" = "$(sha256sum "$asset" | awk '{print $1}')" ] || { echo "::error::checksum mismatch for $asset"; exit 1; }
@@ -191,8 +191,8 @@ runs:
         cd "$(mktemp -d)"
         base="https://github.com/kyverno/chainsaw/releases/download/${CHAINSAW_VERSION}"
         asset="chainsaw_linux_amd64.tar.gz"
-        curl -fsSLO "${base}/${asset}"
-        curl -fsSL "${base}/checksums.txt" -o checksums.txt
+        curl -fsSLO --retry 5 --retry-all-errors "${base}/${asset}"
+        curl -fsSL --retry 5 --retry-all-errors "${base}/checksums.txt" -o checksums.txt
         want=$(awk -v f="$asset" '$2 == f || $2 == "*" f { print $1; exit }' checksums.txt)
         [ -n "$want" ] || { echo "::error::no checksum listed for $asset"; exit 1; }
         [ "$want" = "$(sha256sum "$asset" | awk '{print $1}')" ] || { echo "::error::checksum mismatch for $asset"; exit 1; }
@@ -211,8 +211,8 @@ runs:
         base="https://github.com/chainguard-dev/apko/releases/download/${APKO_VERSION}"
         dir="apko_${APKO_VERSION#v}_linux_amd64"
         asset="${dir}.tar.gz"
-        curl -fsSLO "${base}/${asset}"
-        curl -fsSL "${base}/checksums.txt" -o checksums.txt
+        curl -fsSLO --retry 5 --retry-all-errors "${base}/${asset}"
+        curl -fsSL --retry 5 --retry-all-errors "${base}/checksums.txt" -o checksums.txt
         want=$(awk -v f="$asset" '$2 == f || $2 == "*" f { print $1; exit }' checksums.txt)
         [ -n "$want" ] || { echo "::error::no checksum listed for $asset"; exit 1; }
         [ "$want" = "$(sha256sum "$asset" | awk '{print $1}')" ] || { echo "::error::checksum mismatch for $asset"; exit 1; }

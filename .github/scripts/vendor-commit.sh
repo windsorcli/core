@@ -32,7 +32,7 @@ tree=$(git write-tree)
 while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
   mode=$(cut -d' ' -f2 <<<"$meta")
   case "$path" in
-    kustomize/* | contexts/_template/manifests/*) ;;
+    kustomize/* | contexts/_template/manifests/* | terraform/*/README.md) ;;
     *) fail "the patch changes a path outside the vendored folders: $path" ;;
   esac
   case "$mode" in
