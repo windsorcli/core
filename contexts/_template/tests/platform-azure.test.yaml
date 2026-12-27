@@ -662,3 +662,52 @@ cases:
               - azure-disk
             substitutions:
               single_storage_type: PremiumV2_LRS
+
+  - name: no api_allowed_cidrs leaves the API server, key vault and state storage open
+    values:
+      platform: azure
+      gateway:
+        enabled: false
+    expect:
+      terraform:
+        - name: backend
+          path: backend/azurerm
+          inputs:
+            allow_public_access: true
+            allowed_ip_ranges: []
+        - name: cluster
+          path: cluster/azure-aks
+          inputs:
+            network_acls_default_action: Allow
+            network_acls_ip_rules: []
+
+  - name: api_allowed_cidrs restricts the API server, key vault and state storage
+    values:
+      platform: azure
+      cluster:
+        api_allowed_cidrs:
+          - 203.0.113.0/24
+      gateway:
+        enabled: false
+    terraformOutputs:
+      network:
+        nat_public_ips:
+          - 198.51.100.7
+    expect:
+      terraform:
+        - name: backend
+          path: backend/azurerm
+          inputs:
+            allow_public_access: false
+            allowed_ip_ranges:
+              - 203.0.113.0/24
+        - name: cluster
+          path: cluster/azure-aks
+          inputs:
+            authorized_ip_ranges:
+              - 203.0.113.0/24
+            egress_ip_addresses:
+              - 198.51.100.7
+            network_acls_default_action: Deny
+            network_acls_ip_rules:
+              - 203.0.113.0/24

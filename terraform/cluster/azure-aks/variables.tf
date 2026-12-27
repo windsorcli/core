@@ -299,8 +299,18 @@ variable "local_account_disabled" {
 
 variable "authorized_ip_ranges" {
   type        = set(string)
-  description = "Set of authorized IP ranges to allow access to the API server. If null, allows all (0.0.0.0/0)."
+  description = "IPv4 CIDRs allowed to reach the API server. The set MUST include the address that runs Terraform. If null, allows all."
   default     = null
+  validation {
+    condition     = var.authorized_ip_ranges == null ? true : length(var.authorized_ip_ranges) > 0 && alltrue([for c in var.authorized_ip_ranges : can(regex("^[0-9.]+/[0-9]+$", c)) && can(cidrhost(c, 0))])
+    error_message = "authorized_ip_ranges must be null or a non-empty set of IPv4 CIDRs."
+  }
+}
+
+variable "egress_ip_addresses" {
+  type        = list(string)
+  description = "Public IPv4 addresses the nodes egress from, added to authorized_ip_ranges when it is set."
+  default     = []
 }
 
 variable "public_network_access_enabled" {
@@ -313,6 +323,16 @@ variable "network_acls_default_action" {
   type        = string
   description = "The default action for the AKS cluster's network ACLs"
   default     = "Allow"
+}
+
+variable "network_acls_ip_rules" {
+  type        = list(string)
+  description = "Public IPv4 CIDRs allowed to reach the key vault. The list MUST include the address that runs Terraform when network_acls_default_action is Deny."
+  default     = []
+  validation {
+    condition     = alltrue([for c in var.network_acls_ip_rules : can(regex("^[0-9.]+/[0-9]+$", c)) && can(cidrhost(c, 0)) && !can(regex("^(10|192\\.168|172\\.(1[6-9]|2[0-9]|3[01]))\\.", c))])
+    error_message = "network_acls_ip_rules must be public IPv4 CIDRs. Azure rejects private ranges."
+  }
 }
 
 variable "expiration_date" {

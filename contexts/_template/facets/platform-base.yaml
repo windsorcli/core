@@ -110,6 +110,11 @@ config:
   - name: platform
     value: "${platform ?? 'none'}"
 
+  # True when cluster.api_allowed_cidrs excludes 0.0.0.0/0.
+  - name: api_access_effective
+    value:
+      restricted: "${!('0.0.0.0/0' in (cluster.api_allowed_cidrs ?? ['0.0.0.0/0']))}"
+
   - name: backend_effective
     value:
       # Core provisions the state bucket or storage account on aws, azure and gcp unless set by terraform.backend.

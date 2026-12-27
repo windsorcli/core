@@ -79,6 +79,16 @@ variable "endpoint_private_access" {
   default     = false
 }
 
+variable "public_access_cidrs" {
+  description = "IPv4 CIDRs allowed to reach the public API endpoint. The list MUST include the address that runs Terraform."
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
+  validation {
+    condition     = length(var.public_access_cidrs) > 0 && alltrue([for c in var.public_access_cidrs : can(regex("^[0-9.]+/[0-9]+$", c)) && can(cidrhost(c, 0))])
+    error_message = "public_access_cidrs must be a non-empty list of IPv4 CIDRs."
+  }
+}
+
 variable "cluster_api_access_cidr_block" {
   description = "The CIDR block for the cluster API access."
   type        = string

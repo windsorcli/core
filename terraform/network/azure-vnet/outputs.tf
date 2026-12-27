@@ -22,6 +22,11 @@ output "private_subnet_cidrs" {
   value       = [for s in azurerm_subnet.private : s.address_prefixes[0]]
 }
 
+output "nat_public_ips" {
+  description = "Public IP addresses of the NAT gateways, which private subnets egress from."
+  value       = var.enable_nat_gateway ? azurerm_public_ip.nat[*].ip_address : []
+}
+
 output "isolated_subnet_ids" {
   description = "List of isolated subnet IDs"
   value       = azurerm_subnet.isolated[*].id

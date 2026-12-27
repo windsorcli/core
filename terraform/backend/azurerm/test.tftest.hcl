@@ -30,8 +30,8 @@ run "minimal_configuration" {
   }
 
   assert {
-    condition     = azurerm_storage_account.this.network_rules[0].default_action == "Allow"
-    error_message = "Default network rule action should be 'Allow'"
+    condition     = length(azurerm_storage_account_network_rules.this) == 0
+    error_message = "No network rules should be created when public access is allowed"
   }
 
   assert {
@@ -122,12 +122,12 @@ run "full_configuration" {
   }
 
   assert {
-    condition     = azurerm_storage_account.this.network_rules[0].default_action == "Deny"
+    condition     = azurerm_storage_account_network_rules.this[0].default_action == "Deny"
     error_message = "Network rule action should be 'Deny' when public access is disabled"
   }
 
   assert {
-    condition     = contains(azurerm_storage_account.this.network_rules[0].ip_rules, "8.8.8.0/24")
+    condition     = contains(azurerm_storage_account_network_rules.this[0].ip_rules, "8.8.8.0/24")
     error_message = "IP rule should include allowed range"
   }
 
@@ -244,4 +244,32 @@ run "hyphenated_context_id" {
     condition     = azurerm_storage_container.this.name == "tfstate-my-ctx-1"
     error_message = "Container name should keep the hyphenated context_id"
   }
+}
+
+run "single_address_range_drops_prefix" {
+  command = plan
+
+  variables {
+    context_id          = "test"
+    location            = "eastus2"
+    allow_public_access = false
+    allowed_ip_ranges   = ["8.8.8.8/32"]
+  }
+
+  assert {
+    condition     = contains(azurerm_storage_account_network_rules.this[0].ip_rules, "8.8.8.8")
+    error_message = "A /32 should be passed as a single address"
+  }
+}
+
+run "private_and_slash31_ranges_rejected" {
+  command = plan
+
+  variables {
+    context_id        = "test"
+    location          = "eastus2"
+    allowed_ip_ranges = ["10.0.0.0/8", "8.8.8.0/31"]
+  }
+
+  expect_failures = [var.allowed_ip_ranges]
 }

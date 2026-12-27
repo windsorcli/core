@@ -1378,9 +1378,12 @@ properties:
         items:
           type: string
           pattern: "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"
+        minItems: 1
         default:
           - "0.0.0.0/0"
-        description: Source CIDRs allowed to reach the control-plane APIs (Kubernetes 6443, Talos 50000 where applicable). Platforms map it to the relevant control (hcloud firewall, EKS public access CIDRs, AKS authorized ranges) and ignore it where the firewall is out-of-band. Defaults to open; restrict to operator/CI ranges or a bastion in production.
+        description: >
+          IPv4 CIDRs allowed to reach the cluster APIs (Hetzner, EKS, AKS) and, on Azure, the key vault and managed state
+          storage. Open by default. A restricted list MUST contain the address that runs Terraform. Azure rejects private ranges.
       controlplanes:
         type: object
         properties:

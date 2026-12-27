@@ -127,6 +127,7 @@ resource "azurerm_key_vault" "key_vault" {
   network_acls {
     default_action = var.network_acls_default_action
     bypass         = "AzureServices"
+    ip_rules       = var.network_acls_ip_rules
   }
   tags = merge(local.tags, {
     Name = "${var.name}-${local.context_id_fit.key_vault}-${random_string.key.result}"
@@ -342,7 +343,7 @@ resource "azurerm_kubernetes_cluster" "main" {
 
   # checkov:skip=CKV_AZURE_6: We allow user to restrict IPs or default to open (null)
   api_server_access_profile {
-    authorized_ip_ranges = var.authorized_ip_ranges
+    authorized_ip_ranges = var.authorized_ip_ranges == null ? null : setunion(var.authorized_ip_ranges, [for ip in var.egress_ip_addresses : "${ip}/32"])
   }
 
   # checkov:skip=CKV_AZURE_115: We are using a public cluster for testing

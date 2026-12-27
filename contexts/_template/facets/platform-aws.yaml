@@ -156,6 +156,9 @@ terraform:
       system_node_pool:
         desired_size: "${topology == 'ha' ? 2 : 1}"
       manage_log_group: ${!(ephemeral ?? false)}
+      public_access_cidrs: ${cluster.api_allowed_cidrs ?? ['0.0.0.0/0']}
+      # Nodes use the private endpoint when the public endpoint is restricted.
+      endpoint_private_access: "${api_access_effective.restricted}"
       # Route53 role for cert-manager, only when Route53 hosts the public zone.
       create_cert_manager_role: "${dns_zone_effective.cloud == true}"
       # The role's access is limited to the public zone.

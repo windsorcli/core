@@ -1183,3 +1183,36 @@ cases:
         controlplanes:
           instance_type: m6a.2xlarge
     expectError: true
+
+  - name: no api_allowed_cidrs leaves the EKS public endpoint open
+    values:
+      platform: aws
+      aws: *default-aws
+      gateway:
+        enabled: false
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/aws-eks
+          inputs:
+            public_access_cidrs:
+              - 0.0.0.0/0
+            endpoint_private_access: false
+
+  - name: api_allowed_cidrs restricts the EKS public endpoint and enables the private one
+    values:
+      platform: aws
+      aws: *default-aws
+      cluster:
+        api_allowed_cidrs:
+          - 203.0.113.0/24
+      gateway:
+        enabled: false
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/aws-eks
+          inputs:
+            public_access_cidrs:
+              - 203.0.113.0/24
+            endpoint_private_access: true
