@@ -1,15 +1,15 @@
 ---
 title: CSI
-description: Persistent storage drivers and StorageClasses. AWS EBS, Azure Disk, OpenEBS host-path, and Longhorn distributed.
+description: Persistent storage drivers and StorageClasses. AWS EBS, Azure Disk, GCP Persistent Disk, OpenEBS host-path, and Longhorn distributed.
 stack_name: CSI
 ---
 
-The cluster's persistent-volume layer. Four drivers ship in this add-on,
+The cluster's persistent-volume layer. Five drivers ship in this add-on,
 one selected per cluster.
 
-`aws-ebs` is for EKS and `azure-disk` is for AKS. Both are
-StorageClass-only wrappers around the cloud's preinstalled CSI driver,
-so volumes are AZ- or zone-pinned to the node that first mounts them.
+`aws-ebs` is for EKS, `azure-disk` is for AKS and `gcp-pd` is for GKE.
+Each is a StorageClass-only wrapper around the cloud's preinstalled CSI
+driver, so volumes are AZ- or zone-pinned to the node that first mounts them.
 
 Use `openebs` on local single-node clusters. It installs a Helm release
 plus a hostpath provisioner that allocates from a directory on each
@@ -85,6 +85,32 @@ flux:
 
 The same StorageClass-only wrapper over the Azure Disk CSI driver AKS
 preinstalls; volumes are zone-pinned.
+
+### GKE
+
+```mermaid
+flowchart LR
+  subgraph systemcsi[system-csi]
+    sc[StorageClass 'single'<br/>pd.csi.storage.gke.io]
+  end
+
+  pvc[PersistentVolumeClaim] --> sc
+  sc -.provisions.-> disk[(Persistent Disk<br/>preinstalled GKE CSI driver)]
+```
+
+```yaml
+flux:
+  - name: csi
+    dependsOn: [policy-resources]
+    install:
+      components: [gcp-pd]
+      timeout: 5m
+      substitutions:
+        single_storage_type: pd-balanced
+```
+
+The same StorageClass-only wrapper over the Persistent Disk CSI driver GKE
+preinstalls; volumes are zone-pinned. GKE's `standard-rwo` class remains.
 
 ### Local single-node with OpenEBS host-path
 
@@ -195,7 +221,7 @@ skip quota enforcement and a PVC can use more than its requested size.
 
 | Name | Required when | Effect |
 |---|---|---|
-| `single_storage_type` | `aws-ebs` or `azure-disk` is enabled | Disk type for the cloud `single` StorageClass. Sourced from `storage.single_storage_type`. AWS values: `gp3` (default), `gp2`, `io1`. Azure values: `StandardSSD_LRS` (default), `Premium_LRS`, `UltraSSD_LRS`. |
+| `single_storage_type` | `aws-ebs`, `azure-disk` or `gcp-pd` is enabled | Disk type for the cloud `single` StorageClass. Sourced from `storage.single_storage_type`. AWS values: `gp3` (default), `gp2`, `io1`. Azure values: `StandardSSD_LRS` (default), `Premium_LRS`, `UltraSSD_LRS`. GCP values: `pd-balanced` (default), `pd-ssd`, `pd-standard`. |
 | `local_volume_quota` | `longhorn/local` or `openebs/dynamic-localpv` is enabled | Whether the hostpath classes set `XFSQuota` to enforce each PVC's requested size. Sourced from `storage.quota`. |
 | `local_volume_path` | `longhorn/local` or `openebs/dynamic-localpv` is enabled | Host directory the OpenEBS hostpath provisioner allocates from. Sourced from `storage.local_base_path` (default `/var/mnt/local`). The directory must exist on every node before any PVC is created. |
 
@@ -212,6 +238,12 @@ StorageClass `single` (default class) using `ebs.csi.aws.com`, `WaitForFirstCons
 _Enabled when platform is Azure (AKS)._
 
 StorageClass `single` (default class) using `disk.csi.azure.com`, `WaitForFirstConsumer`, `allowVolumeExpansion: true`, `cachingMode: ReadWrite`, `fsType: ext4`, `skuName: ${single_storage_type}`. The CSI driver itself is preinstalled by AKS.
+
+### `gcp-pd`
+
+_Enabled when platform is GCP (GKE)._
+
+StorageClass `single` (default class) using `pd.csi.storage.gke.io`, `WaitForFirstConsumer`, `allowVolumeExpansion: true`, `fsType: ext4`, `type: ${single_storage_type}`. The CSI driver itself is preinstalled by GKE.
 
 ### `openebs`
 
@@ -283,6 +315,7 @@ Helm release of Longhorn in `system-csi`, plus a StorageClass `single` (default 
 
 - [contexts/_template/facets/platform-aws.yaml](../../contexts/_template/facets/platform-aws.yaml) for the AWS EBS wiring.
 - [contexts/_template/facets/platform-azure.yaml](../../contexts/_template/facets/platform-azure.yaml) for the Azure Disk wiring.
+- [contexts/_template/facets/platform-gcp.yaml](../../contexts/_template/facets/platform-gcp.yaml) for the Persistent Disk wiring.
 - [contexts/_template/facets/option-storage.yaml](../../contexts/_template/facets/option-storage.yaml) for OpenEBS and Longhorn driver selection.
 - [contexts/_template/facets/option-single-node.yaml](../../contexts/_template/facets/option-single-node.yaml) for the single-node OpenEBS overlay.
 - [contexts/_template/facets/option-cni.yaml](../../contexts/_template/facets/option-cni.yaml) where the `cni` reverse dependency is added.

@@ -43,7 +43,7 @@ flux:
   - name: object-store
     when: object_store_effective.driver == 'seaweedfs'
     dependsOn:
-      - "${cluster.driver == 'gke' ? '' : 'csi-install'}"
+      - csi-install
       - "${object_store.seaweedfs.filer_store == 'postgres' ? 'database-resources-catalog' : ''}"
     install:
       components:

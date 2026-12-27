@@ -151,7 +151,7 @@ config:
   - name: storage_class_names
     value:
       names: >-
-        ${cluster.driver == 'eks' || platform == 'azure' ? ['single']
+        ${cluster.driver in ['eks', 'gke'] || platform == 'azure' ? ['single']
           : cluster.driver != 'talos' ? []
           : storage_effective.driver == 'hcloud' ? ['single']
           : storage_effective.driver in ['longhorn', 'mayastor'] ? ['single', 'replicated', 'local']

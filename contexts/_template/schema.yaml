@@ -2743,7 +2743,7 @@ properties:
     properties:
       single_storage_type:
         type: string
-        description: Disk type of the single StorageClass on aws (default gp3) and azure (default StandardSSD_LRS).
+        description: Disk type of the single StorageClass on aws (default gp3), azure (default StandardSSD_LRS) and gcp (default pd-balanced).
       local_base_path:
         $ref: '#/$defs/posixPath'
         description: Base path for directory-based storage, default /var/mnt/local. POSIX absolute path. Must be in the volumes list of every pool that can schedule pods using this storage (controlplanes.volumes when schedulable, workers.volumes).

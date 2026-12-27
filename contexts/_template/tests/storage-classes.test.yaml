@@ -515,7 +515,7 @@ cases:
             components:
               - mosquitto/storage-class
 
-  - name: gcp has no classes from core
+  - name: gcp has only the single class
     values:
       platform: gcp
       topology: ha
@@ -526,8 +526,8 @@ cases:
     expect:
       config:
         storage_classes:
-          names: []
-          default: ""
+          names: ["single"]
+          default: single
           replicated: false
           app_data: ""
 

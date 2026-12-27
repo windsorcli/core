@@ -140,6 +140,17 @@ flux:
           acme_dns_zone: "${dns.public_domain ?? ''}"
           acme_dns_zone_project: "${gcp.project_id}"
 
+  # GKE ships the Persistent Disk CSI driver. The gcp-pd component adds the default StorageClass.
+  - name: csi
+    when: cluster.driver == 'gke'
+    install:
+      components:
+        - gcp-pd
+      timeout: 5m
+      interval: 5m
+      substitutions:
+        single_storage_type: ${storage_effective.single_storage_type ?? "pd-balanced"}
+
   # external-dns, one instance per Cloud DNS zone: public when dns.public_domain is set,
   # private when dns.private.driver is cloud. Neither sets a zone ID filter.
   - name: dns
