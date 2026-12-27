@@ -771,3 +771,65 @@ run "invalid_authorized_network_rejected" {
 
   expect_failures = [var.authorized_networks]
 }
+
+run "private_endpoint_uses_dns_endpoint" {
+  command = plan
+
+  variables {
+    context_id              = "test"
+    project_id              = "test-project"
+    network_id              = "projects/test-project/global/networks/network-test"
+    subnetwork_id           = "projects/test-project/regions/us-central1/subnetworks/private-test"
+    node_locations          = ["us-central1-a"]
+    context_path            = "test"
+    enable_private_endpoint = true
+  }
+
+  assert {
+    condition     = google_container_cluster.this.private_cluster_config[0].enable_private_endpoint
+    error_message = "The public IP endpoint should be removed"
+  }
+
+  assert {
+    condition     = google_container_cluster.this.control_plane_endpoints_config[0].dns_endpoint_config[0].allow_external_traffic
+    error_message = "The DNS endpoint should accept external traffic"
+  }
+
+  assert {
+    condition     = length(google_container_cluster.this.master_authorized_networks_config[0].cidr_blocks) == 0
+    error_message = "authorized_networks should be ignored"
+  }
+
+  assert {
+    condition     = null_resource.kubeconfig[0].triggers.dns_endpoint == "true"
+    error_message = "The kubeconfig should use the DNS endpoint"
+  }
+}
+
+run "public_endpoint_by_default" {
+  command = plan
+
+  variables {
+    context_id     = "test"
+    project_id     = "test-project"
+    network_id     = "projects/test-project/global/networks/network-test"
+    subnetwork_id  = "projects/test-project/regions/us-central1/subnetworks/private-test"
+    node_locations = ["us-central1-a"]
+    context_path   = "test"
+  }
+
+  assert {
+    condition     = !google_container_cluster.this.private_cluster_config[0].enable_private_endpoint
+    error_message = "The public IP endpoint should stay"
+  }
+
+  assert {
+    condition     = !google_container_cluster.this.control_plane_endpoints_config[0].dns_endpoint_config[0].allow_external_traffic
+    error_message = "The DNS endpoint should refuse external traffic"
+  }
+
+  assert {
+    condition     = !contains(keys(null_resource.kubeconfig[0].triggers), "dns_endpoint")
+    error_message = "Existing kubeconfig triggers should not change"
+  }
+}

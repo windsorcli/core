@@ -121,6 +121,13 @@ variable "authorized_networks" {
   }
 }
 
+variable "enable_private_endpoint" {
+  description = "Removes the public IP endpoint and opens the IAM-authorized DNS endpoint. authorized_networks is ignored when true."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
 #---------------------------------------------------------------------------------------------------
 # Cluster
 #---------------------------------------------------------------------------------------------------

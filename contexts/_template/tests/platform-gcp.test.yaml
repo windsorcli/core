@@ -701,6 +701,45 @@ cases:
             authorized_networks:
               - 0.0.0.0/0
 
+  - name: the control plane keeps its public endpoint without cluster.api_access
+    values:
+      platform: gcp
+      gcp:
+        project_id: test-project
+      gateway:
+        enabled: false
+    expect:
+      terraform:
+        - name: cluster
+          inputs:
+            enable_private_endpoint: false
+
+  - name: cluster.api_access private enables the private endpoint
+    values:
+      platform: gcp
+      gcp:
+        project_id: test-project
+      gateway:
+        enabled: false
+      cluster:
+        api_access: private
+    expect:
+      terraform:
+        - name: cluster
+          inputs:
+            enable_private_endpoint: true
+
+  - name: cluster.api_access private is rejected off gcp
+    values:
+      platform: aws
+      aws:
+        region: us-west-2
+      gateway:
+        enabled: false
+      cluster:
+        api_access: private
+    expectError: true
+
   - name: cluster.api_allowed_cidrs restricts the control plane
     values:
       platform: gcp

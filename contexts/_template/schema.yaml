@@ -1373,6 +1373,15 @@ properties:
         description: >
           Configure the host in cluster.endpoint as the Talos shared VIP on every control plane, on Incus, Proxmox,
           vSphere, Hyper-V, and metal. The host MUST be an IPv4 address no control plane uses, on the control planes' layer-2 segment.
+      api_access:
+        type: string
+        enum:
+          - public
+          - private
+        default: public
+        description: >
+          private removes the public IP endpoint of the cluster API. Supported on gcp, where the IAM-authorized DNS
+          endpoint replaces it and api_allowed_cidrs does not apply.
       api_allowed_cidrs:
         type: array
         items:
