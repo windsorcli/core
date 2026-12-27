@@ -154,7 +154,7 @@ flux:
   - name: observability
     when: observability.logs_driver == 'quickwit'
     dependsOn:
-      - csi-install
+      - "${cluster.driver == 'gke' ? '' : 'csi-install'}"
     install:
       timeout: 20m
       interval: 5m
@@ -181,7 +181,7 @@ flux:
   - name: observability
     when: observability.logs_driver == 'elasticsearch' && gateway.enabled == true && gateway_endpoints.private.name != ''
     dependsOn:
-      - csi-install
+      - "${cluster.driver == 'gke' ? '' : 'csi-install'}"
     install:
       timeout: 20m
       interval: 5m

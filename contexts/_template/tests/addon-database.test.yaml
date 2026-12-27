@@ -989,3 +989,17 @@ cases:
       terraform:
         - name: database
         - name: crossplane-identity
+
+  - name: composes database on gcp without a csi-install dependency
+    values:
+      platform: gcp
+      gcp:
+        project_id: test-project
+      gateway:
+        enabled: false
+      database:
+        postgres:
+          enabled: true
+    expect:
+      flux:
+        - name: database

@@ -145,7 +145,7 @@ flux:
   # remains for the Crossplane compositions to depend on.
   - name: database
     dependsOn:
-      - "${database.postgres.enabled == true ? 'csi-install' : ''}"
+      - "${database.postgres.enabled == true && cluster.driver != 'gke' ? 'csi-install' : ''}"
       - "${database.postgres.enabled == true && (telemetry.metrics.enabled || telemetry.logs.enabled) ? 'telemetry' : ''}"
     install:
       components:

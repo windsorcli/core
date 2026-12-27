@@ -127,7 +127,7 @@ flux:
   - name: virtualization
     when: (virtualization.driver ?? 'kubevirt') == 'kubevirt'
     dependsOn:
-      - csi-install
+      - "${cluster.driver == 'gke' ? '' : 'csi-install'}"
       - "${telemetry.metrics.enabled ? 'telemetry' : ''}"
     install:
       components:
