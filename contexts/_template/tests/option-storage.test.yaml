@@ -409,6 +409,76 @@ cases:
             - substitutions:
                 mayastor_pool_devices: "data:/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_data extra:/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_extra "
 
+  - name: mayastor pool labels cover a disks pool and a storage_devices pool
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          disks:
+            - {name: data, size: 100}
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+            minisforum-1:
+              platform: metal
+              endpoint: 10.5.0.41:50000
+              node: 10.5.0.41
+              disk_selector: {model: "Samsung SSD 970*"}
+              storage_devices:
+                - /dev/disk/by-id/nvme-minisforum-1
+        storage:
+          driver: mayastor
+          disk_pool_labels:
+            data:
+              windsorcli.dev/pool: bulk
+              tier: hdd
+            minisforum-1-0:
+              windsorcli.dev/pool: fast
+    expect:
+      flux:
+        - name: csi
+          resources:
+            - substitutions:
+                mayastor_pool_labels: "data:tier=hdd data:windsorcli.dev/pool=bulk minisforum-1-0:windsorcli.dev/pool=fast "
+
+  - name: mayastor without pool labels passes an empty list
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        storage:
+          driver: mayastor
+    expect:
+      flux:
+        - name: csi
+          resources:
+            - substitutions:
+                mayastor_pool_labels: ""
+
+  - name: mayastor pool label value with a shell character fails validation
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        storage:
+          driver: mayastor
+          disk_pool_labels:
+            data:
+              tier: "$(id)"
+    expectError: true
+
   - name: mayastor adds the io-engine roller beside the diskpool registrar
     values:
       platform: metal

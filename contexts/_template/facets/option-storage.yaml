@@ -75,6 +75,12 @@ config:
             let n = #;
             map((cluster.workers.nodes ?? {})[n].storage_devices ?? cluster.workers.storage_devices ?? [],
               n + '-' + string(#index) + ':' + # + ' ')))))}
+      # name:key=value entries from cluster.storage.disk_pool_labels, space-separated for the registrar DaemonSet.
+      labels: >-
+        ${join(flatten(map(sort(keys(cluster.storage.disk_pool_labels ?? {})),
+          let pool = #;
+          map(sort(keys(cluster.storage.disk_pool_labels[pool])),
+            pool + ':' + # + '=' + cluster.storage.disk_pool_labels[pool][#] + ' '))))}
 
 # Terraform
 # =============================================================================
@@ -198,6 +204,7 @@ flux:
           - openebs/mayastor/io-engine-roll
         substitutions:
           mayastor_pool_devices: ${mayastor_pool.devices}
+          mayastor_pool_labels: ${mayastor_pool.labels}
 
   # Longhorn Grafana dashboard, with observability on.
   - name: observability
