@@ -21,10 +21,12 @@ terraform:
 
 # Flux
 # =============================================================================
+# ordinal 500 places each patch component after the component that it patches.
 flux:
 
   # cert-manager and trust-manager without leader election.
   - name: pki
+    ordinal: 500
     install:
       components:
         - cert-manager/single-node
@@ -33,6 +35,7 @@ flux:
   # openebs only. option-storage has longhorn's single-node component.
   - name: csi
     when: talos_common.storage_driver == 'openebs'
+    ordinal: 500
     install:
       components:
         - openebs/single-node
@@ -40,6 +43,7 @@ flux:
   # Only with database.postgres.enabled, since the component patches addon-database's HelmRelease.
   - name: database
     when: database.postgres.enabled == true
+    ordinal: 500
     install:
       components:
         - cloudnativepg/single-node
