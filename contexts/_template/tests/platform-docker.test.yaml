@@ -538,7 +538,7 @@ cases:
           path: cluster/talos
           inputs:
             talos_version: "1.13.13"
-            kubernetes_version: "1.36.7"
+            kubernetes_version: "1.36.8"
 
   # Docker Desktop and docker use the shared Talos pin.
   - name: docker-desktop uses the shared Talos pin
