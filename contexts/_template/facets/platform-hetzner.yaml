@@ -259,6 +259,8 @@ flux:
   # Hetzner LB for the external gateway Service, Cilium or Envoy.
   - name: gateway
     when: "gateway.enabled == true && load_balancer.mode == 'loadbalancer' && gateway_exposure.external == 'LoadBalancer' && gateway_external_effective.domain != ''"
+    # Places the load balancer patch after envoy/base.
+    ordinal: 500
     resources:
       - name: external
         # hcloud-ccm finalizes the LB Service.

@@ -142,6 +142,8 @@ flux:
   # Azure load balancer for the internal Envoy gateway Service.
   - name: gateway
     when: "gateway.enabled == true && gateway.driver == 'envoy' && load_balancer.mode == 'loadbalancer' && (dns.private_domain ?? '') != ''"
+    # Places the load balancer patch after envoy/base.
+    ordinal: 500
     resources:
       - name: internal
         components:

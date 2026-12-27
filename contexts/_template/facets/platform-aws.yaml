@@ -264,6 +264,8 @@ flux:
   # NLBs for the Envoy gateway Services, one external and one internal.
   - name: gateway
     when: "cluster.driver == 'eks' && gateway.enabled == true && gateway.driver == 'envoy' && load_balancer.mode == 'loadbalancer'"
+    # Places the load balancer patch after envoy/base.
+    ordinal: 500
     resources:
       - name: external
         when: gateway_external_effective.domain != '' && gateway_exposure.external == 'LoadBalancer'
