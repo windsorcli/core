@@ -117,9 +117,9 @@ read_source() {
   fi
 }
 
-# tag_image <file> <repository> adds an artifact tag above each image line of the repository.
+# tag_image <file> <repository> [depType] adds an artifact tag above each image line of the repository.
 tag_image() {
-  awk -v ref="$2:" -v name="$2" '
+  awk -v ref="$2:" -v name="$2${3:+ $3}" '
     /^ *(- )?image:/ && index($0, ref) {
       match($0, /^ */)
       print substr($0, 1, RLENGTH) "# artifact: type=image name=" name
@@ -162,10 +162,11 @@ write_json() {
 
 # write_yaml <entry> adds the header to $work/source.
 write_yaml() {
-  local image
+  local image dep
   { printf '%s\n' "$HEADER"; cat "$work/source"; } > "$work/out"
   image=$(query "$1.helm.values.image.repository // \"\"")
-  [ -z "$image" ] || tag_image "$work/out" "$image"
+  dep=$(query "$1.helm.values.image.tag | key | head_comment" | grep -o 'depType=[^ ]*' || true)
+  [ -z "$image" ] || tag_image "$work/out" "$image" "$dep"
 }
 
 # write_component <dest> makes the folder of dest a Kustomize Component.
