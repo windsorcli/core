@@ -86,15 +86,13 @@ resource "azurerm_storage_account" "this" {
       ManagedBy = "Terraform"
     }
   )
-}
 
-# Azure storage takes a single address without /32.
-resource "azurerm_storage_account_network_rules" "this" {
-  count              = var.allow_public_access ? 0 : 1
-  storage_account_id = azurerm_storage_account.this.id
-  default_action     = "Deny"
-  bypass             = ["AzureServices"]
-  ip_rules           = [for c in var.allowed_ip_ranges : trimsuffix(c, "/32")]
+  # Azure storage takes a single address without /32.
+  network_rules {
+    default_action = var.allow_public_access ? "Allow" : "Deny"
+    bypass         = ["AzureServices"]
+    ip_rules       = [for c in var.allowed_ip_ranges : trimsuffix(c, "/32")]
+  }
 }
 
 #---------------------------------------------------------------------------------------------------
