@@ -12,6 +12,7 @@ on:
       - release/v0.9.x
     paths:
       - kustomize/crds/sources.yaml
+      - terraform/**/*.tf
 
 permissions: {}
 
