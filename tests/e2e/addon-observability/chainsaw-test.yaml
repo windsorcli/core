@@ -131,6 +131,135 @@ spec:
             namespace: system-telemetry
             selector: '!chainsaw'
             tail: 100
+    - name: prometheus-reloads-changed-rule
+      try:
+        - apply:
+            resource:
+              apiVersion: monitoring.coreos.com/v1
+              kind: PrometheusRule
+              metadata:
+                name: reload
+              spec:
+                groups:
+                  - name: e2e-reload
+                    interval: 10s
+                    rules:
+                      - record: e2e_reload
+                        expr: vector(1)
+                        labels:
+                          test: ($namespace)
+        - apply:
+            bindings:
+              - name: query
+                value: (join('', ['e2e_reload{test="', $namespace, '"} == 1']))
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: rule-loaded
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    automountServiceAccountToken: false
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65532
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: rule-loaded
+                        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                        command:
+                          - /bin/sh
+                          - -c
+                          - 'until curl -sG --max-time 10 "$URL" --data-urlencode "query=$QUERY" | grep -q "\"result\":\[{"; do sleep 10; done'
+                        env:
+                          - name: URL
+                            value: http://prometheus-operated.system-telemetry:9090/api/v1/query
+                          - name: QUERY
+                            value: ($query)
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          capabilities:
+                            drop: [ALL]
+        - assert:
+            timeout: 6m
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: rule-loaded
+              status:
+                succeeded: 1
+        - apply:
+            resource:
+              apiVersion: monitoring.coreos.com/v1
+              kind: PrometheusRule
+              metadata:
+                name: reload
+              spec:
+                groups:
+                  - name: e2e-reload
+                    interval: 10s
+                    rules:
+                      - record: e2e_reload
+                        expr: vector(2)
+                        labels:
+                          test: ($namespace)
+        - apply:
+            bindings:
+              - name: query
+                value: (join('', ['e2e_reload{test="', $namespace, '"} == 2']))
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: rule-reloaded
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    automountServiceAccountToken: false
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65532
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: rule-reloaded
+                        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                        command:
+                          - /bin/sh
+                          - -c
+                          - 'until curl -sG --max-time 10 "$URL" --data-urlencode "query=$QUERY" | grep -q "\"result\":\[{"; do sleep 10; done'
+                        env:
+                          - name: URL
+                            value: http://prometheus-operated.system-telemetry:9090/api/v1/query
+                          - name: QUERY
+                            value: ($query)
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          capabilities:
+                            drop: [ALL]
+        - assert:
+            timeout: 6m
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: rule-reloaded
+              status:
+                succeeded: 1
+      catch:
+        - events:
+            namespace: system-telemetry
+        - podLogs:
+            namespace: system-telemetry
+            selector: app.kubernetes.io/name=prometheus
+            tail: 100
     - name: prometheus-shows-route-without-status
       try:
         - apply:
