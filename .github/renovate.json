@@ -144,7 +144,7 @@
       "groupName": "mayastor"
     },
     {
-      "description": "Update the Longhorn chart and images in one PR",
+      "description": "Update the Longhorn chart and the images that carry its version in one PR. The CSI sidecars and support-bundle-kit have their own versions.",
       "matchDepNames": ["longhorn", "/^docker\\.io\\/longhornio\\/longhorn-/", "docker.io/longhornio/backing-image-manager"],
       "groupName": "longhorn"
     },
