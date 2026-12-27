@@ -306,6 +306,8 @@ cases:
       network:
         <<: *default-network
         loadbalancer_driver: kube-vip
+      storage:
+        local_base_path: /mnt/data
       cluster:
         driver: talos
         cni:
@@ -319,8 +321,6 @@ cases:
           count: 1
           volumes:
             - /mnt/data
-        storage:
-          local_base_path: /mnt/data
     terraformOutputs: *default-terraform-outputs
     expect:
       terraform:

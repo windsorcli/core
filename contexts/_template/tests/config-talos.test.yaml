@@ -438,10 +438,10 @@ cases:
       gateway:
         enabled: false
       network: *default-network
+      storage:
+        driver: mayastor
       cluster:
         <<: *default-cluster
-        storage:
-          driver: mayastor
         controlplanes:
           cpu: 2
           memory: 4

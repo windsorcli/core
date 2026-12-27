@@ -102,6 +102,8 @@ cases:
       gateway:
         enabled: false
       network: *default-network
+      storage:
+        local_base_path: /mnt/data
       cluster:
         driver: talos
         controlplanes:
@@ -115,8 +117,6 @@ cases:
           memory: 8
           volumes:
             - /mnt/data
-        storage:
-          local_base_path: /mnt/data
     terraformOutputs: *default-terraform-outputs
     expect:
       terraform:

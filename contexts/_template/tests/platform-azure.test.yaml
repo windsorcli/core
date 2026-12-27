@@ -595,3 +595,70 @@ cases:
             external_dns_dns_zone_ids:
               - /subscriptions/sub-123/resourceGroups/rg-net/providers/Microsoft.Network/privateDnsZones/internal.example.com
               - /subscriptions/sub-123/resourceGroups/rg-dns/providers/Microsoft.Network/dnszones/example.com
+
+  # storage.single_storage_type wins over cluster.storage.single_storage_type
+  - name: default single_storage_type
+    values:
+      platform: azure
+      gateway:
+        enabled: false
+    expect:
+      flux:
+        - name: csi
+          install:
+            components:
+              - azure-disk
+            substitutions:
+              single_storage_type: StandardSSD_LRS
+
+  - name: storage.single_storage_type sets the azure disk type
+    values:
+      platform: azure
+      gateway:
+        enabled: false
+      storage:
+        single_storage_type: Premium_LRS
+    expect:
+      flux:
+        - name: csi
+          install:
+            components:
+              - azure-disk
+            substitutions:
+              single_storage_type: Premium_LRS
+
+  - name: cluster.storage.single_storage_type sets the azure disk type
+    values:
+      platform: azure
+      gateway:
+        enabled: false
+      cluster:
+        storage:
+          single_storage_type: Premium_LRS
+    expect:
+      flux:
+        - name: csi
+          install:
+            components:
+              - azure-disk
+            substitutions:
+              single_storage_type: Premium_LRS
+
+  - name: storage.single_storage_type wins over cluster.storage.single_storage_type
+    values:
+      platform: azure
+      gateway:
+        enabled: false
+      storage:
+        single_storage_type: PremiumV2_LRS
+      cluster:
+        storage:
+          single_storage_type: Premium_LRS
+    expect:
+      flux:
+        - name: csi
+          install:
+            components:
+              - azure-disk
+            substitutions:
+              single_storage_type: PremiumV2_LRS

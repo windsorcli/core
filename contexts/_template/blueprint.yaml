@@ -11,3 +11,4 @@ exports:
   - identity_provider
   - load_balancer
   - cluster_node_counts
+  - storage_effective

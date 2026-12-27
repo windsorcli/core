@@ -581,10 +581,10 @@ cases:
       gateway:
         enabled: false
       network: *default-network
+      storage:
+        driver: longhorn
       cluster:
         <<: *default-cluster
-        storage:
-          driver: longhorn
       proxmox: *default-proxmox
     terraformOutputs: *default-terraform-outputs
     expect:

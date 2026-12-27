@@ -1524,11 +1524,11 @@ cases:
       gateway:
         enabled: false
       network: *default-network
+      storage:
+        driver: mayastor
       cluster:
         driver: talos
         endpoint: https://10.20.0.10:6443
-        storage:
-          driver: mayastor
         oidc:
           enabled: true
           issuer_url: https://keycloak.example.com/realms/windsor

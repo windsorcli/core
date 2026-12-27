@@ -156,7 +156,7 @@ gated on `telemetry-install`.
 ### Opting nodes out of `local`
 
 Every schedulable Talos node carries the label
-`windsorcli.dev/local-storage: "true"` and mounts `cluster.storage.local_base_path`
+`windsorcli.dev/local-storage: "true"` and mounts `storage.local_base_path`
 (default `/var/mnt/local`). A disk with a `selector` named `local` in a
 node's `storage` list mounts at `/var/mnt/local` through the same path.
 
@@ -184,20 +184,20 @@ value is honored.
 ### Quota
 
 `local_volume_quota` makes the hostpath classes set `XFSQuota`, which needs
-the volume at `cluster.storage.local_base_path` mounted with `prjquota`.
+the volume at `storage.local_base_path` mounted with `prjquota`.
 On Talos, `machine.features.diskQuotaSupport` covers the EPHEMERAL
 partition and `projectQuotaSupport` in a user volume's `filesystem` covers
 a `local` disk. Neither default is documented upstream. Where the mount
-lacks `prjquota`, set `cluster.storage.quota: false`; the classes then
+lacks `prjquota`, set `storage.quota: false`; the classes then
 skip quota enforcement and a PVC can use more than its requested size.
 
 ## Substitutions
 
 | Name | Required when | Effect |
 |---|---|---|
-| `single_storage_type` | `aws-ebs` or `azure-disk` is enabled | Disk type for the cloud `single` StorageClass. Sourced from `cluster.storage.single_storage_type`. AWS values: `gp3` (default), `gp2`, `io1`. Azure values: `StandardSSD_LRS` (default), `Premium_LRS`, `UltraSSD_LRS`. |
-| `local_volume_quota` | `longhorn/local` or `openebs/dynamic-localpv` is enabled | Whether the hostpath classes set `XFSQuota` to enforce each PVC's requested size. Sourced from `cluster.storage.quota`. |
-| `local_volume_path` | `longhorn/local` or `openebs/dynamic-localpv` is enabled | Host directory the OpenEBS hostpath provisioner allocates from. Sourced from `cluster.storage.local_base_path` (schema default `/var/mnt/local`). The directory must exist on every node before any PVC is created. |
+| `single_storage_type` | `aws-ebs` or `azure-disk` is enabled | Disk type for the cloud `single` StorageClass. Sourced from `storage.single_storage_type`. AWS values: `gp3` (default), `gp2`, `io1`. Azure values: `StandardSSD_LRS` (default), `Premium_LRS`, `UltraSSD_LRS`. |
+| `local_volume_quota` | `longhorn/local` or `openebs/dynamic-localpv` is enabled | Whether the hostpath classes set `XFSQuota` to enforce each PVC's requested size. Sourced from `storage.quota`. |
+| `local_volume_path` | `longhorn/local` or `openebs/dynamic-localpv` is enabled | Host directory the OpenEBS hostpath provisioner allocates from. Sourced from `storage.local_base_path` (default `/var/mnt/local`). The directory must exist on every node before any PVC is created. |
 
 ## Components
 
@@ -215,7 +215,7 @@ StorageClass `single` (default class) using `disk.csi.azure.com`, `WaitForFirstC
 
 ### `openebs`
 
-_Enabled when `cluster.storage.driver: openebs`._
+_Enabled when `storage.driver: openebs`._
 
 Helm release of the `openebs` chart in `system-csi`. The hostpath `localpv-provisioner` is enabled at this layer; the variant components below tune it. zfs-localpv, lvm-localpv, and mayastor sub-charts are disabled.
 
@@ -228,14 +228,13 @@ Helm release of the `openebs` chart in `system-csi`. The hostpath `localpv-provi
 To give a DiskPool topology labels, list them in `values.yaml` under the pool's `<name>` in `pool-<node>-<name>`. The `<name>` is a disk name, or `<node>-<index>` for a metal worker's `storage_devices`, counted from 0:
 
 ```yaml
-cluster:
-  storage:
-    driver: mayastor
-    disk_pool_labels:
-      data: # pool-<node>-data on every worker with a data disk
-        example.com/pool: bulk
-      minisforum-1-0: # pool-minisforum-1-minisforum-1-0
-        example.com/pool: fast
+storage:
+  driver: mayastor
+  disk_pool_labels:
+    data: # pool-<node>-data on every worker with a data disk
+      example.com/pool: bulk
+    minisforum-1-0: # pool-minisforum-1-minisforum-1-0
+      example.com/pool: fast
 ```
 
 A StorageClass selects pools by these labels with `poolAffinityTopologyLabel`. A key that matches no pool is ignored.
@@ -249,7 +248,7 @@ curl -X PUT "http://localhost:8081/v0/pools/pool-<node>-<name>/label/example.com
 
 To remove a label, send `DELETE` to `/v0/pools/pool-<node>-<name>/label/example.com%2Fpool`. Do not delete the DiskPool to apply a label, because deleting it destroys the pool and its data.
 
-With `cluster.storage.driver: mayastor`, drain a node when you reboot it:
+With `storage.driver: mayastor`, drain a node when you reboot it:
 
 ```bash
 talosctl reboot --drain -n <node>
@@ -259,7 +258,7 @@ The `openebs-io-engine`, `openebs-csi-node` and `openebs-agent-ha-node` pods run
 
 ### `longhorn`
 
-_Enabled when `cluster.storage.driver: longhorn`. Composed with the `openebs` component (hostpath provisioner only) and `longhorn/local`, a `local` StorageClass using `openebs.io/local`._
+_Enabled when `storage.driver: longhorn`. Composed with the `openebs` component (hostpath provisioner only) and `longhorn/local`, a `local` StorageClass using `openebs.io/local`._
 
 Helm release of Longhorn in `system-csi`, plus a StorageClass `single` (default class) using `driver.longhorn.io` with `numberOfReplicas: "1"`, `volumeBindingMode: Immediate`, `allowVolumeExpansion: true`.
 

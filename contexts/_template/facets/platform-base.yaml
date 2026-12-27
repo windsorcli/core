@@ -77,18 +77,18 @@ requires:
       || any(values(cluster.workers.nodes ?? {}), #.storage == false && len(#.storage_devices ?? []) > 0)
     message: storage_devices and storage false conflict; remove storage_devices from a worker that sets storage to false.
   - when: >-
-      cluster.storage.driver == 'mayastor' && platform in ['incus', 'proxmox', 'nutanix', 'vsphere', 'hyperv']
+      storage_effective.driver == 'mayastor' && platform in ['incus', 'proxmox', 'nutanix', 'vsphere', 'hyperv']
       && any(values(cluster.workers.nodes ?? {}),
         (#.platform ?? cluster.workers.platform ?? '') == 'metal' && (#.storage ?? cluster.workers.storage ?? true) != false
         && len(#.storage_devices ?? cluster.workers.storage_devices ?? []) == 0)
-    message: With cluster.storage.driver mayastor, each metal worker needs storage_devices, or storage false.
+    message: With storage.driver mayastor, each metal worker needs storage_devices, or storage false.
   - when: >-
-      cluster.storage.driver == 'mayastor' && (workstation.arch ?? 'amd64') != 'arm64'
+      storage_effective.driver == 'mayastor' && (workstation.arch ?? 'amd64') != 'arm64'
       && platform in ['incus', 'proxmox', 'nutanix', 'vsphere', 'hyperv']
       && any(values(cluster.workers.nodes ?? {}),
         (#.platform ?? cluster.workers.platform ?? '') == 'metal' && (#.board ?? cluster.workers.board ?? '') != ''
         && (#.storage ?? cluster.workers.storage ?? true) != false)
-    message: With cluster.storage.driver mayastor, each metal worker with a board needs storage false.
+    message: With storage.driver mayastor, each metal worker with a board needs storage false.
   - when: >-
       platform in ['incus', 'proxmox', 'nutanix', 'vsphere', 'hyperv']
       && any(values(cluster.workers.nodes ?? {}),
@@ -136,6 +136,16 @@ config:
           ? map(sortBy(filter(toPairs(cluster.workers.nodes ?? {}), (get(#, 1).platform ?? cluster.workers.platform ?? '') == 'metal'),
               repeat('0', 63 - len(get(#, 0))) + get(#, 0)), get(#, 0))
           : []}
+
+  # Each storage key wins over its cluster.storage key.
+  - name: storage_effective
+    value:
+      # openebs, or hcloud on hetzner, when neither driver key is set.
+      driver: "${storage.driver ?? cluster.storage.driver ?? (platform == 'hetzner' ? 'hcloud' : 'openebs')}"
+      local_base_path: "${storage.local_base_path ?? cluster.storage.local_base_path ?? '/var/mnt/local'}"
+      # Quota is on outside docker when neither quota key is set.
+      quota: "${storage.quota ?? cluster.storage.quota ?? (platform != 'docker')}"
+      single_storage_type: "${storage.single_storage_type ?? cluster.storage.single_storage_type}"
 
   - name: cluster_node_counts
     value:
