@@ -1,0 +1,59 @@
+name: Check the VEX file
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [main]
+    paths:
+      - security/vex.openvex.json
+      - .github/workflows/image-scan.yaml
+      - .github/workflows/vex-check.yaml
+
+permissions: {}
+
+jobs:
+  vex:
+    name: Check the VEX file
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The check uses the validator at the commit that image-scan.yaml pins.
+      - name: Read the scan pin
+        id: pin
+        run: |
+          sha=$(sed -nE 's/.*image-vulnerability-scan\.yaml@([0-9a-f]{40}).*/\1/p' .github/workflows/image-scan.yaml)
+          [ -n "$sha" ]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the scan scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: windsorcli/.github
+          ref: ${{ steps.pin.outputs.sha }}
+          path: .image-scan
+          persist-credentials: false
+
+      - name: Validate security/vex.openvex.json
+        run: |
+          python3 -I - <<'EOF'
+          import os
+          import sys
+
+          sys.path.insert(0, ".image-scan/scripts/image-scan")
+          import vex
+
+          path = "security/vex.openvex.json"
+          if not os.path.exists(path):
+              sys.exit(0)
+          try:
+              vex.load(path)
+          except vex.InvalidVex as error:
+              sys.exit(f"{path} is not valid OpenVEX: {error}")
+          EOF
