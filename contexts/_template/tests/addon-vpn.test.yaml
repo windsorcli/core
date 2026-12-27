@@ -347,13 +347,31 @@ cases:
 
   - name: rejects a cloud platform
     values:
-      platform: aws
+      platform: azure
       dns:
         private_domain: home.lab
+      vpn: *default-vpn
+    expectError: true
+
+  - name: aws runs router VMs and no in-cluster operator
+    values:
+      platform: aws
       aws:
         region: us-east-1
       vpn: *default-vpn
-    expectError: true
+      gateway:
+        enabled: false
+    expect:
+      terraform:
+        - name: router
+          path: vpn/aws-tailscale-router
+          inputs:
+            advertise_routes:
+              - 10.5.0.0/16
+            client_id: client-1
+    exclude:
+      flux:
+        - name: vpn
 
   - name: rejects a NodePort internal gateway
     values:

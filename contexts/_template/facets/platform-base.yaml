@@ -102,8 +102,9 @@ requires:
       - network.loadbalancer_ips.end
     message: network.loadbalancer_driver metallb assigns LoadBalancer addresses only from network.loadbalancer_ips.
   - when: >-
-      cluster.api_access == 'private' && platform != 'gcp'
-    message: cluster.api_access private is supported only when platform is gcp.
+      cluster.api_access == 'private' && platform != 'gcp' &&
+      !(platform == 'aws' && (cluster.driver ?? 'eks') == 'eks')
+    message: cluster.api_access private is supported only when platform is gcp, or aws with cluster.driver eks.
 
 # Config
 # =============================================================================

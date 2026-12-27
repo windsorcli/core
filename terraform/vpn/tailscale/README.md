@@ -18,7 +18,8 @@ MUST have only one managing context. The setting does not depend on
 The blueprint ships no policy file. Write
 `contexts/<context>/tailnet-policy.hujson` before you turn management on. It
 MUST keep the tags and route approvals that the
-[subnet router](../../../kustomize/vpn/) depends on.
+[subnet router](../../../kustomize/vpn/) depends on, or on aws those in
+[Private cluster API](../../../docs/guides/private-api.md).
 
 ## Values
 

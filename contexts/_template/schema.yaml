@@ -1380,8 +1380,8 @@ properties:
           - private
         default: public
         description: >
-          private removes the public IP endpoint of the cluster API. Supported on gcp, where the IAM-authorized DNS
-          endpoint replaces it and api_allowed_cidrs does not apply.
+          private removes the public endpoint of the cluster API, and api_allowed_cidrs does not apply. Supported on
+          gcp, which keeps the IAM-authorized DNS endpoint, and on aws with EKS, which needs a route into the VPC.
       api_allowed_cidrs:
         type: array
         items:
@@ -2094,20 +2094,20 @@ properties:
         type: string
         enum:
           - tailscale
-        description: VPN driver. Unset means no VPN. Needs dns.private_domain, and the VPN routes only the internal gateway address and vpn.routes.
+        description: VPN driver. Unset means no VPN. aws routes the VPC CIDR and vpn.routes; other platforms need dns.private_domain and route the internal gateway address and vpn.routes.
       routes:
         type: array
         items:
           type: string
           pattern: "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"
-        description: Extra CIDRs that VPN devices reach through the cluster, for example 10.5.0.2/32 for a DNS server outside it.
+        description: Extra CIDRs that VPN devices reach through the subnet router, for example 10.5.0.2/32 for a DNS server outside the cluster.
       tailscale:
         type: object
         description: Settings for the tailscale driver.
         properties:
           client_id:
             type: string
-            description: ID of a Tailscale OAuth client with write access to Devices Core and Auth Keys and the tag tag:k8s-operator.
+            description: ID of a Tailscale OAuth client. It needs write access to Devices Core and Auth Keys and the tag tag:k8s-operator, or on aws to Devices Core, Auth Keys, and Federated Identities and the tag tag:router.
           client_secret:
             type: string
             sensitive: true

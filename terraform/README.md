@@ -68,6 +68,7 @@ layer. Links from there land here.
 | [tunnel](tunnel/) | Tunnel credentials and routes that connect the external gateway to the internet. |
 | [tunnel/cloudflare](tunnel/cloudflare/) | Cloudflare Tunnel, remote configuration, and wildcard DNS record for the external gateway. |
 | [vpn](vpn/) | Tailnet settings for the remote access VPN. |
+| [vpn/aws-tailscale-router](vpn/aws-tailscale-router/) | Tailscale subnet routers in the private subnets of an AWS VPC. |
 | [vpn/tailscale](vpn/tailscale/) | Policy file, MagicDNS, and split DNS nameservers of a Tailscale tailnet. |
 | [workstation](workstation/) | Local-host networking, registry, and DNS for developer clusters. |
 | [workstation/docker](workstation/docker/) | Local-host Docker network + registry. |

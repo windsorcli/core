@@ -79,6 +79,12 @@ variable "endpoint_private_access" {
   default     = false
 }
 
+variable "router_security_group_id" {
+  description = "ID of a security group whose members reach the API on port 443, such as vpn/aws-tailscale-router's security_group_id output. Empty adds no rule."
+  type        = string
+  default     = ""
+}
+
 variable "public_access_cidrs" {
   description = "IPv4 CIDRs allowed to reach the public API endpoint. The list MUST include the address that runs Terraform."
   type        = list(string)

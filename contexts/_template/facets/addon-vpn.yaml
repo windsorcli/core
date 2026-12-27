@@ -2,7 +2,7 @@ kind: Facet
 apiVersion: blueprints.windsorcli.dev/v1alpha1
 metadata:
   name: vpn
-  description: Remote access VPN to the internal gateway
+  description: Remote access VPN to the private services of the cluster
 
 # A context can manage the tailnet without running a subnet router.
 when: (vpn.driver ?? '') != '' || (vpn.tailscale.tailnet.manage ?? false)
@@ -14,21 +14,22 @@ requires:
     paths:
       - vpn.tailscale.client_id
       - vpn.tailscale.client_secret
-    message: The Tailscale operator joins the tailnet with this OAuth client.
+    message: Tailscale subnet routers join the tailnet with this OAuth client.
   - when: vpn.tailscale.tailnet.manage ?? false
     paths:
       - vpn.tailscale.tailnet.client_id
       - vpn.tailscale.tailnet.client_secret
     message: Terraform changes the tailnet with this OAuth client.
-  - when: (vpn.driver ?? '') != ''
+  # platform aws routes the VPC through vpn/aws-tailscale-router, so it needs no internal gateway.
+  - when: (vpn.driver ?? '') != '' && platform != 'aws'
     paths:
       - dns.private_domain
     message: VPN devices reach services by their names under dns.private_domain.
-  - when: (vpn.driver ?? '') != '' && gateway.enabled == false
+  - when: (vpn.driver ?? '') != '' && platform != 'aws' && gateway.enabled == false
     message: A VPN connects to the internal gateway; remove gateway.enabled or set it to true.
-  - when: (vpn.driver ?? '') != '' && platform in ['aws', 'azure', 'gcp', 'hetzner']
-    message: A VPN needs an internal gateway with a fixed address, which aws, azure, gcp, and hetzner do not provide; remove vpn.driver.
-  - when: (vpn.driver ?? '') != '' && gateway_exposure.internal == 'NodePort'
+  - when: (vpn.driver ?? '') != '' && platform in ['azure', 'gcp', 'hetzner']
+    message: A VPN needs an internal gateway with a fixed address, which azure, gcp, and hetzner do not provide; remove vpn.driver.
+  - when: (vpn.driver ?? '') != '' && platform != 'aws' && gateway_exposure.internal == 'NodePort'
     message: >-
       A VPN routes to the address of the internal gateway, so gateway.internal.service_type MUST be
       LoadBalancer. The docker-desktop workstation runtime supports only NodePort.
@@ -60,11 +61,11 @@ terraform:
 
 # Flux
 # =============================================================================
-# The VPN operator and its subnet router run in system-vpn.
+# The VPN operator and its subnet router run in system-vpn. platform aws runs router VMs instead.
 flux:
 
   - name: vpn
-    when: (vpn.driver ?? '') != ''
+    when: (vpn.driver ?? '') != '' && platform != 'aws'
     dependsOn:
       - gateway-resources-internal
     secrets:
@@ -102,7 +103,7 @@ flux:
 messages:
   # The nameserver is the internal gateway unless dns.private.driver is pdns-remote or none.
   # With vpn.tailscale.tailnet.manage, steps 1 and 3 point to values.yaml and the policy file.
-  - when: (vpn.driver ?? '') != ''
+  - when: (vpn.driver ?? '') != '' && platform != 'aws'
     text: |-
       The Tailscale subnet router is running. Finish the setup in the Tailscale admin console:
 
@@ -112,7 +113,15 @@ messages:
 
       On Linux devices, run: tailscale set --accept-routes
 
+  - when: (vpn.driver ?? '') != '' && platform == 'aws'
+    text: |-
+      The Tailscale subnet routers run in the VPC and advertise ${join(concat([network.cidr_block], vpn.routes ?? []), ', ')}.
+      ${(vpn.tailscale.tailnet.manage ?? false) ? 'In tailnet-policy.hujson in the context folder' : 'On https://login.tailscale.com/admin/acls/file'}, approve these routes for tag:router and grant your devices access to them.
+      ${(dns.private_domain ?? '') == '' ? '' : 'Send DNS queries for ' + dns.private_domain + ' to ' + cidrhost(network.cidr_block, 2) + ' with split DNS.'}
+
+      On Linux devices, run: tailscale set --accept-routes
+
   # manage covers this context only; another context can manage the same tailnet.
-  - when: (vpn.driver ?? '') != '' && !(vpn.tailscale.tailnet.manage ?? false)
+  - when: (vpn.driver ?? '') != '' && platform != 'aws' && !(vpn.tailscale.tailnet.manage ?? false)
     text: |-
       If another context manages this tailnet, make steps 1 and 3 in that context's values.yaml and tailnet-policy.hujson. Its next apply replaces policy edits made in the admin console, and the nameservers for domains it lists.

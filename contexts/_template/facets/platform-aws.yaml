@@ -142,6 +142,24 @@ terraform:
     inputs:
       domain_name: ${dns.public_domain}
 
+  # Tailscale subnet routers for the VPC CIDR and vpn.routes.
+  - name: router
+    path: vpn/aws-tailscale-router
+    when: vpn.driver == 'tailscale'
+    dependsOn:
+      - network
+      - "${(vpn.tailscale.tailnet.manage ?? false) ? 'vpn/tailscale' : ''}"
+    inputs:
+      region: ${aws.region}
+      vpc_id: ${terraform_output('network', 'vpc_id')}
+      # One router, or one in each of two AZs when topology is ha.
+      subnet_ids: "${topology == 'ha' ? [terraform_output('network', 'private_subnet_ids')[0], terraform_output('network', 'private_subnet_ids')[1]] : [terraform_output('network', 'private_subnet_ids')[0]]}"
+      advertise_routes: ${concat([network.cidr_block], vpn.routes ?? [])}
+      # Device names in the tailnet start with the context name.
+      hostname_prefix: "${replace(lower(context), '_', '-')}"
+      client_id: ${vpn.tailscale.client_id}
+      client_secret: ${vpn.tailscale.client_secret}
+
   - name: cluster
     path: cluster/aws-eks
     when: cluster.driver == 'eks'
@@ -157,8 +175,9 @@ terraform:
         desired_size: "${topology == 'ha' ? 2 : 1}"
       manage_log_group: ${!(ephemeral ?? false)}
       public_access_cidrs: ${cluster.api_allowed_cidrs ?? ['0.0.0.0/0']}
-      # Nodes use the private endpoint when the public endpoint is restricted.
-      endpoint_private_access: "${api_access_effective.restricted}"
+      endpoint_public_access: "${cluster.api_access != 'private'}"
+      # Nodes use the private endpoint when the public endpoint is restricted or off.
+      endpoint_private_access: "${api_access_effective.restricted || cluster.api_access == 'private'}"
       # Route53 role for cert-manager, only when Route53 hosts the public zone.
       create_cert_manager_role: "${dns_zone_effective.cloud == true}"
       # The role's access is limited to the public zone.
@@ -172,6 +191,14 @@ terraform:
     when: "dns_zone_effective.cloud == true"
     dependsOn:
       - dns-zone
+
+  # The cluster waits for the subnet routers and admits them when cluster.api_access is private.
+  - name: cluster
+    when: cluster.driver == 'eks' && vpn.driver == 'tailscale'
+    dependsOn:
+      - router
+    inputs:
+      router_security_group_id: "${cluster.api_access == 'private' ? (terraform_output('router', 'security_group_id') ?? '') : ''}"
 
   - name: cluster-additions
     path: cluster/aws-eks/additions

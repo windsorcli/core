@@ -1389,3 +1389,39 @@ run "empty_public_access_cidrs_rejected" {
 
   expect_failures = [var.public_access_cidrs]
 }
+
+# Verifies that a private cluster turns the public endpoint off and admits the subnet routers.
+run "private_api_with_router" {
+  command = plan
+
+  variables {
+    context_id              = "test"
+    endpoint_public_access  = false
+    endpoint_private_access = true
+
+    router_security_group_id = "sg-router"
+  }
+
+  assert {
+    condition     = aws_eks_cluster.main.vpc_config[0].endpoint_public_access == false && aws_eks_cluster.main.vpc_config[0].endpoint_private_access == true
+    error_message = "The API should have only the private endpoint"
+  }
+
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.router[0].referenced_security_group_id == "sg-router" && aws_vpc_security_group_ingress_rule.router[0].from_port == 443
+    error_message = "The cluster security group should admit port 443 from the routers"
+  }
+}
+
+run "no_router_rule_by_default" {
+  command = plan
+
+  variables {
+    context_id = "test"
+  }
+
+  assert {
+    condition     = length(aws_vpc_security_group_ingress_rule.router) == 0
+    error_message = "No router rule should exist without a router security group"
+  }
+}

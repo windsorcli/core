@@ -1216,3 +1216,89 @@ cases:
             public_access_cidrs:
               - 203.0.113.0/24
             endpoint_private_access: true
+
+  - name: api_access private turns the EKS public endpoint off
+    values:
+      platform: aws
+      aws: *default-aws
+      cluster:
+        api_access: private
+      gateway:
+        enabled: false
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/aws-eks
+          inputs:
+            endpoint_public_access: false
+            endpoint_private_access: true
+    exclude:
+      terraform:
+        - name: router
+
+  - name: api_access private with the tailscale driver admits the subnet router
+    values:
+      platform: aws
+      aws: *default-aws
+      cluster:
+        api_access: private
+      vpn:
+        driver: tailscale
+        routes:
+          - 10.9.0.0/24
+        tailscale:
+          client_id: client-1
+          client_secret: placeholder
+      gateway:
+        enabled: false
+    expect:
+      terraform:
+        - name: router
+          path: vpn/aws-tailscale-router
+          dependsOn:
+            - network
+          inputs:
+            subnet_ids: "${topology == 'ha' ? [terraform_output('network', 'private_subnet_ids')[0], terraform_output('network', 'private_subnet_ids')[1]] : [terraform_output('network', 'private_subnet_ids')[0]]}"
+            advertise_routes:
+              - 10.5.0.0/16
+              - 10.9.0.0/24
+            hostname_prefix: test
+        - name: cluster
+          path: cluster/aws-eks
+          dependsOn:
+            - network
+            - router
+          inputs:
+            router_security_group_id: "${cluster.api_access == 'private' ? (terraform_output('router', 'security_group_id') ?? '') : ''}"
+
+  - name: ha topology runs a subnet router in two zones
+    values:
+      platform: aws
+      aws: *default-aws
+      topology: ha
+      vpn:
+        driver: tailscale
+        tailscale:
+          client_id: client-1
+          client_secret: placeholder
+      gateway:
+        enabled: false
+    expect:
+      terraform:
+        - name: router
+          path: vpn/aws-tailscale-router
+          inputs:
+            subnet_ids: "${topology == 'ha' ? [terraform_output('network', 'private_subnet_ids')[0], terraform_output('network', 'private_subnet_ids')[1]] : [terraform_output('network', 'private_subnet_ids')[0]]}"
+
+  - name: api_access private is rejected on Talos
+    values:
+      platform: aws
+      aws: *talos-aws
+      cluster:
+        driver: talos
+        api_access: private
+        controlplanes:
+          instance_type: m6a.2xlarge
+      gateway:
+        enabled: false
+    expectError: true

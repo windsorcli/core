@@ -729,11 +729,9 @@ cases:
           inputs:
             enable_private_endpoint: true
 
-  - name: cluster.api_access private is rejected off gcp
+  - name: cluster.api_access private is rejected on azure
     values:
-      platform: aws
-      aws:
-        region: us-west-2
+      platform: azure
       gateway:
         enabled: false
       cluster:

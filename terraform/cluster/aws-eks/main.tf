@@ -151,6 +151,17 @@ resource "aws_security_group" "cluster_api_access" {
   }
 }
 
+# The router rule admits port 443 from the subnet routers to the security group that EKS manages.
+resource "aws_vpc_security_group_ingress_rule" "router" {
+  count                        = var.router_security_group_id != "" ? 1 : 0
+  security_group_id            = aws_eks_cluster.main.vpc_config[0].cluster_security_group_id
+  referenced_security_group_id = var.router_security_group_id
+  from_port                    = 443
+  to_port                      = 443
+  ip_protocol                  = "tcp"
+  description                  = "K8s API access from the subnet routers"
+}
+
 resource "aws_kms_key" "eks_encryption_key" {
   # checkov:skip=CKV2_AWS_64:Policy is defined inline via jsonencode; checkov's graph engine can't trace the conditional concat() over Statement.
   count                   = var.enable_secrets_encryption && var.secrets_encryption_kms_key_id == null ? 1 : 0
