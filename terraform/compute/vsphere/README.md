@@ -61,7 +61,7 @@ the rule as violated and the VMs keep running.
 |------|---------|
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.12.2 |
 | <a name="requirement_talos"></a> [talos](#requirement\_talos) | 0.11.0 |
-| <a name="requirement_vsphere"></a> [vsphere](#requirement\_vsphere) | 2.17.1 |
+| <a name="requirement_vsphere"></a> [vsphere](#requirement\_vsphere) | 2.18.0 |
 
 ## Providers
 
@@ -69,7 +69,7 @@ the rule as violated and the VMs keep running.
 |------|---------|
 | <a name="provider_talos"></a> [talos](#provider\_talos) | 0.11.0 |
 | <a name="provider_terraform"></a> [terraform](#provider\_terraform) | n/a |
-| <a name="provider_vsphere"></a> [vsphere](#provider\_vsphere) | 2.17.1 |
+| <a name="provider_vsphere"></a> [vsphere](#provider\_vsphere) | 2.18.0 |
 
 ## Modules
 
@@ -81,17 +81,17 @@ No modules.
 |------|------|
 | [talos_machine_secrets.this](https://registry.terraform.io/providers/siderolabs/talos/0.11.0/docs/resources/machine_secrets) | resource |
 | [terraform_data.controlplane_ids](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
-| [vsphere_compute_cluster_vm_anti_affinity_rule.controlplane](https://registry.terraform.io/providers/vmware/vsphere/2.17.1/docs/resources/compute_cluster_vm_anti_affinity_rule) | resource |
-| [vsphere_folder.vm](https://registry.terraform.io/providers/vmware/vsphere/2.17.1/docs/resources/folder) | resource |
-| [vsphere_virtual_machine.instances](https://registry.terraform.io/providers/vmware/vsphere/2.17.1/docs/resources/virtual_machine) | resource |
+| [vsphere_compute_cluster_vm_anti_affinity_rule.controlplane](https://registry.terraform.io/providers/vmware/vsphere/2.18.0/docs/resources/compute_cluster_vm_anti_affinity_rule) | resource |
+| [vsphere_folder.vm](https://registry.terraform.io/providers/vmware/vsphere/2.18.0/docs/resources/folder) | resource |
+| [vsphere_virtual_machine.instances](https://registry.terraform.io/providers/vmware/vsphere/2.18.0/docs/resources/virtual_machine) | resource |
 | [talos_machine_configuration.controlplane](https://registry.terraform.io/providers/siderolabs/talos/0.11.0/docs/data-sources/machine_configuration) | data source |
 | [talos_machine_configuration.worker](https://registry.terraform.io/providers/siderolabs/talos/0.11.0/docs/data-sources/machine_configuration) | data source |
-| [vsphere_compute_cluster.this](https://registry.terraform.io/providers/vmware/vsphere/2.17.1/docs/data-sources/compute_cluster) | data source |
-| [vsphere_datacenter.this](https://registry.terraform.io/providers/vmware/vsphere/2.17.1/docs/data-sources/datacenter) | data source |
-| [vsphere_datastore.this](https://registry.terraform.io/providers/vmware/vsphere/2.17.1/docs/data-sources/datastore) | data source |
-| [vsphere_host.this](https://registry.terraform.io/providers/vmware/vsphere/2.17.1/docs/data-sources/host) | data source |
-| [vsphere_network.this](https://registry.terraform.io/providers/vmware/vsphere/2.17.1/docs/data-sources/network) | data source |
-| [vsphere_resource_pool.named](https://registry.terraform.io/providers/vmware/vsphere/2.17.1/docs/data-sources/resource_pool) | data source |
+| [vsphere_compute_cluster.this](https://registry.terraform.io/providers/vmware/vsphere/2.18.0/docs/data-sources/compute_cluster) | data source |
+| [vsphere_datacenter.this](https://registry.terraform.io/providers/vmware/vsphere/2.18.0/docs/data-sources/datacenter) | data source |
+| [vsphere_datastore.this](https://registry.terraform.io/providers/vmware/vsphere/2.18.0/docs/data-sources/datastore) | data source |
+| [vsphere_host.this](https://registry.terraform.io/providers/vmware/vsphere/2.18.0/docs/data-sources/host) | data source |
+| [vsphere_network.this](https://registry.terraform.io/providers/vmware/vsphere/2.18.0/docs/data-sources/network) | data source |
+| [vsphere_resource_pool.named](https://registry.terraform.io/providers/vmware/vsphere/2.18.0/docs/data-sources/resource_pool) | data source |
 
 ## Inputs
 
