@@ -91,7 +91,7 @@ runs:
       if: contains(format(',{0},', inputs.tools), ',promtool,')
       shell: bash
       env:
-        # renovate: datasource=github-releases depName=prometheus/prometheus package=prometheus/prometheus
+        # renovate: datasource=github-releases depName=prometheus/prometheus package=prometheus/prometheus depType=group:prometheus
         PROMETHEUS_VERSION: v3.17.0
       run: |
         cd "$(mktemp -d)"
@@ -110,7 +110,7 @@ runs:
       if: contains(format(',{0},', inputs.tools), ',flux,')
       shell: bash
       env:
-        # renovate: datasource=github-releases depName=flux package=fluxcd/flux2
+        # renovate: datasource=github-releases depName=flux package=fluxcd/flux2 depType=manual-group:flux
         FLUX_VERSION: v2.10.2
       run: |
         cd "$(mktemp -d)"
@@ -204,7 +204,7 @@ runs:
       if: contains(format(',{0},', inputs.tools), ',apko,')
       shell: bash
       env:
-        # renovate: datasource=github-releases depName=apko package=chainguard-dev/apko
+        # renovate: datasource=github-releases depName=apko package=chainguard-dev/apko depType=group:apko
         APKO_VERSION: v1.5.22
       run: |
         cd "$(mktemp -d)"

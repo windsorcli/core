@@ -58,7 +58,7 @@ spec:
       image:
         registry: docker.io
         repo: openebs
-        # artifact: type=image name=docker.io/openebs/mayastor-io-engine
+        # artifact: type=image name=docker.io/openebs/mayastor-io-engine depType=group:mayastor
         tag: v2.12.2@sha256:0161a3e6f902bc3766eb651abe11ed28b826e8bdcd8be063f73e8173462dc561
       base:
         metrics:

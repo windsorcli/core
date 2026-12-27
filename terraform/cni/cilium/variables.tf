@@ -1,7 +1,7 @@
 variable "cilium_version" {
   description = "Version of the Cilium Helm chart to install."
   type        = string
-  # artifact: type=chart name=cilium repo=oci://quay.io/cilium/charts
+  # artifact: type=chart name=cilium repo=oci://quay.io/cilium/charts depType=group:cilium
   default = "1.20.5"
   validation {
     condition     = can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+$", var.cilium_version))
@@ -40,9 +40,9 @@ variable "image_tags" {
     certgen  = string
   })
   default = {
-    # artifact: type=image name=quay.io/cilium/cilium
+    # artifact: type=image name=quay.io/cilium/cilium depType=group:cilium
     cilium = "v1.20.5@sha256:aa72499f075ad729947ea91b026218aceba24f1a8e4534bf36b8368c7c561526"
-    # artifact: type=image name=quay.io/cilium/operator-generic
+    # artifact: type=image name=quay.io/cilium/operator-generic depType=group:cilium
     operator = "v1.20.5@sha256:c6e7de6665aa9701db86c4fe46828a75a0d167afe084a9ffb5bce34b2c4fa8c4"
     # artifact: type=image name=quay.io/cilium/cilium-envoy
     envoy = "v1.39.6-1794557904-dee711ff0e84b106edd0abcdd71961af1b870359@sha256:bdef13043ebaa7b9dcd8e3a86be41080bb5369e017cd759a12daf89e2b8fafe7"
