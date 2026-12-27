@@ -17,9 +17,9 @@ packages:
     version: v3.16.0 # renovate: depType=group:prometheus
   - name: siderolabs/talos@v1.14.8
   - name: siderolabs/omni/omnictl
-    version: v1.14.2 # renovate: depType=group:omni
+    version: v1.14.3 # renovate: depType=group:omni
   - name: siderolabs/omni/omni
-    version: v1.14.2 # renovate: depType=group:omni
+    version: v1.14.3 # renovate: depType=group:omni
   - name: kubernetes/kubectl@v1.37.4
   - name: go-task/task@v3.55.0
   - name: golang/go@go1.27.5
