@@ -80,13 +80,17 @@ variable "key_vault_key_id" {
 }
 
 variable "allow_public_access" {
-  description = "Allow public access to the storage account"
+  description = "Allow public access to the storage account. True leaves the account's existing network rules unchanged."
   type        = bool
   default     = true
 }
 
 variable "allowed_ip_ranges" {
-  description = "List of IP ranges to allow access to the storage account"
+  description = "Public IPv4 CIDRs allowed to reach the storage account when allow_public_access is false. The list MUST include the address that runs Terraform."
   type        = list(string)
   default     = []
+  validation {
+    condition     = alltrue([for c in var.allowed_ip_ranges : can(regex("^[0-9.]+(/([0-9]|[12][0-9]|30|32))?$", c)) && can(cidrhost(strcontains(c, "/") ? c : "${c}/32", 0)) && !can(regex("^(10|192\\.168|172\\.(1[6-9]|2[0-9]|3[01]))\\.", c))])
+    error_message = "allowed_ip_ranges must be public IPv4 addresses or CIDRs. Azure storage rejects private ranges and /31."
+  }
 }

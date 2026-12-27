@@ -736,3 +736,38 @@ run "context_id_at_max_length_with_long_name" {
     error_message = "external-dns service account id must be at most 30 characters"
   }
 }
+
+run "restricted_networks_refuse_google_cloud_addresses" {
+  command = plan
+
+  variables {
+    context_id          = "test"
+    project_id          = "test-project"
+    region              = "us-central1"
+    network_id          = "projects/test-project/global/networks/test"
+    subnetwork_id       = "projects/test-project/regions/us-central1/subnetworks/test"
+    node_locations      = ["us-central1-a"]
+    authorized_networks = ["203.0.113.0/24"]
+  }
+
+  assert {
+    condition     = google_container_cluster.this.master_authorized_networks_config[0].gcp_public_cidrs_access_enabled == false
+    error_message = "Google Cloud public addresses should be refused when restricted"
+  }
+}
+
+run "invalid_authorized_network_rejected" {
+  command = plan
+
+  variables {
+    context_id          = "test"
+    project_id          = "test-project"
+    region              = "us-central1"
+    network_id          = "projects/test-project/global/networks/test"
+    subnetwork_id       = "projects/test-project/regions/us-central1/subnetworks/test"
+    node_locations      = ["us-central1-a"]
+    authorized_networks = ["203.0.113.7"]
+  }
+
+  expect_failures = [var.authorized_networks]
+}

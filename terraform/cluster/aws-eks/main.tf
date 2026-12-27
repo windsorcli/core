@@ -99,6 +99,7 @@ resource "aws_eks_cluster" "main" {
     endpoint_private_access = var.endpoint_private_access
     endpoint_public_access  = var.endpoint_public_access
     security_group_ids      = [aws_security_group.cluster_api_access.id]
+    public_access_cidrs     = var.endpoint_public_access ? var.public_access_cidrs : null
   }
 
   # authentication_mode is a one-way transition: AWS never allows moving back to CONFIG_MAP once

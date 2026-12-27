@@ -45,6 +45,9 @@ terraform:
   - name: backend
     path: backend/azurerm
     when: backend_effective.managed == true
+    inputs:
+      allow_public_access: "${!api_access_effective.restricted}"
+      allowed_ip_ranges: "${api_access_effective.restricted ? cluster.api_allowed_cidrs : []}"
 
   - name: network
     path: network/azure-vnet
@@ -74,6 +77,11 @@ terraform:
       # AKS requires the VNet's region.
       region: ${terraform_output('network', 'region')}
       private_subnet_ids: ${terraform_output('network', 'private_subnet_ids')}
+      # API server and key vault allowlists, open when unrestricted.
+      authorized_ip_ranges: "${api_access_effective.restricted ? cluster.api_allowed_cidrs : null}"
+      egress_ip_addresses: "${api_access_effective.restricted ? (terraform_output('network', 'nat_public_ips') ?? []) : []}"
+      network_acls_default_action: "${api_access_effective.restricted ? 'Deny' : 'Allow'}"
+      network_acls_ip_rules: "${api_access_effective.restricted ? cluster.api_allowed_cidrs : []}"
       availability_zones: "${topology == 'ha' ? ['1','2','3'] : null}"
       default_node_pool:
         node_count: "${topology == 'ha' ? 2 : 1}"

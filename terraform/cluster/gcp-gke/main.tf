@@ -124,6 +124,9 @@ resource "google_container_cluster" "this" {
   }
 
   master_authorized_networks_config {
+    # Google Cloud public addresses are refused when the list is restricted.
+    gcp_public_cidrs_access_enabled = contains(var.authorized_networks, "0.0.0.0/0") ? null : false
+
     dynamic "cidr_blocks" {
       for_each = var.authorized_networks
       content {

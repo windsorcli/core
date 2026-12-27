@@ -91,6 +91,20 @@ run "minimal_configuration" {
 # not null) when private_domain is unset, so the count guard must reject
 # both null and "" — otherwise Terraform tries to create a zone with name=""
 # and Azure rejects with an invalid-name error.
+run "nat_public_ips_follow_nat_gateways" {
+  command = plan
+
+  variables {
+    context_id         = "test"
+    enable_nat_gateway = false
+  }
+
+  assert {
+    condition     = length(output.nat_public_ips) == 0
+    error_message = "No NAT addresses should be output without a NAT gateway"
+  }
+}
+
 run "empty_domain_name_skips_private_zone" {
   command = plan
 

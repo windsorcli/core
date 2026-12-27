@@ -87,18 +87,14 @@ resource "azurerm_storage_account" "this" {
     }
   )
 
-  # ignore_changes works around an azurerm v4 quirk where the inline
-  # network_rules block re-proposes on every plan for default-valued rules
-  # (Allow + AzureServices bypass). Rules are set once at create for a
-  # state-backend bucket, so this is safe.
-  network_rules {
-    default_action = var.allow_public_access ? "Allow" : "Deny"
-    bypass         = ["AzureServices"]
-    ip_rules       = var.allowed_ip_ranges
-  }
-
-  lifecycle {
-    ignore_changes = [network_rules]
+  # Azure storage takes a single address without /32.
+  dynamic "network_rules" {
+    for_each = var.allow_public_access ? [] : [1]
+    content {
+      default_action = "Deny"
+      bypass         = ["AzureServices"]
+      ip_rules       = [for c in var.allowed_ip_ranges : trimsuffix(c, "/32")]
+    }
   }
 }
 

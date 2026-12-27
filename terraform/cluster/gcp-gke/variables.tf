@@ -112,9 +112,13 @@ variable "service_ipv4_cidr_block" {
 }
 
 variable "authorized_networks" {
-  description = "CIDR blocks allowed to reach the control plane's public endpoint"
+  description = "IPv4 CIDRs allowed to reach the control plane's public endpoint. The list MUST include the address that runs Terraform."
   type        = list(string)
   default     = ["0.0.0.0/0"]
+  validation {
+    condition     = length(var.authorized_networks) > 0 && alltrue([for c in var.authorized_networks : can(regex("^[0-9.]+/[0-9]+$", c)) && can(cidrhost(c, 0))])
+    error_message = "authorized_networks must be a non-empty list of IPv4 CIDRs."
+  }
 }
 
 #---------------------------------------------------------------------------------------------------

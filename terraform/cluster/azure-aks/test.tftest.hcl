@@ -1315,3 +1315,73 @@ run "context_id_at_max_length_with_long_name" {
     error_message = "Key Vault name must be at most 24 characters"
   }
 }
+
+run "egress_addresses_join_authorized_ranges_and_key_vault_rules" {
+  command = plan
+
+  variables {
+    context_id                  = "test"
+    name                        = "windsor-aks"
+    cluster_name                = "test-cluster"
+    kubernetes_version          = "1.36"
+    authorized_ip_ranges        = ["203.0.113.0/24"]
+    egress_ip_addresses         = ["198.51.100.7"]
+    network_acls_default_action = "Deny"
+    network_acls_ip_rules       = ["203.0.113.0/24"]
+  }
+
+  assert {
+    condition     = toset(azurerm_kubernetes_cluster.main.api_server_access_profile[0].authorized_ip_ranges) == toset(["203.0.113.0/24", "198.51.100.7/32"])
+    error_message = "Egress addresses should join the authorized ranges"
+  }
+
+  assert {
+    condition     = azurerm_key_vault.key_vault.network_acls[0].default_action == "Deny" && toset(azurerm_key_vault.key_vault.network_acls[0].ip_rules) == toset(["203.0.113.0/24"])
+    error_message = "Key vault should deny all but the allowed range"
+  }
+}
+
+run "egress_addresses_ignored_when_open" {
+  command = plan
+
+  variables {
+    context_id          = "test"
+    name                = "windsor-aks"
+    cluster_name        = "test-cluster"
+    kubernetes_version  = "1.36"
+    egress_ip_addresses = ["198.51.100.7"]
+  }
+
+  assert {
+    condition     = length(azurerm_kubernetes_cluster.main.api_server_access_profile) == 0 || azurerm_kubernetes_cluster.main.api_server_access_profile[0].authorized_ip_ranges == null
+    error_message = "No ranges should be set when authorized_ip_ranges is null"
+  }
+}
+
+run "invalid_authorized_ip_range_rejected" {
+  command = plan
+
+  variables {
+    context_id           = "test"
+    name                 = "windsor-aks"
+    cluster_name         = "test-cluster"
+    kubernetes_version   = "1.36"
+    authorized_ip_ranges = ["203.0.113.5"]
+  }
+
+  expect_failures = [var.authorized_ip_ranges]
+}
+
+run "private_key_vault_rule_rejected" {
+  command = plan
+
+  variables {
+    context_id            = "test"
+    name                  = "windsor-aks"
+    cluster_name          = "test-cluster"
+    kubernetes_version    = "1.36"
+    network_acls_ip_rules = ["10.0.0.0/8"]
+  }
+
+  expect_failures = [var.network_acls_ip_rules]
+}

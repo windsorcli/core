@@ -76,6 +76,7 @@ No modules.
 |------|-------------|
 | <a name="output_azuredb_subnet_id"></a> [azuredb\_subnet\_id](#output\_azuredb\_subnet\_id) | ID of the subnet delegated to Microsoft.DBforPostgreSQL/flexibleServers |
 | <a name="output_isolated_subnet_ids"></a> [isolated\_subnet\_ids](#output\_isolated\_subnet\_ids) | List of isolated subnet IDs |
+| <a name="output_nat_public_ips"></a> [nat\_public\_ips](#output\_nat\_public\_ips) | Public IP addresses of the NAT gateways, which private subnets egress from. |
 | <a name="output_private_subnet_cidrs"></a> [private\_subnet\_cidrs](#output\_private\_subnet\_cidrs) | List of private subnet address prefixes, for NSG rules that scope to the AKS node subnets by CIDR. |
 | <a name="output_private_subnet_ids"></a> [private\_subnet\_ids](#output\_private\_subnet\_ids) | List of private subnet IDs |
 | <a name="output_private_zone_id"></a> [private\_zone\_id](#output\_private\_zone\_id) | Resource ID of the VNet-linked private DNS zone created from var.domain\_name. Null when no domain\_name was supplied. |

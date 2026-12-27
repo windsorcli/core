@@ -74,6 +74,11 @@ run "minimal_configuration" {
   }
 
   assert {
+    condition     = toset(aws_eks_cluster.main.vpc_config[0].public_access_cidrs) == toset(["0.0.0.0/0"])
+    error_message = "Public endpoint should be open by default"
+  }
+
+  assert {
     condition     = aws_eks_cluster.main.access_config[0].authentication_mode == "API_AND_CONFIG_MAP"
     error_message = "Cluster should support both EKS API and aws-auth ConfigMap access by default"
   }
@@ -1344,4 +1349,43 @@ run "vpc_cni_network_policy_defaults_when_omitted" {
     condition     = jsondecode(aws_eks_addon.main["vpc-cni"].configuration_values).enableNetworkPolicy == "true"
     error_message = "enable_network_policy should default to true when omitted from vpc_cni_config"
   }
+}
+
+run "restricted_public_access_cidrs" {
+  command = plan
+
+  variables {
+    context_id          = "test"
+    vpc_id              = "vpc-12345678"
+    public_access_cidrs = ["203.0.113.0/24"]
+  }
+
+  assert {
+    condition     = toset(aws_eks_cluster.main.vpc_config[0].public_access_cidrs) == toset(["203.0.113.0/24"])
+    error_message = "public_access_cidrs should reach the cluster"
+  }
+}
+
+run "invalid_public_access_cidr_rejected" {
+  command = plan
+
+  variables {
+    context_id          = "test"
+    vpc_id              = "vpc-12345678"
+    public_access_cidrs = ["203.0.113.300/24"]
+  }
+
+  expect_failures = [var.public_access_cidrs]
+}
+
+run "empty_public_access_cidrs_rejected" {
+  command = plan
+
+  variables {
+    context_id          = "test"
+    vpc_id              = "vpc-12345678"
+    public_access_cidrs = []
+  }
+
+  expect_failures = [var.public_access_cidrs]
 }
