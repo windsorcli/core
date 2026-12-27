@@ -14,21 +14,21 @@ config:
   - name: mayastor_images
     value:
       tags:
-        # artifact: type=image name=docker.io/openebs/mayastor-agent-core
+        # artifact: type=image name=docker.io/openebs/mayastor-agent-core depType=group:mayastor
         agent_core: v2.11.1@sha256:f4f4b85b67b399cfb6452e139680cb35b788574f626ca27094bd7fda7fb8e6f3
-        # artifact: type=image name=docker.io/openebs/mayastor-agent-ha-cluster
+        # artifact: type=image name=docker.io/openebs/mayastor-agent-ha-cluster depType=group:mayastor
         agent_ha_cluster: v2.11.1@sha256:5007ae0a38bf52fa51744d845325038327fe03c626c3f95f954c98cd100aed9d
-        # artifact: type=image name=docker.io/openebs/mayastor-agent-ha-node
+        # artifact: type=image name=docker.io/openebs/mayastor-agent-ha-node depType=group:mayastor
         agent_ha_node: v2.11.1@sha256:27ea3280d3e71213f31e4815b7935f828ecc1cf0e8802e74aa2934b989ee5a43
-        # artifact: type=image name=docker.io/openebs/mayastor-api-rest
+        # artifact: type=image name=docker.io/openebs/mayastor-api-rest depType=group:mayastor
         api_rest: v2.11.1@sha256:2e60c6fc69970a4dccc2d9b0f0719e6d272858c63c3a1dc24c38abac5853d0ec
-        # artifact: type=image name=docker.io/openebs/mayastor-csi-controller
+        # artifact: type=image name=docker.io/openebs/mayastor-csi-controller depType=group:mayastor
         csi_controller: v2.11.1@sha256:f4f442d8ce7ea8b3e410c4cfe8540b1e8a3250ed91c025d83f1b870f119acb97
-        # artifact: type=image name=docker.io/openebs/mayastor-csi-node
+        # artifact: type=image name=docker.io/openebs/mayastor-csi-node depType=group:mayastor
         csi_node: v2.11.1@sha256:0946de2b2fd44275ec60bc146cdb7ca917ec5cabfde9b21b64c2bfe532f41dd4
-        # artifact: type=image name=docker.io/openebs/mayastor-io-engine
+        # artifact: type=image name=docker.io/openebs/mayastor-io-engine depType=group:mayastor
         io_engine: v2.11.1@sha256:b88de71674405f4fa0f755f0eb246e0eafc0d0f1473263852fd039e45e1b3553
-        # artifact: type=image name=docker.io/openebs/mayastor-operator-diskpool
+        # artifact: type=image name=docker.io/openebs/mayastor-operator-diskpool depType=group:mayastor
         operator_diskpool: v2.11.1@sha256:231020f43edb57a31d3fc9626f67251f8bd7e356d362aeddbcd675eee7adc417
 
   # arm64 workstations use the develop tags.
@@ -36,21 +36,21 @@ config:
     when: talos_common.storage_driver == 'mayastor' && (workstation.arch ?? 'amd64') == 'arm64'
     value:
       tags:
-        # artifact: type=image name=docker.io/openebs/mayastor-agent-core
+        # artifact: type=image name=docker.io/openebs/mayastor-agent-core depType=group:mayastor-develop-digests
         agent_core: develop@sha256:f37eda59db9c4f909644df24f1eedee0f2687d67586a652d2ecf15ab91550373
-        # artifact: type=image name=docker.io/openebs/mayastor-agent-ha-cluster
+        # artifact: type=image name=docker.io/openebs/mayastor-agent-ha-cluster depType=group:mayastor-develop-digests
         agent_ha_cluster: develop@sha256:89f199359e607c4a057265b48d7c98010774a0abe492eebc4ae60f7bd08e5900
-        # artifact: type=image name=docker.io/openebs/mayastor-agent-ha-node
+        # artifact: type=image name=docker.io/openebs/mayastor-agent-ha-node depType=group:mayastor-develop-digests
         agent_ha_node: develop@sha256:d9a1d8de0a879ce521488b6db4c4a9012edf528733e7f130b90084fe76a1d334
-        # artifact: type=image name=docker.io/openebs/mayastor-api-rest
+        # artifact: type=image name=docker.io/openebs/mayastor-api-rest depType=group:mayastor-develop-digests
         api_rest: develop@sha256:1890fd5f77b3bab64359302bd114db7575c96c52b5bde97be78e84eb967f4b63
-        # artifact: type=image name=docker.io/openebs/mayastor-csi-controller
+        # artifact: type=image name=docker.io/openebs/mayastor-csi-controller depType=group:mayastor-develop-digests
         csi_controller: develop@sha256:8820f278cd83ee8f0cc656a2584eda76c401496455a359c9db7e9eb7812b5742
-        # artifact: type=image name=docker.io/openebs/mayastor-csi-node
+        # artifact: type=image name=docker.io/openebs/mayastor-csi-node depType=group:mayastor-develop-digests
         csi_node: develop@sha256:4b88f61bea3f2682ea6c7c9c76e1256a0bdb5c1d09412561ec81f66b6f48a87a
-        # artifact: type=image name=docker.io/openebs/mayastor-io-engine
+        # artifact: type=image name=docker.io/openebs/mayastor-io-engine depType=group:mayastor-develop-digests
         io_engine: develop@sha256:e654c659070d0afdf9b09231cf3abddab4d2f024dea70c340e11dfdf8222b0c1
-        # artifact: type=image name=docker.io/openebs/mayastor-operator-diskpool
+        # artifact: type=image name=docker.io/openebs/mayastor-operator-diskpool depType=group:mayastor-develop-digests
         operator_diskpool: develop@sha256:1418d645c3fe97f7c830d0754234f2c07fba8d24aeaf50b663d3723f9ecaf695
 
   # DiskPool disks require a persistent devlink, since Mayastor rejects /dev/sdb.

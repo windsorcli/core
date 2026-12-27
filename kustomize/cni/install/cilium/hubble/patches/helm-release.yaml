@@ -26,7 +26,7 @@ spec:
         enabled: true
         image:
           repository: quay.io/cilium/hubble-relay
-          # artifact: type=image name=quay.io/cilium/hubble-relay
+          # artifact: type=image name=quay.io/cilium/hubble-relay depType=group:cilium
           tag: v1.20.5@sha256:d0b3f5b944adc4a79f82ac51bcdc2d723b734c2c97872d8551626ad48b3c5538
           useDigest: false
       ui:

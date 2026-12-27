@@ -9,7 +9,7 @@ spec:
   timeout: 3m
   url: ${chart_registry:=oci://quay.io/jetstack/charts}/cert-manager
   ref:
-    # artifact: type=chart name=cert-manager repo=oci://quay.io/jetstack/charts
+    # artifact: type=chart name=cert-manager repo=oci://quay.io/jetstack/charts depType=group:cert-manager
     tag: v1.21.3
   insecure: ${chart_registry_insecure:=false}
   layerSelector:
