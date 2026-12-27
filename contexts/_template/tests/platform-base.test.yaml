@@ -568,6 +568,40 @@ cases:
                 - fluentbit/systemd
                 - fluentbit/fluentd
 
+  - name: telemetry adds the HTTPRoute metric and alert when the gateway is enabled
+    values:
+      platform: metal
+      gateway:
+        enabled: true
+      network: *default-network
+      cluster: *default-cluster
+    expect:
+      flux:
+        - name: telemetry
+          install:
+            components:
+              - prometheus/gateway-api
+          resources:
+            - components:
+                - prometheus/alerts/gateway-api
+
+  - name: telemetry has no HTTPRoute metric or alert without a gateway
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+    exclude:
+      flux:
+        - name: telemetry
+          install:
+            components:
+              - prometheus/gateway-api
+          resources:
+            - components:
+                - prometheus/alerts/gateway-api
+
   - name: telemetry alerts include the broker rule when mqtt is enabled
     values:
       platform: metal

@@ -14,3 +14,4 @@ components:
   - x509
   - flux
   - envoy
+  - gateway-api

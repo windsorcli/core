@@ -366,6 +366,7 @@ cases:
             components:
               - prometheus
               - prometheus/flux
+              - prometheus/gateway-api
               - filebeat
               - metrics-server
             timeout: 30m
@@ -379,6 +380,7 @@ cases:
                 - prometheus/alerts/coredns
                 - prometheus/alerts/cert-manager
                 - prometheus/alerts/flux
+                - prometheus/alerts/gateway-api
                 - prometheus/alerts/envoy
               timeout: 10m
           interval: 5m

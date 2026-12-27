@@ -1,0 +1,17 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: gateway-api-alerts
+  namespace: system-telemetry
+spec:
+  groups:
+    - name: gateway-api.rules
+      rules:
+        - alert: HTTPRouteWithoutStatus
+          expr: gatewayapi_httproute_info unless on (exported_namespace, name) gatewayapi_httproute_parent_info
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: HTTPRoute {{ $labels.exported_namespace }}/{{ $labels.name }} has no status from a gateway controller
+            description: "No gateway controller has written status on HTTPRoute {{ $labels.exported_namespace }}/{{ $labels.name }} for 5 minutes. Restart the gateway controller (cilium-operator or envoy-gateway) first. If the status stays empty, check the route's parentRefs.\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"

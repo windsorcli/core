@@ -1,0 +1,33 @@
+- op: add
+  path: /spec/values/kube-state-metrics/rbac/extraRules/-
+  value:
+    apiGroups: [gateway.networking.k8s.io]
+    resources: [httproutes]
+    verbs: [list, watch]
+- op: add
+  path: /spec/values/kube-state-metrics/customResourceState/config/spec/resources/-
+  value:
+    groupVersionKind:
+      group: gateway.networking.k8s.io
+      version: v1
+      kind: HTTPRoute
+    metricNamePrefix: gatewayapi
+    labelsFromPath:
+      exported_namespace: [metadata, namespace]
+      name: [metadata, name]
+    metrics:
+      - name: httproute_info
+        help: An HTTPRoute.
+        each:
+          type: Info
+          info:
+            labelsFromPath:
+              name: [metadata, name]
+      - name: httproute_parent_info
+        help: A parent status that a gateway controller wrote on an HTTPRoute.
+        each:
+          type: Info
+          info:
+            path: [status, parents]
+            labelsFromPath:
+              controller_name: [controllerName]

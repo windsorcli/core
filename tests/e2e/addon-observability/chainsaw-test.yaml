@@ -107,6 +107,74 @@ spec:
             namespace: system-telemetry
             selector: '!chainsaw'
             tail: 100
+    - name: prometheus-shows-route-without-status
+      try:
+        - apply:
+            resource:
+              apiVersion: gateway.networking.k8s.io/v1
+              kind: HTTPRoute
+              metadata:
+                name: unaccepted
+              spec:
+                parentRefs:
+                  - name: no-such-gateway
+        - apply:
+            bindings:
+              - name: query
+                value: >-
+                  (join('', ['count(gatewayapi_httproute_info{exported_namespace="', $namespace, '"}
+                  unless on (exported_namespace, name) gatewayapi_httproute_parent_info) == 1
+                  and on() (count(gatewayapi_httproute_parent_info) >= 1)']))
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: route-status
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    automountServiceAccountToken: false
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65532
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: route-status
+                        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                        command:
+                          - /bin/sh
+                          - -c
+                          - 'until curl -sG --max-time 10 "$URL" --data-urlencode "query=$QUERY" | grep -q "\"result\":\[{"; do sleep 10; done'
+                        env:
+                          - name: URL
+                            value: http://prometheus-operated.system-telemetry:9090/api/v1/query
+                          - name: QUERY
+                            value: ($query)
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          capabilities:
+                            drop: [ALL]
+        - assert:
+            timeout: 6m
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: route-status
+              status:
+                succeeded: 1
+      catch:
+        - get:
+            apiVersion: gateway.networking.k8s.io/v1
+            kind: HTTPRoute
+            format: yaml
+        - podLogs:
+            namespace: system-telemetry
+            selector: app.kubernetes.io/name=kube-state-metrics
+            tail: 100
     - name: grafana-ready
       try:
         - assert:
