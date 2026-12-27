@@ -365,7 +365,7 @@ run "machine_configuration_applies_prerendered_config_with_patches" {
   variables {
     disk_selector         = null
     image                 = "factory.talos.dev/installer/abc:v1.10.1"
-    machine_configuration = "machine:\n  kubelet:\n    image: ghcr.io/siderolabs/kubelet:v1.37.3\n"
+    machine_configuration = "machine:\n  kubelet:\n    image: ghcr.io/siderolabs/kubelet:v1.37.4\n"
     config_patches        = ["machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n---\napiVersion: v1alpha1\nkind: UserVolumeConfig\nname: openebs\n"]
   }
 

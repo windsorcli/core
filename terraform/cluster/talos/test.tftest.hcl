@@ -974,8 +974,8 @@ run "machine_configurations_replace_rendered_config_per_node" {
   variables {
     common_config_patches = "machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n"
     machine_configurations = {
-      cp1 = "machine:\n  type: controlplane\n  kubelet:\n    image: ghcr.io/siderolabs/kubelet:v1.37.3\n"
-      w1  = "machine:\n  type: worker\n  kubelet:\n    image: ghcr.io/siderolabs/kubelet:v1.37.3\n"
+      cp1 = "machine:\n  type: controlplane\n  kubelet:\n    image: ghcr.io/siderolabs/kubelet:v1.37.4\n"
+      w1  = "machine:\n  type: worker\n  kubelet:\n    image: ghcr.io/siderolabs/kubelet:v1.37.4\n"
     }
     controlplanes = [
       {
