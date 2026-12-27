@@ -44,6 +44,9 @@ spec:
         - nodes=[kubevirt.io/schedulable]
     prometheusOperator:
       priorityClassName: windsorcli-platform-critical
+      # Off: the chart grants no access to alertmanagerconfigs/status.
+      featureGates:
+        StatusForConfigurationResources: false
       image:
         registry: quay.io
         repository: prometheus-operator/prometheus-operator
