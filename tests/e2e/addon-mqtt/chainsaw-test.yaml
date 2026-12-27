@@ -71,6 +71,23 @@ spec:
             namespace: system-mqtt
             selector: '!chainsaw'
             tail: 100
+    # The broker claim takes the default StorageClass, single.
+    - name: broker-volume-storage-class
+      try:
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: PersistentVolumeClaim
+              metadata:
+                name: mosquitto-data
+                namespace: system-mqtt
+              spec:
+                storageClassName: single
+              status:
+                phase: Bound
+      catch:
+        - events:
+            namespace: system-mqtt
     # The driver applies users only in namespaces labeled mqtt.windsorcli.dev/clients.
     - name: user-credentials-issued
       try:

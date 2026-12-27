@@ -12,3 +12,4 @@ exports:
   - load_balancer
   - cluster_node_counts
   - storage_effective
+  - storage_classes
