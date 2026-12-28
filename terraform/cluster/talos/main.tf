@@ -370,6 +370,26 @@ resource "terraform_data" "apiserver_ready" {
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
+# Bootstrap Manifests
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Applies the manifests a control plane renders, such as kube-proxy and CoreDNS.
+resource "terraform_data" "bootstrap_manifests" {
+  count      = length(var.controlplanes) > 0 ? 1 : 0
+  depends_on = [terraform_data.apiserver_ready]
+
+  triggers_replace = [trimprefix(var.kubernetes_version, "v"), var.talos_version]
+
+  provisioner "local-exec" {
+    command = "windsor upgrade bootstrap-manifests --node ${var.controlplanes[0].node}"
+    environment = {
+      TALOSCONFIG = local.talosconfig_path
+      KUBECONFIG  = local.kubeconfig_path
+    }
+  }
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
 # Config Files
 #-----------------------------------------------------------------------------------------------------------------------
 

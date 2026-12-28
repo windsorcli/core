@@ -305,3 +305,17 @@ run "worker_extensions_join_by_index" {
     error_message = "Only the worker at the matching index should upgrade"
   }
 }
+
+# Verifies that the manifest sync follows the Talos version on the first control plane
+run "bootstrap_manifests_follow_talos_version" {
+  command = plan
+
+  variables {
+    controlplanes = [{ node = "10.0.0.10", endpoint = "10.0.0.10:50000" }]
+  }
+
+  assert {
+    condition     = terraform_data.bootstrap_manifests[0].triggers_replace[0] == var.talos_version
+    error_message = "The manifest sync should re-run when the Talos version changes"
+  }
+}

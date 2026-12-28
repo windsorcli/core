@@ -23,6 +23,7 @@ worker nodes when the image changes.
 |------|---------|
 | <a name="provider_null"></a> [null](#provider\_null) | 3.3.2 |
 | <a name="provider_talos"></a> [talos](#provider\_talos) | 0.11.0 |
+| <a name="provider_terraform"></a> [terraform](#provider\_terraform) | n/a |
 
 ## Modules
 
@@ -37,6 +38,7 @@ No modules.
 | [talos_image_factory_schematic.node](https://registry.terraform.io/providers/siderolabs/talos/0.11.0/docs/resources/image_factory_schematic) | resource |
 | [talos_image_factory_schematic.overlay](https://registry.terraform.io/providers/siderolabs/talos/0.11.0/docs/resources/image_factory_schematic) | resource |
 | [talos_image_factory_schematic.this](https://registry.terraform.io/providers/siderolabs/talos/0.11.0/docs/resources/image_factory_schematic) | resource |
+| [terraform_data.bootstrap_manifests](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
 
 ## Inputs
 
