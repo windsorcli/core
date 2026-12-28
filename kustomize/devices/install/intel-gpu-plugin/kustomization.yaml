@@ -17,9 +17,8 @@ patches:
         # artifact: type=image name=docker.io/intel/intel-gpu-plugin
         value: docker.io/intel/intel-gpu-plugin:0.37.3@sha256:020e26fc01a9f22431af8e51b97506767a32f7e50599057546611d8399a0b28b
       - op: add
-        path: /spec/template/spec/containers/0/args
-        value:
-          - -shared-dev-num=10
+        path: /spec/template/spec/containers/0/args/-
+        value: -shared-dev-num=10
       - op: add
         path: /spec/template/spec/nodeSelector/feature.node.kubernetes.io~1gpu-intel
         value: "true"

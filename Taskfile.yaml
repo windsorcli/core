@@ -88,7 +88,7 @@ tasks:
       - cmd: source .venv/bin/activate && checkov -d {{.CLI_ARGS | default "terraform/"}} 2>/dev/null
 
   test:
-    desc: Run all tests (Terraform, Blueprint, Prometheus rules, Composition functions, MQTT driver, and device handoff)
+    desc: Run all tests (Terraform, Blueprint, Prometheus rules, Composition functions, MQTT driver, device handoff, and device plugin)
     silent: true
     cmds:
       - task: test:terraform
@@ -97,6 +97,7 @@ tasks:
       - task: test:composition-functions
       - task: test:mqtt-driver
       - task: test:device-handoff
+      - task: test:device-plugin
 
   test:e2e:
     desc: Run the Chainsaw e2e tests against the current kubeconfig (SELECTOR filters by label, e.g. facet=platform-base)
@@ -139,6 +140,12 @@ tasks:
     silent: true
     cmds:
       - python3 kustomize/virtualization/resources/kubevirt/device-handoff/handoff.test.py
+
+  test:device-plugin:
+    desc: Test the rendered Intel GPU plugin DaemonSet
+    silent: true
+    cmds:
+      - python3 kustomize/devices/install/intel-gpu-plugin/daemonset.test.py
 
   test:terraform:
     desc: Run Terraform tests (all or specific module)
