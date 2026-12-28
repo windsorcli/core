@@ -151,3 +151,23 @@ resource "null_resource" "upgrade_worker" {
     }
   }
 }
+
+#-----------------------------------------------------------------------------------------------------------------------
+# Bootstrap Manifests
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Applies the manifests a control plane renders after the node upgrades.
+resource "terraform_data" "bootstrap_manifests" {
+  count      = length(var.controlplanes) > 0 ? 1 : 0
+  depends_on = [null_resource.upgrade_controlplane, null_resource.upgrade_worker]
+
+  triggers_replace = [var.talos_version]
+
+  provisioner "local-exec" {
+    command = "windsor upgrade bootstrap-manifests --node ${var.controlplanes[0].node}"
+    environment = {
+      TALOSCONFIG = local.talosconfig_path
+      KUBECONFIG  = local.kubeconfig_path
+    }
+  }
+}
