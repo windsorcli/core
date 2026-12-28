@@ -15,6 +15,28 @@ requires:
       object_store_effective.driver == 'seaweedfs' && object_store.seaweedfs.filer_store == 'postgres' &&
       database.postgres.enabled == false
     message: The postgres filer store keeps object metadata in the in-cluster PostgreSQL database; unset database.postgres.enabled or set it to true.
+  - when: >-
+      object_store_effective.driver != 'seaweedfs' && ((object_store.route ?? '') != '' ||
+      len(object_store.buckets ?? []) > 0 || len(object_store.clients ?? []) > 0)
+    message: object_store.route, object_store.buckets, and object_store.clients need object_store.enabled set to true with the seaweedfs driver.
+  - when: >-
+      len(uniq(map(object_store.buckets ?? [], #.name))) != len(object_store.buckets ?? []) ||
+      len(uniq(map(object_store.clients ?? [], #.name))) != len(object_store.clients ?? [])
+    message: Each name in object_store.buckets and in object_store.clients MUST be unique.
+  - when: >-
+      let names = map(object_store.buckets ?? [], #.name);
+      any(object_store.clients ?? [], any(#.buckets ?? [], !(#.name in names)))
+    message: Each bucket in object_store.clients[].buckets MUST name an entry of object_store.buckets.
+  - when: (object_store.route ?? '') != '' && gateway.enabled != true
+    message: object_store.route serves the S3 API on a gateway; set gateway.enabled to true.
+  - when: (object_store.route ?? '') == 'internal' && gateway.enabled == true && gateway_endpoints.private.domain == ''
+    message: object_store.route internal serves s3.<domain> on the internal gateway; set dns.private_domain.
+  - when: (object_store.route ?? '') == 'external' && gateway.enabled == true && gateway_external_effective.domain == ''
+    message: object_store.route external serves s3.<domain> on the external gateway; set dns.public_domain and leave gateway.external.enabled unset or true.
+  - when: >-
+      gateway.enabled == true && ((object_store.route == 'internal' && gateway_endpoints.internal_https == false) ||
+      (object_store.route == 'external' && gateway_endpoints.external_https == false))
+    message: object_store.route serves the S3 API over HTTPS; unset gateway.internal.https or gateway.external.https for the gateway it names.
 
 # Config
 # =============================================================================
@@ -62,3 +84,36 @@ flux:
         object_store_storage_class: "${object_store.seaweedfs.storage_class ?? ''}"
       timeout: 10m
       interval: 5m
+    resources:
+      # Site buckets and client identities, reconciled by one Job also when both lists are empty.
+      - components:
+          - seaweedfs/clients
+        timeout: 10m
+        interval: 5m
+        substitutions:
+          object_store_prefix: "${object_store_effective.prefix}"
+          object_store_buckets: >-
+            ${replace(replace(toJSON(object_store.buckets ?? []), "\n", ""), "  ", "")}
+          object_store_clients: >-
+            ${replace(replace(toJSON(object_store.clients ?? []), "\n", ""), "  ", "")}
+          # https://s3.<gateway domain> with object_store.route, with :8443 or :8444 on docker-desktop.
+          # The in-cluster S3 gateway without a route.
+          object_store_client_endpoint: >-
+            ${(object_store.route ?? '') == 'internal' ?
+            ('https://s3.' + gateway_endpoints.private.domain + (workstation.runtime == 'docker-desktop' ? ':8443' : '')) :
+            ((object_store.route ?? '') == 'external' ?
+            ('https://s3.' + gateway_external_effective.domain + (workstation.runtime == 'docker-desktop' ? ':8444' : '')) :
+            object_store_effective.endpoint)}
+      # S3 API at s3.<gateway domain> on the gateway named by object_store.route.
+      - name: route
+        when: (object_store.route ?? '') != '' && gateway.enabled == true
+        dependsOn:
+          - "${'gateway-resources-' + object_store.route}"
+        components:
+          - seaweedfs/route
+        timeout: 5m
+        interval: 5m
+        substitutions:
+          object_store_route_gateway: "${object_store.route}"
+          object_store_route_domain: >-
+            ${object_store.route == 'internal' ? gateway_endpoints.private.domain : gateway_external_effective.domain}

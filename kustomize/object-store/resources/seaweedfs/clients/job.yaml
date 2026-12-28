@@ -1,0 +1,177 @@
+---
+# Creates the site buckets and one S3 identity with static keys for each client.
+# Deletes the identity and Secret of each client that is no longer listed.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: object-store-clients
+  namespace: system-object-store
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: object-store-clients
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: object-store-clients
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: reconcile
+          # artifact: type=image name=ghcr.io/windsorcli/utils
+          image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+          command: ["/bin/sh", "-ec"]
+          # Flux renders $$ as $.
+          args:
+            - |
+              umask 077
+              [ -n "$$PREFIX" ] || { echo "Set the substitution object_store_prefix." >&2; exit 1; }
+
+              # request <iam|s3> <accepted codes> <curl arguments>
+              request() {
+                service="$$1"; accepted="$$2"; shift 2
+                code=$$(curl -sS -o /tmp/body -w '%{http_code}' --connect-timeout 5 --max-time 30 \
+                  --retry 20 --retry-delay 5 --retry-all-errors \
+                  --user "$$ADMIN_ID:$$ADMIN_KEY" --aws-sigv4 "aws:amz:us-east-1:$$service" "$$@")
+                case " $$accepted " in
+                  *" $$code "*) ;;
+                  *) echo "$$service request failed with status $$code:" >&2; cat /tmp/body >&2; exit 1 ;;
+                esac
+              }
+
+              # delete_keys <user> <kept key id>
+              delete_keys() {
+                request iam "200" "$$ENDPOINT/" -d Action=ListAccessKeys -d "UserName=$$1"
+                grep -o '<AccessKeyId>[^<]*' /tmp/body | cut -d '>' -f 2 > /tmp/ids || true
+                while read -r old; do
+                  [ "$$old" = "$$2" ] ||
+                    request iam "200" "$$ENDPOINT/" -d Action=DeleteAccessKey -d "UserName=$$1" -d "AccessKeyId=$$old"
+                done < /tmp/ids
+              }
+
+              printf '%s' "$$BUCKETS" | jq -r '.[].name' > /tmp/buckets
+              printf '%s' "$$CLIENTS" | jq -r '.[].name' > /tmp/clients
+
+              while read -r bucket; do
+                request s3 "200 409" -X PUT "$$ENDPOINT/$$PREFIX-$$bucket"
+              done < /tmp/buckets
+
+              while read -r client; do
+                secret="object-store-client-$$client"
+                user="client-$$client"
+
+                kubectl get secret "$$secret" -n system-object-store --ignore-not-found -o json > /tmp/secret
+                if [ -s /tmp/secret ]; then
+                  jq -er '.data.AWS_ACCESS_KEY_ID | @base64d' /tmp/secret | tr -d '\n' > /tmp/AWS_ACCESS_KEY_ID
+                  jq -er '.data.AWS_SECRET_ACCESS_KEY | @base64d' /tmp/secret | tr -d '\n' > /tmp/AWS_SECRET_ACCESS_KEY
+                  # Recreates the Secret with the same keys when the endpoint differs.
+                  if [ "$$(jq -r '.data.AWS_ENDPOINT_URL // "" | @base64d' /tmp/secret)" != "$$CLIENT_ENDPOINT" ]; then
+                    kubectl delete secret "$$secret" -n system-object-store
+                    : > /tmp/secret
+                  fi
+                else
+                  openssl rand -hex 10 | tr -d '\n' > /tmp/AWS_ACCESS_KEY_ID
+                  openssl rand -hex 32 | tr -d '\n' > /tmp/AWS_SECRET_ACCESS_KEY
+                fi
+                if [ ! -s /tmp/secret ]; then
+                  printf '%s' "$$CLIENT_ENDPOINT" > /tmp/AWS_ENDPOINT_URL
+                  kubectl create secret generic "$$secret" -n system-object-store \
+                    --from-file=/tmp/AWS_ACCESS_KEY_ID \
+                    --from-file=/tmp/AWS_SECRET_ACCESS_KEY \
+                    --from-file=/tmp/AWS_ENDPOINT_URL --dry-run=client -o json |
+                    jq --arg client "$$client" '.metadata.labels["windsorcli.dev/object-store-client"] = $$client' |
+                    kubectl create -f - -o name
+                fi
+                id=$$(cat /tmp/AWS_ACCESS_KEY_ID)
+                key=$$(cat /tmp/AWS_SECRET_ACCESS_KEY)
+                rm -f /tmp/AWS_ACCESS_KEY_ID /tmp/AWS_SECRET_ACCESS_KEY /tmp/AWS_ENDPOINT_URL /tmp/secret
+
+                # Policy with one statement pair for each grant of the client.
+                printf '%s' "$$CLIENTS" | jq -c --arg client "$$client" --arg prefix "$$PREFIX" '
+                  .[] | select(.name == $$client) | {Version: "2012-10-17", Statement: [.buckets[] |
+                    ("arn:aws:s3:::" + $$prefix + "-" + .name) as $$arn |
+                    if .access == "write" then
+                      {Effect: "Allow", Resource: $$arn, Action: [
+                        "s3:ListBucket", "s3:ListBucketVersions", "s3:ListBucketMultipartUploads", "s3:GetBucketLocation"]},
+                      {Effect: "Allow", Resource: ($$arn + "/*"), Action: [
+                        "s3:GetObject", "s3:GetObjectVersion", "s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion",
+                        "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]}
+                    else
+                      {Effect: "Allow", Resource: $$arn, Action: ["s3:ListBucket"]},
+                      {Effect: "Allow", Resource: ($$arn + "/*"), Action: ["s3:GetObject"]}
+                    end]}' > /tmp/policy
+
+                request iam "200 409" "$$ENDPOINT/" -d Action=CreateUser -d "UserName=$$user"
+                request iam "200" "$$ENDPOINT/" -d Action=PutUserPolicy -d "UserName=$$user" \
+                  -d PolicyName=buckets --data-urlencode PolicyDocument@/tmp/policy
+                request iam "200 409" "$$ENDPOINT/" -d Action=CreateAccessKey -d "UserName=$$user" \
+                  --data-urlencode "AccessKeyId=$$id" --data-urlencode "SecretAccessKey=$$key"
+                delete_keys "$$user" "$$id"
+                echo "Reconciled client $$client."
+              done < /tmp/clients
+
+              # Deletes each client-* user that is not in object_store.clients.
+              request iam "200" "$$ENDPOINT/" -d Action=ListUsers
+              grep -o '<UserName>client-[^<]*' /tmp/body | cut -d '>' -f 2 > /tmp/users || true
+              while read -r user; do
+                grep -qxF "$${user#client-}" /tmp/clients && continue
+                delete_keys "$$user" ""
+                request iam "200" "$$ENDPOINT/" -d Action=DeleteUser -d "UserName=$$user"
+                echo "Deleted user $$user."
+              done < /tmp/users
+
+              # Deletes each client Secret whose client is not in object_store.clients.
+              kubectl get secret -n system-object-store -l windsorcli.dev/object-store-client -o json |
+                jq -r '.items[] | .metadata.name + " " + .metadata.labels["windsorcli.dev/object-store-client"]' > /tmp/secrets
+              while read -r secret client; do
+                grep -qxF "$$client" /tmp/clients ||
+                  kubectl delete secret "$$secret" -n system-object-store
+              done < /tmp/secrets
+          env:
+            - name: HOME
+              value: /tmp
+            - name: ENDPOINT
+              value: http://seaweedfs-s3.system-object-store:8333
+            - name: PREFIX
+              value: "${object_store_prefix:-}"
+            - name: BUCKETS
+              value: '${object_store_buckets:-[]}'
+            - name: CLIENTS
+              value: '${object_store_clients:-[]}'
+            - name: CLIENT_ENDPOINT
+              value: "${object_store_client_endpoint:-}"
+            - name: ADMIN_ID
+              valueFrom:
+                secretKeyRef:
+                  name: seaweedfs-s3-admin
+                  key: access_key_id
+            - name: ADMIN_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: seaweedfs-s3-admin
+                  key: secret_access_key
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
