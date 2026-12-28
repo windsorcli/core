@@ -88,57 +88,32 @@ tasks:
       - cmd: source .venv/bin/activate && checkov -d {{.CLI_ARGS | default "terraform/"}} 2>/dev/null
 
   test:
-    desc: Run all tests (Terraform, Blueprint, Prometheus rules, Composition functions, MQTT driver, and device handoff)
+    desc: Run all tests except e2e (Terraform, Blueprint, and unit)
     silent: true
     cmds:
       - task: test:terraform
       - task: test:blueprint
-      - task: test:prometheus-rules
-      - task: test:composition-functions
-      - task: test:mqtt-driver
-      - task: test:device-handoff
+      - task: test:unit
 
   test:e2e:
     desc: Run the Chainsaw e2e tests against the current kubeconfig (SELECTOR filters by label, e.g. facet=platform-base)
     cmds:
       - chainsaw test --config tests/e2e/.chainsaw.yaml --test-dir tests/e2e{{if .SELECTOR}} --selector '{{.SELECTOR}}'{{end}}
 
-  test:prometheus-rules:
-    desc: Unit-test PrometheusRule alerting rules via promtool
+  test:unit:
+    desc: Run the promtool rule tests and Python tests under kustomize/
     silent: true
     vars:
       RULE_TESTS:
         sh: find kustomize -name prometheus-rule.test.yaml
+      PYTHON_TESTS:
+        sh: find kustomize -name '*.test.py'
     cmds:
       - for: { var: RULE_TESTS }
         cmd: yq '.spec' {{dir .ITEM}}/prometheus-rule.yaml > {{dir .ITEM}}/.rendered-rule.yml
       - promtool test rules {{.RULE_TESTS | splitLines | join " "}}
-
-  test:composition-functions:
-    desc: Unit-test embedded Crossplane Composition Python functions
-    silent: true
-    vars:
-      FUNCTION_TESTS:
-        sh: find kustomize -name composition.test.py -o -name watch-operation.test.py
-    cmds:
-      - for: { var: FUNCTION_TESTS }
+      - for: { var: PYTHON_TESTS }
         cmd: python3 {{.ITEM}}
-
-  test:mqtt-driver:
-    desc: Unit-test the MQTT broker driver sidecar
-    silent: true
-    vars:
-      DRIVER_TESTS:
-        sh: find kustomize/mqtt -name '*.test.py'
-    cmds:
-      - for: { var: DRIVER_TESTS }
-        cmd: python3 {{.ITEM}}
-
-  test:device-handoff:
-    desc: Test the KubeVirt device handoff controller
-    silent: true
-    cmds:
-      - python3 kustomize/virtualization/resources/kubevirt/device-handoff/handoff.test.py
 
   test:terraform:
     desc: Run Terraform tests (all or specific module)

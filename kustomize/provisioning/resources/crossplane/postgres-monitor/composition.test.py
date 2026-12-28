@@ -1,6 +1,6 @@
 """Unit tests for postgres-monitor/composition.yaml's embedded script.
 
-Run with task test:composition-functions. Builder functions are exercised
+Run with task test:unit. Builder functions are exercised
 directly. compose() is exercised with fakes where it assigns Resource.ready,
 because that field is a protobuf enum.
 """
