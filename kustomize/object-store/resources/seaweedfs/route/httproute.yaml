@@ -7,11 +7,11 @@ spec:
   parentRefs:
     # web-https only; plain HTTP is 301-redirected by the gateway's https-redirect.
     - kind: Gateway
-      name: ${object_store_route_gateway}
+      name: ${object_store_route_gateway:-}
       namespace: system-gateway
       sectionName: web-https
   hostnames:
-    - s3.${object_store_route_domain}
+    - s3.${object_store_route_domain:-}
   rules:
     - timeouts:
         request: 0s
