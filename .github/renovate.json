@@ -171,6 +171,7 @@
     {
       "description": "Review Grafana plugin image bumps by hand: check Grafana support, bump images/grafana-plugins/VERSION, and run task grafana:plugins to set the checksum, the image tag and the digest",
       "matchFileNames": ["images/grafana-plugins/Dockerfile", "images/grafana-plugins/builder.yaml"],
+      "matchPackageNames": ["!moby/buildkit"],
       "automerge": false
     },
     {
