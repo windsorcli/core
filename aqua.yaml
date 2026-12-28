@@ -41,7 +41,7 @@ packages:
   - name: evilmartians/lefthook@v2.3.2
   - name: mikefarah/yq@v4.55.1
   - name: chainguard-dev/apko
-    version: v1.5.15 # renovate: depType=group:apko
+    version: v1.5.22 # renovate: depType=group:apko
   - name: bridgecrewio/checkov@3.4.15
   - name: kubernetes-sigs/krew@v0.5.0
   - name: Azure/kubelogin@v0.2.23
