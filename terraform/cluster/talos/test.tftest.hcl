@@ -1051,3 +1051,49 @@ run "apiserver_ready_follows_controlplanes" {
     error_message = "A cluster with control planes should get one API server readiness check"
   }
 }
+
+# Verifies that one bootstrap manifest sync per cluster follows the Kubernetes and Talos versions
+run "bootstrap_manifests_follow_versions" {
+  command = plan
+
+  variables {
+    cluster_name       = "test-cluster"
+    cluster_endpoint   = "https://test.example.com:6443"
+    kubernetes_version = "v1.36.8"
+    talos_version      = "1.13.13"
+    controlplanes = [
+      { hostname = "cp1", endpoint = "https://cp1.example.com:6443", node = "192.168.1.10" },
+      { hostname = "cp2", endpoint = "https://cp2.example.com:6443", node = "192.168.1.11" },
+      { hostname = "cp3", endpoint = "https://cp3.example.com:6443", node = "192.168.1.12" },
+    ]
+  }
+
+  assert {
+    condition     = length(terraform_data.bootstrap_manifests) == 1
+    error_message = "A cluster should get one bootstrap manifest sync"
+  }
+
+  assert {
+    condition     = terraform_data.bootstrap_manifests[0].triggers_replace[0] == "1.36.8" && terraform_data.bootstrap_manifests[0].triggers_replace[1] == "1.13.13"
+    error_message = "The sync must be replaced when the Kubernetes or Talos version changes"
+  }
+}
+
+# The sync still runs when cluster/talos/extensions owns the node upgrade.
+run "bootstrap_manifests_without_node_upgrades" {
+  command = plan
+
+  variables {
+    cluster_name     = "test-cluster"
+    cluster_endpoint = "https://test.example.com:6443"
+    upgrade_nodes    = false
+    controlplanes = [
+      { hostname = "cp1", endpoint = "https://cp1.example.com:6443", node = "192.168.1.10" },
+    ]
+  }
+
+  assert {
+    condition     = length(terraform_data.bootstrap_manifests) == 1
+    error_message = "upgrade_nodes false must not disable the bootstrap manifest sync"
+  }
+}
