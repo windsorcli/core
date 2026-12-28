@@ -15,10 +15,11 @@ description: Run and fix Windsor blueprint (facet) tests and Terraform module te
 ## Running tests
 
 ```bash
-task test                                        # all tests (terraform + blueprint)
+task test                                        # all tests (terraform + blueprint + unit)
 task test:blueprint                              # windsor test — all .test.yaml files
 task test:terraform                              # all terraform modules
 task test:terraform -- terraform/cluster/talos  # specific terraform module
+task test:unit                                   # promtool rule tests, Python tests, and Grafana plugin checks
 ```
 
 ## Blueprint test file structure
