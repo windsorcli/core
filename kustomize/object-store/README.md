@@ -343,7 +343,7 @@ instance with a request of 256Mi and a limit of 512Mi.
 - A consumer identity can list its bucket, and read, write, and delete its objects. It cannot create a bucket, change the bucket policy or versioning, or call the IAM API.
 - A client identity can use only the buckets its `object_store.clients` entry grants, and cannot create a bucket or call the IAM API.
 - The Secret `seaweedfs-s3-admin` holds an identity with full access to every bucket. Only the gateway, the consumer Jobs, and the Job `object-store-clients` use it.
-- The Job `object-store-clients` can get, list, create, and delete Secrets in `system-object-store`, and nothing else in the Kubernetes API.
+- The Job `object-store-clients` can get, list, create, patch, and delete Secrets in `system-object-store`, and nothing else in the Kubernetes API.
 - The `system-object-store` namespace enforces the `restricted` Pod Security level.
 
 ## Substitutions

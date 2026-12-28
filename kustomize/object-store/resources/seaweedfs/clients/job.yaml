@@ -70,10 +70,10 @@ spec:
                 if [ -s /tmp/secret ]; then
                   jq -er '.data.AWS_ACCESS_KEY_ID | @base64d' /tmp/secret | tr -d '\n' > /tmp/AWS_ACCESS_KEY_ID
                   jq -er '.data.AWS_SECRET_ACCESS_KEY | @base64d' /tmp/secret | tr -d '\n' > /tmp/AWS_SECRET_ACCESS_KEY
-                  # Recreates the Secret with the same keys when the endpoint differs.
                   if [ "$$(jq -r '.data.AWS_ENDPOINT_URL // "" | @base64d' /tmp/secret)" != "$$CLIENT_ENDPOINT" ]; then
-                    kubectl delete secret "$$secret" -n system-object-store
-                    : > /tmp/secret
+                    url=$$(printf '%s' "$$CLIENT_ENDPOINT" | base64 | tr -d '\n')
+                    kubectl patch secret "$$secret" -n system-object-store --type merge -o name \
+                      -p "{\"data\":{\"AWS_ENDPOINT_URL\":\"$$url\"}}"
                   fi
                 else
                   openssl rand -hex 10 | tr -d '\n' > /tmp/AWS_ACCESS_KEY_ID
