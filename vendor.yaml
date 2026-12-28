@@ -151,7 +151,7 @@ files:
   - name: cloudnativepg-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/cloudnativepg
     # renovate: datasource=github-releases depName=cloudnative-pg/grafana-dashboards package=cloudnative-pg/grafana-dashboards extractVersion=^cluster-(?<version>.+)$ depType=patched-dashboard
-    version: v0.0.5
+    version: v0.0.6
     url: https://raw.githubusercontent.com/cloudnative-pg/grafana-dashboards/cluster-${version}/charts/cluster
     files:
       - name: grafana-dashboard.json
