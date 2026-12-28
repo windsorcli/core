@@ -13,6 +13,17 @@ mqtt:
   enabled: true
 object_store:
   enabled: true
+  buckets:
+    - name: e2e
+  clients:
+    - name: e2e-writer
+      buckets:
+        - name: e2e
+          access: write
+    - name: e2e-reader
+      buckets:
+        - name: e2e
+          access: read
 security:
   runtime:
     enabled: true
