@@ -334,7 +334,7 @@ run "version_applied" {
 
   variables {
     k8s_service_host = "10.5.0.10"
-    cilium_version   = "1.20.4"
+    cilium_version   = "1.20.5"
   }
 }
 
@@ -343,11 +343,11 @@ run "version_in_state_is_not_planned" {
 
   variables {
     k8s_service_host = "10.5.0.10"
-    cilium_version   = "1.20.5"
+    cilium_version   = "1.20.6"
   }
 
   assert {
-    condition     = helm_release.cilium.version == "1.20.5"
+    condition     = helm_release.cilium.version == "1.20.6"
     error_message = "helm_release.cilium.version should follow cilium_version"
   }
 }
