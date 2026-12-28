@@ -160,7 +160,7 @@ files:
   - name: envoy-dashboards
     dest: kustomize/observability/resources/grafana/dashboards/envoy
     # renovate: datasource=github-releases depName=envoyproxy/gateway package=envoyproxy/gateway depType=patched-dashboard
-    version: v1.7.1
+    version: v1.10.1
     url: https://raw.githubusercontent.com/envoyproxy/gateway/${version}/charts/gateway-addons-helm/dashboards
     files:
       - name: envoy-clusters.json
