@@ -88,17 +88,17 @@ variable "controller_image_tags" {
   description = "Tag of each Flux controller image, with its digest. The images are read from <distribution_registry>/<controller>. The tags MUST match flux_version."
   type        = map(string)
   default = {
-    # artifact: type=image name=ghcr.io/fluxcd/source-controller depType=manual-group:flux
+    # artifact: type=image name=ghcr.io/fluxcd/source-controller lookup=docker.io/fluxcd/source-controller depType=manual-group:flux
     "source-controller" = "v1.10.3@sha256:bd319b86a104e1e9ead3b72031f6c34effb667d05392e5ac6dda2b3ada53637d"
-    # artifact: type=image name=ghcr.io/fluxcd/kustomize-controller depType=manual-group:flux
+    # artifact: type=image name=ghcr.io/fluxcd/kustomize-controller lookup=docker.io/fluxcd/kustomize-controller depType=manual-group:flux
     "kustomize-controller" = "v1.10.3@sha256:1602681c9415de22d3dd9164b9e12713716e82856e1010c383b5f6dd3d5ccf4d"
-    # artifact: type=image name=ghcr.io/fluxcd/helm-controller depType=manual-group:flux
+    # artifact: type=image name=ghcr.io/fluxcd/helm-controller lookup=docker.io/fluxcd/helm-controller depType=manual-group:flux
     "helm-controller" = "v1.7.3@sha256:c242ddc0cc273b3c9c40081e67245c5f3e943f24276792938a3185418f9d4ebd"
-    # artifact: type=image name=ghcr.io/fluxcd/notification-controller depType=manual-group:flux
+    # artifact: type=image name=ghcr.io/fluxcd/notification-controller lookup=docker.io/fluxcd/notification-controller depType=manual-group:flux
     "notification-controller" = "v1.10.2@sha256:74d21c931e072ab5ec8880f4b83a1cc3d243e530b20633183deea125a1069098"
-    # artifact: type=image name=ghcr.io/fluxcd/image-reflector-controller depType=manual-group:flux
+    # artifact: type=image name=ghcr.io/fluxcd/image-reflector-controller lookup=docker.io/fluxcd/image-reflector-controller depType=manual-group:flux
     "image-reflector-controller" = "v1.3.1@sha256:2b9bc474a0f806353e2367fad5cb1e05962c8c8f697979201446aa612b4cc532"
-    # artifact: type=image name=ghcr.io/fluxcd/image-automation-controller depType=manual-group:flux
+    # artifact: type=image name=ghcr.io/fluxcd/image-automation-controller lookup=docker.io/fluxcd/image-automation-controller depType=manual-group:flux
     "image-automation-controller" = "v1.3.1@sha256:63408d2ee35a1203d744561d8944dffed3d2c29c9dc18d99f82e1f2551675853"
   }
   nullable = false

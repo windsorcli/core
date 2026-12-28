@@ -39,18 +39,6 @@
       "minimumReleaseAge": null
     },
     {
-      "description": "Look up the Flux controllers on Docker Hub, since ghcr.io has no release timestamps",
-      "matchDatasources": ["docker"],
-      "matchPackageNames": ["ghcr.io/fluxcd/*-controller"],
-      "overridePackageName": "{{{replace '^ghcr.io' 'docker.io' packageName}}}"
-    },
-    {
-      "description": "Look up the 1Password CLI in the 1password/op image tags, since it has no GitHub releases",
-      "matchFileNames": ["aqua.yaml"],
-      "matchDepNames": ["1password/cli"],
-      "overrideDatasource": "custom.onepassword-cli"
-    },
-    {
       "description": "Keep Terraform on the 1.12 line for OpenTofu compatibility; allow 1.12.x patches, block 1.13+",
       "matchPackageNames": ["hashicorp/terraform"],
       "allowedVersions": "<1.13"
@@ -319,7 +307,7 @@
       ],
       "description": "Parse artifact tags for images",
       "matchStrings": [
-        "(?:#|//)[ \\t]*artifact:[ \\t]+type=image[ \\t]+name=(?<depName>\\S+)(?:[ \\t]+depType=(?<depType>\\S+))?[^\\n]*\\n(?:[ \\t]*(?:(?:#|//)[^\\n]*)?\\n)*[^\\n]*?(?<currentValue>[^\\s@\"':,]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"',]?[ \\t]*(?:\\n|$)",
+        "(?:#|//)[ \\t]*artifact:[ \\t]+type=image[ \\t]+name=(?<depName>\\S+)(?:[ \\t]+lookup=(?<packageName>\\S+))?(?:[ \\t]+depType=(?<depType>\\S+))?[^\\n]*\\n(?:[ \\t]*(?:(?:#|//)[^\\n]*)?\\n)*[^\\n]*?(?<currentValue>[^\\s@\"':,]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"',]?[ \\t]*(?:\\n|$)",
         "[\\s:='\"](?<depName>[a-z0-9][^\\s@\"':]*/[^\\s@\"']+):(?<currentValue>[^\\s@\"':,]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"',]?[ \\t]*(?:#|//)[ \\t]*artifact:[ \\t]+type=image[ \\t]*(?:\\n|$)"
       ],
       "datasourceTemplate": "docker"
@@ -500,8 +488,9 @@
     }
   ],
   "customDatasources": {
-    "onepassword-cli": {
-      "defaultRegistryUrlTemplate": "https://hub.docker.com/v2/repositories/1password/op/tags?page_size=100",
+    "dockerhub-v-tags": {
+      "description": "Docker Hub release tags as v-prefixed versions",
+      "defaultRegistryUrlTemplate": "https://hub.docker.com/v2/repositories/{{packageName}}/tags?page_size=100",
       "transformTemplates": [
         "{\"releases\": [results[$contains(name, /^[0-9]+[.][0-9]+[.][0-9]+$/)].{\"version\": \"v\" & name, \"releaseTimestamp\": tag_last_pushed}]}"
       ]
