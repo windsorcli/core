@@ -31,7 +31,7 @@ packages:
     version: v2.10.2 # renovate: depType=manual-group:flux
   - name: controlplaneio-fluxcd/flux-operator
     version: v0.65.0 # renovate: depType=manual-group:flux
-  - name: hashicorp/vault@v2.2.2
+  - name: hashicorp/vault@v2.2.3
   - name: derailed/k9s@v0.60.0
   - name: getsops/sops@v3.13.3
   - name: 1password/cli@v2.30.3
