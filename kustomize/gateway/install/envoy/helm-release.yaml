@@ -15,8 +15,9 @@ spec:
       retryInterval: 5m
   upgrade:
     crds: Skip
-    remediation:
-      retries: 5
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 5m
   chartRef:
     kind: OCIRepository
     name: envoy-gateway

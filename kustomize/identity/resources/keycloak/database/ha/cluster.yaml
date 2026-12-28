@@ -9,6 +9,7 @@ metadata:
   namespace: system-identity
 spec:
   instances: 3
+  enablePDB: true
   affinity:
     enablePodAntiAffinity: true
     podAntiAffinityType: required

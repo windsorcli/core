@@ -7,14 +7,13 @@ spec:
   interval: 5m
   timeout: 15m
   dependsOn: []
-  # No uninstall on failed install: retries indefinitely, recovering from a
-  # transient dependency gap on its own.
+  # Retries a failed install or upgrade in place, with no limit.
   install:
     strategy:
       name: RetryOnFailure
   upgrade:
-    remediation:
-      retries: -1
+    strategy:
+      name: RetryOnFailure
   chartRef:
     kind: OCIRepository
     name: grafana

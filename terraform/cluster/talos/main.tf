@@ -119,7 +119,7 @@ locals {
       }) : yamlencode({
       apiVersion   = "v1alpha1", kind = "UserVolumeConfig", name = coalesce(d.name, "disk-${i}"),
       provisioning = { diskSelector = { match = (d.selector != null && d.selector != "") ? d.selector : "!system_disk && disk.size == ${d.size}u * GB" }, maxSize = "100%" },
-      filesystem   = { type = "xfs" }
+      filesystem   = { type = "xfs", projectQuotaSupport = var.volume_quota }
     })
     if d.size != null || (d.device != null && d.device != "") || (d.selector != null && d.selector != "")
   ]]
@@ -130,7 +130,7 @@ locals {
       }) : yamlencode({
       apiVersion   = "v1alpha1", kind = "UserVolumeConfig", name = coalesce(d.name, "disk-${i}"),
       provisioning = { diskSelector = { match = (d.selector != null && d.selector != "") ? d.selector : "!system_disk && disk.size == ${d.size}u * GB" }, maxSize = "100%" },
-      filesystem   = { type = "xfs" }
+      filesystem   = { type = "xfs", projectQuotaSupport = var.volume_quota }
     })
     if d.size != null || (d.device != null && d.device != "") || (d.selector != null && d.selector != "")
   ]]
@@ -316,6 +316,35 @@ resource "terraform_data" "upgrade_worker" {
 
   provisioner "local-exec" {
     command = "windsor upgrade node --node ${var.workers[count.index].node} --image ${local.worker_install_images[count.index]} --skip-if-current --timeout ${var.upgrade_timeout}${local.upgrade_flags}"
+    environment = {
+      TALOSCONFIG = local.talosconfig_path
+      KUBECONFIG  = local.kubeconfig_path
+    }
+  }
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+# API Server Readiness
+#-----------------------------------------------------------------------------------------------------------------------
+
+# Waits for the Kubernetes API after every control plane is configured or upgraded.
+resource "terraform_data" "apiserver_ready" {
+  count = length(var.controlplanes) > 0 ? 1 : 0
+  depends_on = [
+    module.workers,
+    terraform_data.upgrade_controlplane,
+    terraform_data.upgrade_worker,
+  ]
+
+  triggers_replace = concat(
+    [module.controlplane_bootstrap.health_check_id],
+    module.controlplanes[*].health_check_id,
+    terraform_data.upgrade_bootstrap[*].id,
+    terraform_data.upgrade_controlplane[*].id,
+  )
+
+  provisioner "local-exec" {
+    command = "windsor check node-health --timeout 5m --k8s-endpoint"
     environment = {
       TALOSCONFIG = local.talosconfig_path
       KUBECONFIG  = local.kubeconfig_path

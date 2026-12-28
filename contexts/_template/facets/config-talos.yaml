@@ -79,6 +79,8 @@ config:
       controlplane_volumes: "${cluster.controlplanes.volumes ?? []}"
       worker_volumes: "${let vols = cluster.workers.volumes ?? []; talos_common.storage_driver == 'mayastor' ? concat(vols, ['/var/local']) : vols}"
       csi_local_volume_path: "${cluster.storage.local_base_path ?? \"/var/mnt/local\"}"
+      # cluster.storage.quota, else on outside docker.
+      csi_local_volume_quota: "${cluster.storage.quota ?? (platform != 'docker')}"
 
       # Data disks Incus compute creates on each node, by default the longhorn disk under longhorn.
       controlplane_disks: "${cluster.controlplanes.disks ?? (talos_common.storage_driver == 'longhorn' ? talos_common.longhorn_default_disk : [])}"
@@ -120,9 +122,9 @@ config:
         machine:
           kubelet:
             extraArgs: ${talos_common.cert_rotation.kubelet_extra_args}
-      # common_patch plus the registry mirror, auth and TLS documents, as one multi-document string.
+      # common_patch plus the registry mirror, registry auth and trusted roots documents, as one multi-document string.
       common_config_patches: >-
-        ${join(concat([string(talos_common.common_patch)], talos_common.registry_mirror_documents, talos_common.registry_auth_documents, talos_common.registry_tls_documents), "\n---\n")}
+        ${join(concat([string(talos_common.common_patch)], talos_common.registry_mirror_documents, talos_common.registry_auth_documents, talos_common.trusted_roots_documents), "\n---\n")}
 
       # Talos Image Factory extensions per storage driver and per GPU driver.
       csi_extensions:
@@ -165,17 +167,14 @@ config:
           ['password', #.password]
         ])))))}
 
-      # RegistryTLSConfig documents trusting pki.trusted_cas, one per https endpoint host.
-      registry_tls_documents: >-
-        ${len(pki.trusted_cas ?? []) == 0 ? [] : map(
-          sort(uniq(map(filter(talos_registries.endpoints, #.https), #.host))),
-          string(fromPairs([
-            ['apiVersion', 'v1alpha1'],
-            ['kind', 'RegistryTLSConfig'],
-            ['name', #],
-            ['ca', join(pki.trusted_cas, '\n')]
-          ]))
-        )}
+      # TrustedRootsConfig document adding pki.trusted_cas to the system roots of each node.
+      trusted_roots_documents: >-
+        ${len(pki.trusted_cas ?? []) == 0 ? [] : [string(fromPairs([
+          ['apiVersion', 'v1alpha1'],
+          ['kind', 'TrustedRootsConfig'],
+          ['name', 'pki-trusted-cas'],
+          ['certificates', join(pki.trusted_cas, '\n')]
+        ]))]}
 
   # Reservation factor of 1 up to the threshold, tapering to 0 at twice it, on the smaller of the CPU and memory ratios.
   - name: talos_common
@@ -316,6 +315,17 @@ config:
           kernel:
             modules:
               - name: nvme_tcp
+
+  # Graceful node shutdown on Mayastor clusters: 60s for ordinary pods, then 30s for critical pods.
+  - name: talos_common
+    when: talos_common.storage_driver == 'mayastor'
+    value:
+      common_patch:
+        machine:
+          kubelet:
+            extraConfig:
+              shutdownGracePeriod: 90s
+              shutdownGracePeriodCriticalPods: 30s
 
   # Mounted devices take the pod's runAsUser and runAsGroup.
   - name: talos_common

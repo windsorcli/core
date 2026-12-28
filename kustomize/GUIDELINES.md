@@ -54,6 +54,26 @@ spec:
   timeout: 10m          # Based on image count (see table above)
 ```
 
+### Setting Install and Upgrade Strategy
+
+A HelmRelease that sets `install.strategy.name: RetryOnFailure` MUST set `upgrade.strategy.name: RetryOnFailure`, and MUST NOT set `upgrade.remediation`:
+
+```yaml
+spec:
+  install:
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 5m
+  upgrade:
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 5m
+```
+
+Flux retries a failed install as an upgrade. With `upgrade.remediation`, the first failed retry calls for a rollback, and a release that never installed has no revision to roll back to. The HelmRelease then stays `Stalled` with reason `MissingRollbackTarget`, even after the cause of the failure is gone, until its spec changes or someone forces a reconcile.
+
+With `upgrade.strategy.name: RetryOnFailure`, Flux does not roll back a failed upgrade. The failed revision stays in place, and Flux retries it every `retryInterval`.
+
 ## Chart Sources
 
 Every chart source sets `interval: 10m`, and every chart MUST be pullable from `charts.registry`. `task charts:check` enforces the rules below in CI.

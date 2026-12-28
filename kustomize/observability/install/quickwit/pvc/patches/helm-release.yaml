@@ -22,11 +22,9 @@ spec:
       runAsUser: 0
       runAsGroup: 0
       allowPrivilegeEscalation: true
+    # quickwit-indexes is ReadWriteOnce, so every pod that mounts it runs on the indexer's node.
     searcher:
       replicaCount: 1
-      # quickwit-indexes is ReadWriteOnce, shared with the indexer — pin the
-      # searcher to the indexer's node so both can mount it without a
-      # Multi-Attach failure on multi-node clusters.
       affinity:
         podAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -43,7 +41,58 @@ spec:
         - name: quickwit-indexes
           mountPath: /quickwit/qwdata/indexes
           readOnly: true
+    metastore:
+      # One writer at a time for the file-backed metastore.
+      strategy:
+        type: RollingUpdate
+        rollingUpdate:
+          maxSurge: 0
+          maxUnavailable: 1
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: quickwit
+                  app.kubernetes.io/component: indexer
+              topologyKey: kubernetes.io/hostname
+      extraVolumes:
+        - name: quickwit-indexes
+          persistentVolumeClaim:
+            claimName: quickwit-indexes
+      extraVolumeMounts:
+        - name: quickwit-indexes
+          mountPath: /quickwit/qwdata/indexes
+          readOnly: false
+    janitor:
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: quickwit
+                  app.kubernetes.io/component: indexer
+              topologyKey: kubernetes.io/hostname
+      extraVolumes:
+        - name: quickwit-indexes
+          persistentVolumeClaim:
+            claimName: quickwit-indexes
+      extraVolumeMounts:
+        - name: quickwit-indexes
+          mountPath: /quickwit/qwdata/indexes
+          readOnly: false
     indexer:
+      # Returns a restarted indexer to the node that holds the volume.
+      affinity:
+        podAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: quickwit
+                    app.kubernetes.io/component: metastore
+                topologyKey: kubernetes.io/hostname
       extraVolumes:
         - name: quickwit-indexes
           persistentVolumeClaim:

@@ -62,15 +62,12 @@ variable "client_configuration" {
   }
 }
 
-# talos_node_image is a literal mirror pin for the Talos node image. Windsor's
-# mirror scanner follows this exact docker reference so `windsor mirror`
-# includes the Talos image in the air-gapped registry. Renovate's docker
-# manager keeps it in sync with talos_version via the annotation below.
+# Literal reference that `windsor mirror` scans to hydrate the Talos image.
 variable "talos_node_image" {
-  description = "Literal Talos node image reference used to pin the image for mirror hydration. Kept in sync with talos_version by Renovate."
+  description = "Literal Talos node image reference used to pin the image for mirror hydration."
   type        = string
-  # renovate: datasource=docker depName=ghcr.io/siderolabs/talos packageName=ghcr.io/siderolabs/talos
-  default = "ghcr.io/siderolabs/talos:v1.12.6"
+  # artifact: type=image name=ghcr.io/siderolabs/talos
+  default = "ghcr.io/siderolabs/talos:v1.14.8"
 }
 
 variable "cluster_name" {
@@ -256,4 +253,10 @@ variable "upgrade_offline_timeout" {
     condition     = var.upgrade_offline_timeout == "" || can(regex("^([0-9]+(ms|s|m|h))+$", var.upgrade_offline_timeout))
     error_message = "upgrade_offline_timeout must be empty or a duration such as 3m or 10m."
   }
+}
+
+variable "volume_quota" {
+  description = "Mount the XFS filesystem volumes made from node disks with project quotas."
+  type        = bool
+  default     = false
 }

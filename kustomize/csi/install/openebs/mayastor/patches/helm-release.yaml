@@ -5,6 +5,17 @@ metadata:
   name: openebs
   namespace: system-csi
 spec:
+  # Matches kstatus for DaemonSets, except an OnDelete DaemonSet skips the updated-pod count.
+  healthCheckExprs:
+    - apiVersion: apps/v1
+      kind: DaemonSet
+      current: >-
+        status.?desiredNumberScheduled.hasValue() &&
+        status.?currentNumberScheduled.orValue(0) >= status.desiredNumberScheduled &&
+        status.?numberReady.orValue(0) >= status.desiredNumberScheduled &&
+        status.?numberAvailable.orValue(0) >= status.desiredNumberScheduled &&
+        (spec.?updateStrategy.?type.orValue('RollingUpdate') == 'OnDelete' ||
+        status.?updatedNumberScheduled.orValue(0) >= status.desiredNumberScheduled)
   values:
     # The chart's own default StorageClass (openebs-single-replica);
     # redundant with our own single/replicated/local classes.
@@ -18,6 +29,7 @@ spec:
       enabled: true
       priorityClassName: windsorcli-platform-critical
       io_engine:
+        priorityClassName: system-node-critical
         # va needs IOMMU/VFIO; pa skips it for nested virtualization.
         envcontext: iova-mode=${mayastor_iova_mode:-va}
         nodeSelector:
@@ -50,7 +62,13 @@ spec:
             name: alpine-sh
             # artifact: type=image name=docker.io/openebs/alpine-sh
             tag: 4.6.0@sha256:640c187dccdaa305ce96deba8b57387aeab15e3456deff2efc0470e38f355369
+      agents:
+        ha:
+          node:
+            priorityClassName: system-node-critical
       csi:
+        node:
+          priorityClassName: system-node-critical
         image:
           registry: registry.k8s.io
           repo: sig-storage
