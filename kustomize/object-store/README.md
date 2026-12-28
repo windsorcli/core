@@ -166,7 +166,8 @@ object_store:
 `route: internal` serves the S3 API at `s3.<dns.private_domain>` on the
 internal Gateway, and `route: external` serves it at `s3.<dns.public_domain>`
 on the external Gateway. The route listens only on the HTTPS listener of that
-Gateway. Without `route`, the store has no route.
+Gateway, and sets no request timeout, so a long upload or download runs to the
+end. Without `route`, the store has no route.
 
 Clients MUST use path-style addressing, as in
 `https://s3.example.com/<bucket>/<key>`, and MUST trust the CA that signed the
@@ -422,7 +423,7 @@ The Job `object-store-clients` and its RBAC. The Job creates the site buckets, a
 
 _Enabled when `object_store.route` is set and `gateway.enabled` is true._
 
-HTTPRoute `seaweedfs-s3` from `s3.<domain>` on the HTTPS listener of the Gateway to the S3 gateway.
+HTTPRoute `seaweedfs-s3` from `s3.<domain>` on the HTTPS listener of the Gateway to the S3 gateway, with no request timeout.
 
 ## Dependencies
 

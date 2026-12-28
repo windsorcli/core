@@ -13,7 +13,9 @@ spec:
   hostnames:
     - s3.${object_store_route_domain}
   rules:
-    - backendRefs:
+    - timeouts:
+        request: 0s
+      backendRefs:
         - kind: Service
           name: seaweedfs-s3
           port: 8333
