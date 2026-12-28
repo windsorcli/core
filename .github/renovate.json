@@ -262,6 +262,13 @@
       "separateMinorPatch": true
     },
     {
+      "description": "Group the ungrouped automerge patch and digest updates on main",
+      "matchBaseBranches": ["main"],
+      "matchUpdateTypes": ["patch", "digest"],
+      "matchJsonata": ["automerge = true and $not(groupName ? true : false)"],
+      "groupName": "patches"
+    },
+    {
       "description": "Rebase automerge PRs on main, which requires up-to-date branches; this rule MUST stay last",
       "matchBaseBranches": ["main"],
       "matchJsonata": ["automerge = true"],
