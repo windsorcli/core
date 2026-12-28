@@ -1,11 +1,13 @@
 ---
 title: Object-store
-description: SeaweedFS object store with an S3 API, and one bucket and S3 identity for each consumer.
+description: SeaweedFS object store with an S3 API, one bucket and S3 identity for each consumer, and static clients for site buckets.
 ---
 
 An S3-compatible object store at `http://seaweedfs-s3.system-object-store:8333`.
 Each consumer gets its own bucket and an S3 identity that can use only that
-bucket. The S3 gateway rejects a request with no credentials.
+bucket. Site buckets and static clients in `values.yaml` serve tools outside
+the cluster, such as a NAS backup job. The S3 gateway rejects a request with no
+credentials.
 
 The default and only driver is `seaweedfs`.
 
@@ -19,6 +21,8 @@ flowchart LR
     admin_job[Job seaweedfs-s3-admin]
     admin[(Secret seaweedfs-s3-admin)]
     bucket_job[Job object-store-consumer]
+    clients_job[Job object-store-clients]
+    client_creds[(Secret object-store-client-name)]
     s3[S3 gateway<br/>:8333]
     filer[Filer]
     master[Master]
@@ -34,11 +38,15 @@ flowchart LR
 
   flux ==> admin_job
   flux ==> bucket_job
+  flux ==> clients_job
   admin_job -->|generates| admin
   s3 -->|reads| admin
   bucket_job -->|reads| admin
   bucket_job -->|writes| creds
   bucket_job -->|bucket, identity| s3
+  clients_job -->|reads| admin
+  clients_job -->|writes| client_creds
+  clients_job -->|buckets, identities| s3
   client -->|reads| creds
   client -->|S3| s3
   s3 --> filer
@@ -145,6 +153,83 @@ does.
 Clients MUST use path-style addressing. Take the endpoint and the region from
 `object_store_effective`.
 
+### Serve the S3 API outside the cluster
+
+```yaml
+gateway:
+  enabled: true
+object_store:
+  enabled: true
+  route: internal
+```
+
+`route: internal` serves the S3 API at `s3.<dns.private_domain>` on the
+internal Gateway, and `route: external` serves it at `s3.<dns.public_domain>`
+on the external Gateway. The route listens only on the HTTPS listener of that
+Gateway. Without `route`, the store has no route.
+
+Clients MUST use path-style addressing, as in
+`https://s3.example.com/<bucket>/<key>`, and MUST trust the CA that signed the
+certificate of the Gateway.
+
+### Add site buckets and clients
+
+```yaml
+object_store:
+  enabled: true
+  route: internal
+  buckets:
+    - name: nas
+  clients:
+    - name: nas-backup
+      buckets:
+        - name: nas
+          access: write
+    - name: nas-audit
+      buckets:
+        - name: nas
+          access: read
+```
+
+Each bucket is `<prefix>-<name>`, so with the default prefix the bucket above
+is `windsor-<context id>-nas`. The Job `object-store-clients` creates the
+buckets, an S3 identity for each client, and the Secret
+`object-store-client-<name>` in `system-object-store`. A `read` grant lists and
+gets objects, and a `write` grant also puts and deletes them. Each grant MUST
+name an entry of `buckets`.
+
+The Secret holds `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and
+`AWS_ENDPOINT_URL`. The endpoint is `https://s3.<domain>` when `route` is set,
+and the in-cluster address otherwise. This command prints the three values as
+`KEY=value` lines:
+
+```bash
+windsor exec -- kubectl get secret object-store-client-nas-backup -n system-object-store \
+  -o go-template='{{range $k, $v := .data}}{{$k}}={{$v | base64decode}}{{"\n"}}{{end}}'
+```
+
+With the three values exported, rclone reads its remote from the environment:
+
+```bash
+export RCLONE_CONFIG_STORE_TYPE=s3
+export RCLONE_CONFIG_STORE_PROVIDER=SeaweedFS
+export RCLONE_CONFIG_STORE_ENV_AUTH=true
+export RCLONE_CONFIG_STORE_ENDPOINT="$AWS_ENDPOINT_URL"
+export RCLONE_CONFIG_STORE_FORCE_PATH_STYLE=true
+rclone copy /srv/data store:windsor-local-nas/data
+```
+
+restic takes the endpoint and the bucket in the repository URL, and its
+password from `RESTIC_PASSWORD`:
+
+```bash
+restic -o s3.bucket-lookup=path -r "s3:$AWS_ENDPOINT_URL/windsor-local-nas/restic" init
+restic -o s3.bucket-lookup=path -r "s3:$AWS_ENDPOINT_URL/windsor-local-nas/restic" backup /srv/data
+```
+
+A client with only `read` access lists the snapshots with
+`restic snapshots --no-lock`, because restic writes a lock file otherwise.
+
 ## Operations
 
 ### Grow the object data volume
@@ -185,6 +270,17 @@ windsor exec -- kubectl delete secret object-store-velero -n system-backup
 windsor exec -- kubectl delete job object-store-velero -n system-object-store
 ```
 
+### Rotate the keys of a client
+
+Delete the Secret of the client and the Job `object-store-clients`. Flux
+creates the Job again at its next reconciliation, within five minutes, and the
+Job writes new keys and deletes the old ones. The other clients keep their
+keys.
+
+```bash
+windsor exec -- kubectl delete secret/object-store-client-nas-backup job/object-store-clients -n system-object-store
+```
+
 ### Rotate the admin keys
 
 The gateway reads the admin keys at startup.
@@ -203,6 +299,13 @@ windsor exec -- kubectl rollout restart deployment/seaweedfs-s3 -n system-object
 
 Removing the `resources` entry deletes the Job and its RBAC. The bucket, its
 objects, the identity, and the consumer Secret stay.
+
+### Remove a client or a site bucket
+
+Removing an entry from `object_store.clients` deletes the identity and the
+Secret of that client, and a request with its keys then fails with status 403.
+Removing an entry from `object_store.buckets` leaves the bucket and its
+objects.
 
 ### Remove the store
 
@@ -235,9 +338,11 @@ instance with a request of 256Mi and a limit of 512Mi.
 ## Security
 
 - The master, volume server, and filer ports have no authentication, and the filer holds the S3 keys in clear text. NetworkPolicies admit port 8333 from every pod, and the metrics port 9327 from `system-telemetry` when `telemetry.metrics.enabled` is true. A cluster whose CNI does not enforce NetworkPolicy leaves the other ports open to every pod.
-- Traffic to the S3 gateway is plain HTTP. Requests are signed, and object data is not encrypted in transit.
+- Traffic to the S3 gateway is plain HTTP inside the cluster. Requests are signed, and object data is not encrypted in transit. With `object_store.route`, the Gateway terminates TLS for requests from outside the cluster.
 - A consumer identity can list its bucket, and read, write, and delete its objects. It cannot create a bucket, change the bucket policy or versioning, or call the IAM API.
-- The Secret `seaweedfs-s3-admin` holds an identity with full access to every bucket. Only the gateway and the consumer Jobs use it.
+- A client identity can use only the buckets its `object_store.clients` entry grants, and cannot create a bucket or call the IAM API.
+- The Secret `seaweedfs-s3-admin` holds an identity with full access to every bucket. Only the gateway, the consumer Jobs, and the Job `object-store-clients` use it.
+- The Job `object-store-clients` can get, list, create, and delete Secrets in `system-object-store`, and nothing else in the Kubernetes API.
 - The `system-object-store` namespace enforces the `restricted` Pod Security level.
 
 ## Substitutions
@@ -250,6 +355,12 @@ instance with a request of 256Mi and a limit of 512Mi.
 | `object_store_consumer` | `seaweedfs/bucket` is enabled | Name of the consumer. The Job, the identity, and the Secret take their names from it. |
 | `object_store_namespace` | `seaweedfs/bucket` is enabled | Namespace that receives the consumer Secret. |
 | `object_store_bucket` | `seaweedfs/bucket` is enabled | Name of the bucket. |
+| `object_store_prefix` | `seaweedfs/clients` is enabled | Prefix of each site bucket name. From `object_store.prefix`. |
+| `object_store_buckets` | `seaweedfs/clients` is enabled | `object_store.buckets` as JSON. |
+| `object_store_clients` | `seaweedfs/clients` is enabled | `object_store.clients` as JSON. |
+| `object_store_client_endpoint` | `seaweedfs/clients` is enabled | S3 endpoint written to each client Secret. |
+| `object_store_route_gateway` | `seaweedfs/route` is enabled | Gateway in `system-gateway` that serves the route. From `object_store.route`. |
+| `object_store_route_domain` | `seaweedfs/route` is enabled | Domain of that Gateway. The route serves `s3.<domain>`. |
 
 ## Components
 
@@ -301,6 +412,18 @@ _Enabled by the facet of each consumer._
 
 One bucket, one S3 identity, and the consumer Secret.
 
+### `seaweedfs/clients`
+
+_Enabled when `object_store.enabled` is true._
+
+The Job `object-store-clients` and its RBAC. The Job creates the site buckets, an S3 identity and a Secret for each client, and deletes the identities and Secrets of removed clients.
+
+### `seaweedfs/route`
+
+_Enabled when `object_store.route` is set and `gateway.enabled` is true._
+
+HTTPRoute `seaweedfs-s3` from `s3.<domain>` on the HTTPS listener of the Gateway to the S3 gateway.
+
 ## Dependencies
 
 | Add-on | Required when | Reason |
@@ -308,8 +431,9 @@ One bucket, one S3 identity, and the consumer Secret.
 | `csi` | always | The PVCs bind to `object_store.seaweedfs.storage_class`, or to the default StorageClass. |
 | `database` | `seaweedfs/postgres` is enabled | CloudNativePG runs the metadata database. |
 | `telemetry` | `seaweedfs/prometheus` is enabled | Prometheus scrapes the PodMonitor and evaluates the alerts. |
+| `gateway` | `seaweedfs/route` is enabled | The internal or external Gateway serves the HTTPRoute. |
 
 ## See also
 
 - [contexts/_template/facets/addon-object-store.yaml](../../contexts/_template/facets/addon-object-store.yaml) for the facet wiring.
-- Related add-ons: [csi](../csi/), [database](../database/), [telemetry](../telemetry/).
+- Related add-ons: [csi](../csi/), [database](../database/), [gateway](../gateway/), [telemetry](../telemetry/).
