@@ -79,6 +79,7 @@ terraform:
       # GKE requires the VPC's region.
       region: ${terraform_output('network', 'region')}
       authorized_networks: ${cluster.api_allowed_cidrs ?? ['0.0.0.0/0']}
+      enable_private_endpoint: "${(cluster.api_access ?? 'public') == 'private'}"
       network_id: ${terraform_output('network', 'network_id')}
       subnetwork_id: ${terraform_output('network', 'private_subnet_id')}
       # Nodes in a single zone unless topology is ha.
