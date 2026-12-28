@@ -373,7 +373,7 @@ resource "terraform_data" "apiserver_ready" {
 # Bootstrap Manifests
 #-----------------------------------------------------------------------------------------------------------------------
 
-# Applies the manifests a control plane renders, such as kube-proxy and CoreDNS, which Talos never updates.
+# Applies the manifests a control plane renders, such as kube-proxy and CoreDNS.
 resource "terraform_data" "bootstrap_manifests" {
   count      = length(var.controlplanes) > 0 ? 1 : 0
   depends_on = [terraform_data.apiserver_ready]
