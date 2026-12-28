@@ -307,7 +307,7 @@
       ],
       "description": "Parse artifact tags for images",
       "matchStrings": [
-        "(?:#|//)[ \\t]*artifact:[ \\t]+type=image[ \\t]+name=(?<depName>\\S+)(?:[ \\t]+depType=(?<depType>\\S+))?[^\\n]*\\n(?:[ \\t]*(?:(?:#|//)[^\\n]*)?\\n)*[^\\n]*?(?<currentValue>[^\\s@\"':,]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"',]?[ \\t]*(?:\\n|$)",
+        "(?:#|//)[ \\t]*artifact:[ \\t]+type=image[ \\t]+name=(?<depName>\\S+)(?:[ \\t]+lookup=(?<packageName>\\S+))?(?:[ \\t]+depType=(?<depType>\\S+))?[^\\n]*\\n(?:[ \\t]*(?:(?:#|//)[^\\n]*)?\\n)*[^\\n]*?(?<currentValue>[^\\s@\"':,]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"',]?[ \\t]*(?:\\n|$)",
         "[\\s:='\"](?<depName>[a-z0-9][^\\s@\"':]*/[^\\s@\"']+):(?<currentValue>[^\\s@\"':,]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"',]?[ \\t]*(?:#|//)[ \\t]*artifact:[ \\t]+type=image[ \\t]*(?:\\n|$)"
       ],
       "datasourceTemplate": "docker"
@@ -336,18 +336,6 @@
         "(?:#|//)[ \\t]*artifact:[ \\t]+type=chart[ \\t]+name=(?<depName>\\S+)[ \\t]+repo=(?<registryUrl>https?://\\S+)(?:[ \\t]+depType=(?<depType>\\S+))?[^\\n]*\\n(?:[ \\t]*(?:(?:#|//)[^\\n]*)?\\n)*[^\\n]*?(?<currentValue>[^\\s@\"':,]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"',]?[ \\t]*(?:\\n|$)"
       ],
       "datasourceTemplate": "helm"
-    },
-    {
-      "customType": "regex",
-      "managerFilePatterns": [
-        "/^\\.github/workflows/ci\\.yaml$/"
-      ],
-      "datasourceTemplate": "github-commits",
-      "packageNameTemplate": "windsorcli/cli",
-      "versioningTemplate": "semver",
-      "matchStrings": [
-        "ref:\\s*(?<currentValue>main)"
-      ]
     },
     {
       "customType": "regex",
@@ -499,6 +487,15 @@
       "depNameTemplate": "{{depName}}"
     }
   ],
+  "customDatasources": {
+    "dockerhub-v-tags": {
+      "description": "Docker Hub release tags as v-prefixed versions",
+      "defaultRegistryUrlTemplate": "https://hub.docker.com/v2/repositories/{{packageName}}/tags?page_size=100",
+      "transformTemplates": [
+        "{\"releases\": [results[$contains(name, /^[0-9]+[.][0-9]+[.][0-9]+$/)].{\"version\": \"v\" & name, \"releaseTimestamp\": tag_last_pushed}]}"
+      ]
+    }
+  },
   "prConcurrentLimit": 20,
   "prHourlyLimit": 5,
   "baseBranchPatterns": ["main", "release/v0.9.x"],

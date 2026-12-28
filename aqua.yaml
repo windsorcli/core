@@ -35,7 +35,9 @@ packages:
   - name: hashicorp/vault@v2.2.2
   - name: derailed/k9s@v0.60.0
   - name: getsops/sops@v3.13.3
-  - name: 1password/cli@v2.30.3
+  - name: 1password/cli
+    # renovate: datasource=custom.dockerhub-v-tags depName=1password/cli package=1password/op
+    version: v2.30.3
   - name: evilmartians/lefthook@v2.3.2
   - name: mikefarah/yq@v4.55.1
   - name: chainguard-dev/apko
