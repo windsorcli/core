@@ -2815,8 +2815,8 @@ properties:
             name:
               type: string
               pattern: '^[a-z0-9][a-z0-9-]*$'
-              maxLength: 22
-              description: Site bucket name. The bucket is <prefix>-<name>.
+              maxLength: 17
+              description: Site bucket name. The bucket is <prefix>-site-<name>.
           required:
             - name
           additionalProperties: false

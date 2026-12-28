@@ -59,7 +59,7 @@ spec:
               printf '%s' "$$CLIENTS" | jq -r '.[].name' > /tmp/clients
 
               while read -r bucket; do
-                request s3 "200 409" -X PUT "$$ENDPOINT/$$PREFIX-$$bucket"
+                request s3 "200 409" -X PUT "$$ENDPOINT/$$PREFIX-site-$$bucket"
               done < /tmp/buckets
 
               while read -r client; do
@@ -95,7 +95,7 @@ spec:
                 # Policy with one statement pair for each grant of the client.
                 printf '%s' "$$CLIENTS" | jq -c --arg client "$$client" --arg prefix "$$PREFIX" '
                   .[] | select(.name == $$client) | {Version: "2012-10-17", Statement: [.buckets[] |
-                    ("arn:aws:s3:::" + $$prefix + "-" + .name) as $$arn |
+                    ("arn:aws:s3:::" + $$prefix + "-site-" + .name) as $$arn |
                     if .access == "write" then
                       {Effect: "Allow", Resource: $$arn, Action: [
                         "s3:ListBucket", "s3:ListBucketVersions", "s3:ListBucketMultipartUploads", "s3:GetBucketLocation"]},

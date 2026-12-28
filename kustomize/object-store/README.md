@@ -192,8 +192,9 @@ object_store:
           access: read
 ```
 
-Each bucket is `<prefix>-<name>`, so with the default prefix the bucket above
-is `windsor-<context id>-nas`. The Job `object-store-clients` creates the
+Each bucket is `<prefix>-site-<name>`, so with the default prefix the bucket
+above is `windsor-<context id>-site-nas`. The `site-` part keeps a site bucket
+apart from the bucket of a consumer with the same name. The Job `object-store-clients` creates the
 buckets, an S3 identity for each client, and the Secret
 `object-store-client-<name>` in `system-object-store`. A `read` grant lists and
 gets objects, and a `write` grant also puts and deletes them. Each grant MUST
@@ -217,15 +218,15 @@ export RCLONE_CONFIG_STORE_PROVIDER=SeaweedFS
 export RCLONE_CONFIG_STORE_ENV_AUTH=true
 export RCLONE_CONFIG_STORE_ENDPOINT="$AWS_ENDPOINT_URL"
 export RCLONE_CONFIG_STORE_FORCE_PATH_STYLE=true
-rclone copy /srv/data store:windsor-local-nas/data
+rclone copy /srv/data store:windsor-local-site-nas/data
 ```
 
 restic takes the endpoint and the bucket in the repository URL, and its
 password from `RESTIC_PASSWORD`:
 
 ```bash
-restic -o s3.bucket-lookup=path -r "s3:$AWS_ENDPOINT_URL/windsor-local-nas/restic" init
-restic -o s3.bucket-lookup=path -r "s3:$AWS_ENDPOINT_URL/windsor-local-nas/restic" backup /srv/data
+restic -o s3.bucket-lookup=path -r "s3:$AWS_ENDPOINT_URL/windsor-local-site-nas/restic" init
+restic -o s3.bucket-lookup=path -r "s3:$AWS_ENDPOINT_URL/windsor-local-site-nas/restic" backup /srv/data
 ```
 
 A client with only `read` access lists the snapshots with
