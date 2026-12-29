@@ -73,6 +73,8 @@ jobs:
         with:
           image: ghcr.io/${{ github.repository }}
           tag: ${{ env.TAG }}
+          # The blueprint of an open pull request is not a release.
+          sign: 'false'
           token: ${{ secrets.GITHUB_TOKEN }}
 
   cleanup:
