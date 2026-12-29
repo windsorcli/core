@@ -33,10 +33,10 @@ spec:
     - patchType: ApplyConfiguration
       applyConfiguration:
         expression: >
-          object.metadata.?annotations[?'external-dns.alpha.kubernetes.io/ttl'].hasValue() ?
+          object.metadata.?annotations[?'external-dns.kubernetes.io/ttl'].hasValue() ?
           Object{} :
           Object{
             metadata: Object.metadata{
-              annotations: {"external-dns.alpha.kubernetes.io/ttl": "300"}
+              annotations: {"external-dns.kubernetes.io/ttl": "300"}
             }
           }

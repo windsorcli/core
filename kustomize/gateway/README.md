@@ -500,13 +500,13 @@ Catch-all `HTTPRoute` (`default-404-${gateway_name}`) returning a 404 directResp
 
 _Enabled when envoy driver AND this gateway serves `web-https` AND its domain is set._
 
-Adds the `external-dns.alpha.kubernetes.io/hostname` annotation to the 404 catch-all route so external-dns publishes the gateway hostname for the bare domain (not just per-app HTTPRoutes).
+Adds the `external-dns.kubernetes.io/hostname` annotation to the 404 catch-all route so external-dns publishes the gateway hostname for the bare domain (not just per-app HTTPRoutes).
 
 ### `dns`
 
 _Enabled when internal gateway AND `dns.private_domain` is set._
 
-Patches the internal Gateway with `external-dns.alpha.kubernetes.io/target: ${gateway_dns_target}` and adds UDPRoute / TCPRoute listeners on port 53 for in-cluster DNS service exposure. Always internal -- CoreDNS is a utility surface, never internet-facing.
+Patches the internal Gateway with `external-dns.kubernetes.io/target: ${gateway_dns_target}` and adds UDPRoute / TCPRoute listeners on port 53 for in-cluster DNS service exposure. Always internal -- CoreDNS is a utility surface, never internet-facing.
 
 ### `pdns-api`
 
