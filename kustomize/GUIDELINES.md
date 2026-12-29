@@ -93,6 +93,9 @@ spec:
     # renovate: datasource=docker depName=ghcr.io/kyverno/charts/kyverno package=ghcr.io/kyverno/charts/kyverno
     tag: 3.10.0
   insecure: ${chart_registry_insecure:=false}
+  serviceAccountName: ${chart_registry_service_account:=default}
+  certSecretRef:
+    name: ${chart_registry_ca_secret:=''}
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
@@ -101,6 +104,8 @@ spec:
 A chart published only over HTTP keeps a `helm-repository.yaml` HelmRepository, named after its HelmRelease and used by no other release, and `spec.chart` in its HelmRelease. Next to it, a `chart-registry/` component replaces the HelmRepository with an OCIRepository at `${chart_registry:-}/<chart name>` and switches the HelmRelease to `chartRef`. Its `ref.tag` MUST match the HelmRelease's `spec.chart.spec.version`, under the same renovate annotation. Facets add the component after the base component when `chart_registry != ''`.
 
 A chart lives in `charts.registry` at `<chart name>:<chart version>`, the reference `helm push` writes, so every pinned version MUST be the chart's `Chart.yaml` version. The reference has no other path segments, so chart names MUST be unique across everything core installs. To fill a registry for one context, run `windsor show artifacts --charts-to <registry> -o flux-mirror | flux mirror sync -`. Every OCIRepository MUST set `insecure: ${chart_registry_insecure:=false}`, which is true only when the chart registry is a workstation registry or uses the `http://` scheme.
+
+For a registry with a login, set `charts.username` and `charts.password`. For a registry with a certificate from a private CA, add the CA's root certificate to `pki.trusted_cas`. The CLI then creates the Secrets `chart-registry-login` and `chart-registry-ca` in each namespace that holds an OCIRepository. Flux takes the login from the image pull Secret of the ServiceAccount `chart-registry`. Every OCIRepository MUST set `serviceAccountName: ${chart_registry_service_account:=default}` and `certSecretRef.name: ${chart_registry_ca_secret:=''}`; with these defaults Flux pulls without a login and trusts the public roots. An add-on that puts an OCIRepository in a new namespace MUST add the `chart-registry` ServiceAccount to that namespace's install tier, and MUST add the namespace to `contexts/_template/facets/option-chart-registry.yaml`.
 
 To test the chart registry on a Colima workstation context, set `charts.registry` to `<name>.<dns domain>:5000/windsor`. The workstation then runs a local registry called `<name>` and the chart sources pull from it over plain HTTP. Run `windsor up` once without `charts.registry`. Then set `charts.registry` and run `windsor apply terraform workstation` to create the registry. Flux Mirror pushes over plain HTTP only to localhost or a private IP, so copy the charts into it with `windsor show artifacts --charts-to <registry IP>:5000/windsor -o flux-mirror | flux mirror sync -`, and run `windsor up` again. Terraform pulls the Cilium and Flux charts from the vendor, because its Helm provider cannot pull over plain HTTP.
 

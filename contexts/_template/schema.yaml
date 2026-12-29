@@ -1809,7 +1809,7 @@ properties:
         type: array
         items:
           type: string
-        description: PEM-encoded root certificates added to the cluster trust bundle, the API server's OIDC CA file, and the system roots of Talos nodes. Reboot running nodes after a change.
+        description: PEM-encoded root certificates added to the cluster trust bundle, the API server's OIDC CA file, the system roots of Talos nodes, and the Flux chart sources of charts.registry. Reboot running nodes after a change.
       private_ca:
         type: object
         deprecated: true
@@ -1893,6 +1893,13 @@ properties:
         type: string
         pattern: '^$|^((oci|http)://)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9._-]+)*/?$'
         description: OCI registry, with optional oci:// or http:// scheme, port, and path, that all Helm charts pull from (e.g. registry.example.com/windsor serves oci://registry.example.com/windsor/kyverno). The http:// scheme names a plain-HTTP registry. Unset or empty pulls each chart from its vendor.
+      username:
+        type: string
+        description: Username of the Flux chart sources for charts.registry. Set together with password.
+      password:
+        type: string
+        sensitive: true
+        description: Password or token of the Flux chart sources for charts.registry. Set via a secret() reference, together with username.
     additionalProperties: false
 
   # Gateway configuration

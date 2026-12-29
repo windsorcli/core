@@ -1,0 +1,118 @@
+kind: Facet
+apiVersion: blueprints.windsorcli.dev/v1alpha1
+metadata:
+  name: chart-registry
+  description: "Login and private CA for the Flux chart sources of charts.registry"
+
+when: (charts.registry ?? '') != '' || (charts.username ?? '') != '' || (charts.password ?? '') != ''
+
+# Requires
+# =============================================================================
+requires:
+  - when: ((charts.username ?? '') == '') != ((charts.password ?? '') == '')
+    message: Set charts.username and charts.password together.
+  - when: (charts.username ?? '') != '' && (charts.registry ?? '') == ''
+    message: charts.username and charts.password need charts.registry.
+  - when: (charts.username ?? '') != '' && chart_registry_insecure == true
+    message: charts.username and charts.password need a charts.registry that serves HTTPS.
+
+# Config
+# =============================================================================
+config:
+  # The registry host with its port, and the pki.trusted_cas roots as one PEM bundle.
+  - name: chart_registry_auth
+    value:
+      host: "${split(trimPrefix(chart_registry, 'oci://'), '/')[0]}"
+      login: "${(charts.username ?? '') != ''}"
+      ca: "${chart_registry_insecure == true ? '' : join(pki.trusted_cas ?? [], \"\\n\")}"
+
+  # Maps each chart namespace to its Secrets: a registry login and a CA bundle, each only when set.
+  - name: chart_registry_secrets
+    value: >-
+      ${fromPairs(map(
+        [
+          'system-cni', 'system-compute', 'system-csi', 'system-database', 'system-devices', 'system-dns',
+          'system-gateway', 'system-lb', 'system-object-store', 'system-observability', 'system-pki',
+          'system-pki-trust', 'system-policy', 'system-provisioning', 'system-security', 'system-telemetry',
+          'system-vpn'
+        ],
+        let ns = #;
+        [ns, fromPairs(concat(
+          chart_registry_auth.login ? [['chart-registry-login', {
+            'namespaces': [ns],
+            'data': {
+              'docker-server': 'chart_registry_auth.host',
+              'docker-username': 'charts.username',
+              'docker-password': 'charts.password'
+            }
+          }]] : [],
+          chart_registry_auth.ca != '' ? [['chart-registry-ca', {
+            'namespaces': [ns],
+            'data': {'ca.crt': 'chart_registry_auth.ca'}
+          }]] : []
+        ))]
+      ))}
+
+# Substitutions
+# =============================================================================
+substitutions:
+  # The service account whose pull Secret logs Flux in. Unset, an OCIRepository pulls without a login.
+  chart_registry_service_account: "${chart_registry_auth.login ? 'chart-registry' : ''}"
+
+  # The Secret that holds the pki.trusted_cas bundle. Unset, Flux trusts the public roots alone.
+  chart_registry_ca_secret: "${chart_registry_auth.ca != '' ? 'chart-registry-ca' : ''}"
+
+# Flux
+# =============================================================================
+# Adds the Secrets to each system that installs a chart.
+flux:
+  - name: cni
+    secrets: ${get(chart_registry_secrets, 'system-cni')}
+
+  - name: compute
+    secrets: ${get(chart_registry_secrets, 'system-compute')}
+
+  - name: csi
+    secrets: ${get(chart_registry_secrets, 'system-csi')}
+
+  - name: database
+    secrets: ${get(chart_registry_secrets, 'system-database')}
+
+  - name: devices
+    secrets: ${get(chart_registry_secrets, 'system-devices')}
+
+  - name: dns
+    secrets: ${get(chart_registry_secrets, 'system-dns')}
+
+  - name: gateway
+    secrets: ${get(chart_registry_secrets, 'system-gateway')}
+
+  - name: lb
+    secrets: ${get(chart_registry_secrets, 'system-lb')}
+
+  - name: object-store
+    secrets: ${get(chart_registry_secrets, 'system-object-store')}
+
+  - name: observability
+    secrets: ${get(chart_registry_secrets, 'system-observability')}
+
+  - name: pki
+    secrets: ${get(chart_registry_secrets, 'system-pki')}
+
+  - name: pki
+    secrets: ${get(chart_registry_secrets, 'system-pki-trust')}
+
+  - name: policy
+    secrets: ${get(chart_registry_secrets, 'system-policy')}
+
+  - name: provisioning
+    secrets: ${get(chart_registry_secrets, 'system-provisioning')}
+
+  - name: security
+    secrets: ${get(chart_registry_secrets, 'system-security')}
+
+  - name: telemetry
+    secrets: ${get(chart_registry_secrets, 'system-telemetry')}
+
+  - name: vpn
+    secrets: ${get(chart_registry_secrets, 'system-vpn')}

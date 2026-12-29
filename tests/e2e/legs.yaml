@@ -20,14 +20,17 @@ monk:
   - addon-object-store
   - addon-security
   - option-demo
+  - option-chart-registry
 brodie:
   - option-cni
   - addon-private-dns
   - addon-observability
   - addon-database
+  - option-chart-registry
 virt:
   - option-cni
   - addon-private-dns
   - addon-virtualization
+  - option-chart-registry
 butcher:
   - option-cni-flannel

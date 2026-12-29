@@ -1,0 +1,188 @@
+# option-chart-registry.yaml facet tests
+# Tests the login and private CA of the Flux chart sources of charts.registry
+
+# Common configurations
+x-defaults:
+  network: &default-network
+    cidr_block: 10.5.0.0/16
+    loadbalancer_mode: arp
+    loadbalancer_ips:
+      start: "10.5.1.20"
+      end: "10.5.1.100"
+
+  cluster: &default-cluster
+    driver: talos
+    controlplanes:
+      nodes:
+        controlplane-1:
+          endpoint: 10.5.0.10:50000
+          node: 10.5.0.10
+          hostname: controlplane-1
+    workers:
+      volumes:
+        - /var/mnt/local
+
+  pki: &trusted-pki
+    trusted_cas:
+      - ROOTA
+      - ROOTB
+
+cases:
+  - name: a login and a CA reach each chart namespace
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      pki: *trusted-pki
+      charts:
+        registry: oci://registry.example.com:5000/windsor/
+        username: puller
+        password: invented
+    expect:
+      config:
+        chart_registry_auth:
+          host: registry.example.com:5000
+          login: true
+          ca: "ROOTA\nROOTB"
+      substitutions:
+        chart_registry_service_account: chart-registry
+        chart_registry_ca_secret: chart-registry-ca
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-login:
+              namespaces: [system-policy]
+              data:
+                docker-server: ${chart_registry_auth.host}
+                docker-username: ${charts.username}
+                docker-password: ${charts.password}
+            chart-registry-ca:
+              namespaces: [system-policy]
+              data:
+                ca.crt: ${chart_registry_auth.ca}
+        - name: pki
+          secrets:
+            chart-registry-login:
+              namespaces: [system-pki, system-pki-trust]
+            chart-registry-ca:
+              namespaces: [system-pki, system-pki-trust]
+    exclude:
+      kustomize:
+        - name: vpn-install
+        - name: devices-install
+        - name: object-store-install
+
+  - name: a login without trusted_cas leaves out the CA
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      charts:
+        registry: registry.example.com/windsor
+        username: puller
+        password: invented
+    expect:
+      substitutions:
+        chart_registry_service_account: chart-registry
+        chart_registry_ca_secret: ""
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-login:
+              namespaces: [system-policy]
+    exclude:
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-ca: {}
+
+  - name: trusted_cas without a login leaves out the login
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      pki: *trusted-pki
+      charts:
+        registry: registry.example.com/windsor
+    expect:
+      substitutions:
+        chart_registry_service_account: ""
+        chart_registry_ca_secret: chart-registry-ca
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-ca:
+              namespaces: [system-policy]
+    exclude:
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-login: {}
+
+  - name: a plain-HTTP registry takes no CA
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      pki: *trusted-pki
+      charts:
+        registry: http://registry.example.com:5000/windsor
+    expect:
+      config:
+        chart_registry_auth:
+          ca: ""
+      substitutions:
+        chart_registry_ca_secret: ""
+
+  - name: no charts.registry leaves out the login and the CA
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      pki: *trusted-pki
+    exclude:
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-ca: {}
+
+  - name: a username without a password is rejected
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      charts:
+        registry: registry.example.com/windsor
+        username: puller
+    expectError: true
+
+  - name: a password without a username is rejected
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      charts:
+        registry: registry.example.com/windsor
+        password: invented
+    expectError: true
+
+  - name: a login without charts.registry is rejected
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      charts:
+        username: puller
+        password: invented
+    expectError: true
+
+  - name: a login over plain HTTP is rejected
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      charts:
+        registry: http://registry.example.com:5000/windsor
+        username: puller
+        password: invented
+    expectError: true

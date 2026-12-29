@@ -1,0 +1,286 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: option-chart-registry
+  labels:
+    facet: option-chart-registry
+spec:
+  bindings:
+    - name: registry
+      value: (join('', ['registry.', $namespace, '.svc.cluster.local:5000']))
+  steps:
+    # A pull-through registry of ghcr.io with a login and a certificate from the cluster's private CA.
+    - name: private-registry-serves
+      try:
+        - apply:
+            resource:
+              apiVersion: cert-manager.io/v1
+              kind: Certificate
+              metadata:
+                name: registry
+              spec:
+                secretName: registry-tls
+                issuerRef:
+                  name: private
+                  kind: ClusterIssuer
+                dnsNames:
+                  - (join('', ['registry.', $namespace, '.svc.cluster.local']))
+        # The login is e2e-puller with the password invented-e2e-password.
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: registry-users
+              stringData:
+                htpasswd: 'e2e-puller:$2y$10$M6ztkdTac2cQn5kr.FLQS.wPLVPtt7ZIfb24V10MtazVInAig77JK'
+        - apply:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: registry
+              spec:
+                replicas: 1
+                selector:
+                  matchLabels:
+                    app: registry
+                template:
+                  metadata:
+                    labels:
+                      app: registry
+                  spec:
+                    automountServiceAccountToken: false
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65532
+                      runAsGroup: 65532
+                      fsGroup: 65532
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: registry
+                        image: ghcr.io/distribution/distribution:3.0.0@sha256:4ba3adf47f5c866e9a29288c758c5328ef03396cb8f5f6454463655fa8bc83e2
+                        env:
+                          - name: REGISTRY_PROXY_REMOTEURL
+                            value: https://ghcr.io
+                          - name: REGISTRY_AUTH
+                            value: htpasswd
+                          - name: REGISTRY_AUTH_HTPASSWD_REALM
+                            value: e2e
+                          - name: REGISTRY_AUTH_HTPASSWD_PATH
+                            value: /etc/registry-users/htpasswd
+                          - name: REGISTRY_HTTP_TLS_CERTIFICATE
+                            value: /etc/registry-tls/tls.crt
+                          - name: REGISTRY_HTTP_TLS_KEY
+                            value: /etc/registry-tls/tls.key
+                          - name: OTEL_TRACES_EXPORTER
+                            value: none
+                        ports:
+                          - containerPort: 5000
+                        readinessProbe:
+                          tcpSocket:
+                            port: 5000
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          readOnlyRootFilesystem: true
+                          capabilities:
+                            drop: [ALL]
+                        resources:
+                          requests:
+                            cpu: 10m
+                            memory: 32Mi
+                          limits:
+                            memory: 128Mi
+                        volumeMounts:
+                          - name: data
+                            mountPath: /var/lib/registry
+                          - name: tls
+                            mountPath: /etc/registry-tls
+                            readOnly: true
+                          - name: users
+                            mountPath: /etc/registry-users
+                            readOnly: true
+                    volumes:
+                      - name: data
+                        emptyDir: {}
+                      - name: tls
+                        secret:
+                          secretName: registry-tls
+                      - name: users
+                        secret:
+                          secretName: registry-users
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Service
+              metadata:
+                name: registry
+              spec:
+                selector:
+                  app: registry
+                ports:
+                  - port: 5000
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: registry
+              status:
+                readyReplicas: 1
+      catch:
+        - describe:
+            apiVersion: cert-manager.io/v1
+            kind: Certificate
+        - events: {}
+        - podLogs:
+            selector: app=registry
+            tail: 50
+    # The Secrets have the names and keys that the chart-registry facet gives them.
+    - name: secrets-applied
+      bindings:
+        - name: ca
+          value: (base64_decode(x_k8s_get($client, 'v1', 'Secret', $namespace, 'registry-tls').data."ca.crt"))
+      try:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: chart-registry-ca
+              stringData:
+                ca.crt: ($ca)
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: chart-registry-login
+              type: kubernetes.io/dockerconfigjson
+              stringData:
+                .dockerconfigjson: >-
+                  (join('', ['{"auths":{"', $registry, '":{"username":"e2e-puller","password":"invented-e2e-password"}}}']))
+    - name: registry-rejects-flux-without-ca-or-login
+      try:
+        - apply:
+            resource:
+              apiVersion: source.toolkit.fluxcd.io/v1
+              kind: OCIRepository
+              metadata:
+                name: without-ca
+              spec:
+                interval: 1m
+                url: (join('', ['oci://', $registry, '/cloudnative-pg/charts/cloudnative-pg']))
+                ref:
+                  semver: '*'
+                secretRef:
+                  name: chart-registry-login
+        - apply:
+            resource:
+              apiVersion: source.toolkit.fluxcd.io/v1
+              kind: OCIRepository
+              metadata:
+                name: without-login
+              spec:
+                interval: 1m
+                url: (join('', ['oci://', $registry, '/cloudnative-pg/charts/cloudnative-pg']))
+                ref:
+                  semver: '*'
+                certSecretRef:
+                  name: chart-registry-ca
+        - assert:
+            resource:
+              apiVersion: source.toolkit.fluxcd.io/v1
+              kind: OCIRepository
+              metadata:
+                name: without-ca
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'False'
+                    (contains(message, 'x509')): true
+        - assert:
+            resource:
+              apiVersion: source.toolkit.fluxcd.io/v1
+              kind: OCIRepository
+              metadata:
+                name: without-login
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'False'
+                    (contains(message, 'UNAUTHORIZED')): true
+      catch:
+        - describe:
+            apiVersion: source.toolkit.fluxcd.io/v1
+            kind: OCIRepository
+    # Core's cloudnativepg component without its HelmRelease, with the substitutions of the facet.
+    - name: flux-reads-chart
+      bindings:
+        - name: core
+          value: (x_k8s_get($client, 'kustomize.toolkit.fluxcd.io/v1', 'Kustomization', 'system-gitops', 'pki-install').spec)
+      try:
+        - apply:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: chart-registry-e2e
+                namespace: system-gitops
+              spec:
+                interval: 5m
+                retryInterval: 15s
+                timeout: 3m
+                prune: true
+                wait: true
+                sourceRef: ($core.sourceRef)
+                path: (regex_replace_all('/pki/install$', $core.path, '/database/install'))
+                targetNamespace: ($namespace)
+                components:
+                  - cloudnativepg
+                patches:
+                  - target:
+                      kind: Namespace
+                    patch: |
+                      apiVersion: v1
+                      kind: Namespace
+                      metadata:
+                        name: any
+                      $patch: delete
+                  - target:
+                      kind: HelmRelease
+                    patch: |
+                      apiVersion: helm.toolkit.fluxcd.io/v2
+                      kind: HelmRelease
+                      metadata:
+                        name: any
+                      $patch: delete
+                postBuild:
+                  substitute:
+                    chart_registry: (join('', ['oci://', $registry, '/cloudnative-pg/charts']))
+                    chart_registry_service_account: chart-registry
+                    chart_registry_ca_secret: chart-registry-ca
+        - assert:
+            resource:
+              apiVersion: source.toolkit.fluxcd.io/v1
+              kind: OCIRepository
+              metadata:
+                name: cloudnativepg
+              spec:
+                serviceAccountName: chart-registry
+                certSecretRef:
+                  name: chart-registry-ca
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+      catch:
+        - describe:
+            apiVersion: kustomize.toolkit.fluxcd.io/v1
+            kind: Kustomization
+            namespace: system-gitops
+            name: chart-registry-e2e
+        - describe:
+            apiVersion: source.toolkit.fluxcd.io/v1
+            kind: OCIRepository
+        - podLogs:
+            selector: app=registry
+            tail: 50

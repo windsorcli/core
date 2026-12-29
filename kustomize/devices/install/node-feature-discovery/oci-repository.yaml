@@ -12,6 +12,9 @@ spec:
     # artifact: type=chart name=node-feature-discovery repo=oci://registry.k8s.io/nfd/charts
     tag: 0.20.1
   insecure: ${chart_registry_insecure:=false}
+  serviceAccountName: ${chart_registry_service_account:=default}
+  certSecretRef:
+    name: ${chart_registry_ca_secret:=''}
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy

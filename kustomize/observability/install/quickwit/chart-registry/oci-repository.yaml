@@ -12,6 +12,9 @@ spec:
     # artifact: type=chart name=quickwit repo=https://helm.quickwit.io
     tag: 0.8.17
   insecure: ${chart_registry_insecure:=false}
+  serviceAccountName: ${chart_registry_service_account:=default}
+  certSecretRef:
+    name: ${chart_registry_ca_secret:=''}
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
