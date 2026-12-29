@@ -141,3 +141,192 @@ spec:
             namespace: system-policy
             selector: '!chainsaw'
             tail: 100
+    - name: policy-allows-finalizer-removal-on-unpinned-pod
+      try:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Namespace
+              metadata:
+                name: e2e-deleting
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                name: unpinned
+                namespace: e2e-deleting
+                finalizers: [e2e.windsorcli.dev/hold]
+              spec:
+                nodeSelector:
+                  e2e.windsorcli.dev/unschedulable: 'true'
+                automountServiceAccountToken: false
+                securityContext:
+                  runAsNonRoot: true
+                  runAsUser: 65532
+                  seccompProfile:
+                    type: RuntimeDefault
+                containers:
+                  - name: unpinned
+                    image: registry.invalid/unpinned:1
+                    securityContext:
+                      allowPrivilegeEscalation: false
+                      capabilities:
+                        drop: [ALL]
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Namespace
+              metadata:
+                name: e2e-deleting
+                labels:
+                  policy.windsorcli.dev/managed: 'true'
+        - apply:
+            dryRun: true
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                name: denied
+                namespace: e2e-deleting
+              spec:
+                containers:
+                  - name: denied
+                    image: registry.invalid/unpinned:1
+            expect:
+              - check:
+                  (contains($error, 'SHA256 digest')): true
+        - script:
+            content: |
+              kubectl delete pod unpinned -n e2e-deleting --wait=false &&
+              kubectl patch pod unpinned -n e2e-deleting --type=merge -p '{"metadata":{"finalizers":null}}'
+        - error:
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                name: unpinned
+                namespace: e2e-deleting
+      finally:
+        - script:
+            content: |
+              kubectl label namespace e2e-deleting policy.windsorcli.dev/managed- &&
+              { kubectl patch pod unpinned -n e2e-deleting --type=merge -p '{"metadata":{"finalizers":null}}' 2>/dev/null || true; }
+    # A copy of the chart-registry policy, limited to the test namespace.
+    - name: policy-allows-deleting-vendor-chart-source
+      bindings:
+        - name: vendor
+          value: (x_k8s_get($client, 'source.toolkit.fluxcd.io/v1', 'OCIRepository', 'system-policy', 'kyverno').spec.url)
+        - name: core
+          value: (x_k8s_get($client, 'kustomize.toolkit.fluxcd.io/v1', 'Kustomization', 'system-gitops', 'policy-resources').spec)
+      try:
+        - apply:
+            resource:
+              apiVersion: source.toolkit.fluxcd.io/v1
+              kind: OCIRepository
+              metadata:
+                name: vendor
+              spec:
+                interval: 1h
+                suspend: true
+                url: ($vendor)
+                layerSelector:
+                  mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+        - assert:
+            resource:
+              apiVersion: source.toolkit.fluxcd.io/v1
+              kind: OCIRepository
+              metadata:
+                name: vendor
+                finalizers: [finalizers.fluxcd.io]
+        - apply:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: chart-registry-policy-e2e
+                namespace: system-gitops
+              spec:
+                interval: 5m
+                retryInterval: 15s
+                timeout: 3m
+                prune: true
+                wait: true
+                sourceRef: ($core.sourceRef)
+                path: ($core.path)
+                components:
+                  - kyverno/chart-registry
+                patches:
+                  - target:
+                      kind: ValidatingPolicy
+                    patch: |
+                      - op: replace
+                        path: /metadata/name
+                        value: require-chart-registry-e2e
+                      - op: add
+                        path: /spec/matchConstraints/namespaceSelector
+                        value:
+                          matchLabels:
+                            kubernetes.io/metadata.name: ${e2e_namespace}
+                postBuild:
+                  substitute:
+                    e2e_namespace: ($namespace)
+                    chart_registry: (join('', [$vendor, '/e2e']))
+        - apply:
+            dryRun: true
+            resource:
+              apiVersion: source.toolkit.fluxcd.io/v1
+              kind: OCIRepository
+              metadata:
+                name: denied
+              spec:
+                interval: 1h
+                url: ($vendor)
+                layerSelector:
+                  mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+            expect:
+              - check:
+                  (contains($error, 'which is not under')): true
+        - apply:
+            resource:
+              apiVersion: source.toolkit.fluxcd.io/v1
+              kind: OCIRepository
+              metadata:
+                name: live
+              spec:
+                interval: 1h
+                suspend: true
+                url: (join('', [$vendor, '/e2e/chart']))
+                layerSelector:
+                  mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+        - patch:
+            dryRun: true
+            resource:
+              apiVersion: source.toolkit.fluxcd.io/v1
+              kind: OCIRepository
+              metadata:
+                name: live
+              spec:
+                url: ($vendor)
+            expect:
+              - check:
+                  (contains($error, 'which is not under')): true
+        - delete:
+            timeout: 1m
+            ref:
+              apiVersion: source.toolkit.fluxcd.io/v1
+              kind: OCIRepository
+              name: vendor
+      catch:
+        - describe:
+            apiVersion: kustomize.toolkit.fluxcd.io/v1
+            kind: Kustomization
+            namespace: system-gitops
+            name: chart-registry-policy-e2e
+        - describe:
+            apiVersion: source.toolkit.fluxcd.io/v1
+            kind: OCIRepository
+        - podLogs:
+            namespace: system-gitops
+            selector: app=source-controller
+            tail: 50

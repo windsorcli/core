@@ -27,6 +27,9 @@ spec:
         operations: [CREATE, UPDATE]
         resources: [pods]
   matchConditions:
+    # Controllers remove finalizers with an update.
+    - name: not-deleting
+      expression: "!has(object.metadata.deletionTimestamp)"
     - name: managed-namespace
       expression: >-
         object.metadata.namespace.startsWith('system-') ||
