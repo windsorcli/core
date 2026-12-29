@@ -86,37 +86,49 @@ def ancestors(directory):
     return found
 
 
+def siblings(directory):
+    return sorted(d for d in directory.parent.iterdir() if d != directory and (d / "kustomization.yaml").exists())
+
+
 def render_all():
-    """Render each directory, adding the components that its patches need."""
+    """Render each directory alone and with its parent components."""
     directories = sorted(p.parent for p in KUSTOMIZE.rglob("kustomization.yaml"))
-    rendered, errors = {}, {}
+    renders, errors, parented = [], {}, set()
 
     def attempt(directory, chain):
         try:
-            rendered[directory] = build(chain + [directory])
-            errors.pop(directory, None)
+            renders.append((chain + [directory], build(chain + [directory])))
         except RuntimeError as error:
             errors[directory] = str(error)
+            return False
+        if chain:
+            parented.add(directory)
+        return True
 
     with concurrent.futures.ThreadPoolExecutor() as pool:
-        list(pool.map(lambda d: attempt(d, []), directories))
-        list(pool.map(lambda d: attempt(d, ancestors(d)), list(errors)))
+        alone = dict(zip(directories, pool.map(lambda d: attempt(d, []), directories)))
+        list(pool.map(lambda d: ancestors(d) and attempt(d, ancestors(d)), directories))
 
-    providers = {}
-    for directory, docs in sorted(rendered.items()):
+    providers, output = {}, set()
+    for inputs, docs in sorted(renders, key=lambda r: (len(r[0]), r[0])):
+        if docs and len(inputs) == 1:
+            output.add(inputs[0])
         for document in docs:
-            providers.setdefault(identity(document), directory)
+            providers.setdefault(identity(document), inputs[-1])
 
-    for directory in sorted(errors):
+    # A directory with no output of its own is a patch, which must apply to something.
+    pending = [d for d in directories if d not in parented and (not alone[d] or (d not in output and ancestors(d)))]
+    for directory in pending:
         chain = ancestors(directory)
-        while directory in errors:
+        while not attempt(directory, chain):
             needed = re.search(r"no matches for Id (\w+)\.[^/]*/(.+?)\.[^.;]+;", errors[directory])
             provider = needed and providers.get((needed[1], needed[2]))
             if not provider or provider in chain:
+                any(attempt(directory, chain + [s]) for s in siblings(directory))
                 break
             chain = [c for c in ancestors(provider) if c not in chain] + [provider] + chain
-            attempt(directory, chain)
-    return rendered, errors
+    failed = {d: errors[d] for d in pending if d not in parented}
+    return renders, failed
 
 
 def images(node, loose):
@@ -169,7 +181,7 @@ def removed(upstream, rendered, path=""):
 class RenderTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.rendered, cls.errors = render_all()
+        cls.renders, cls.errors = render_all()
 
     def test_every_directory_renders(self):
         failed = [f"{name_of(d)}: {e[-300:]}" for d, e in sorted(self.errors.items())]
@@ -177,26 +189,30 @@ class RenderTest(unittest.TestCase):
 
     def test_images_have_a_digest(self):
         found = {}
-        for directory, docs in self.rendered.items():
+        for inputs, docs in self.renders:
             for image in unpinned(docs):
-                found.setdefault(image, []).append(name_of(directory))
+                found.setdefault(image, []).append(name_of(inputs[-1]))
         report = [f"{image} in {min(where)}" for image, where in sorted(found.items())]
         self.assertFalse(report, "images without @sha256:\n" + "\n".join(report))
 
     def test_patches_keep_vendored_keys_and_list_items(self):
-        found = []
+        found = set()
         for path in sorted(KUSTOMIZE.rglob("*.yaml")):
             if KUSTOMIZE / "crds" in path.parents or not path.read_text().startswith(VENDORED_HEADER):
                 continue
-            docs = {identity(d): d for d in self.rendered.get(path.parent, [])}
-            for upstream in documents(path.read_text()):
-                key = identity(upstream)
-                label = f"{key[0]}/{key[1]}"
-                if key not in docs:
-                    found.append((path, label))
-                    continue
-                found += [(path, f"{label} {p}") for p in removed(upstream, docs[key])]
-        report = [f"{name_of(path)}: {item}" for path, item in found if item not in ALLOWED_REMOVALS]
+            renders = [docs for inputs, docs in self.renders if path.parent in inputs]
+            self.assertTrue(renders, f"{name_of(path)} is not rendered")
+            vendored = documents(path.read_text())
+            for docs in renders:
+                rendered = {identity(d): d for d in docs}
+                for upstream in vendored:
+                    key = identity(upstream)
+                    label = f"{key[0]}/{key[1]}"
+                    if key not in rendered:
+                        found.add((path, label))
+                        continue
+                    found.update((path, f"{label} {p}") for p in removed(upstream, rendered[key]))
+        report = [f"{name_of(path)}: {item}" for path, item in sorted(found) if item not in ALLOWED_REMOVALS]
         self.assertFalse(report, "a patch removes upstream values:\n" + "\n".join(report))
 
 
