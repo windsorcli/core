@@ -58,32 +58,14 @@ config:
   - name: mayastor_pool
     when: talos_common.storage_driver == 'mayastor'
     value:
-<<<<<<< HEAD
-      # name:device pairs, one per worker disk, space-separated for the registrar DaemonSet.
+      # name:device pairs, one per distinct worker disk name (incus includes node disks), space-separated for the registrar DaemonSet.
       devices: >-
-        ${join(map(cluster.workers.disks ?? [], #.name + ':' +
-          (platform == 'incus'
-            ? '/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_' + #.name
-            : #.device) + ' '))}
-=======
-      # name:device pairs, one per distinct worker disk name (incus includes node disks) and one per storage_devices entry on a metal worker with storage, space-separated for the registrar DaemonSet.
-      devices: >-
-        ${join(concat(
-          (platform == 'incus'
-            ? map(uniq(concat(
-                map(cluster.workers.disks ?? [], #.name),
-                flatten(map(
-                  filter(values(cluster.workers.nodes ?? {}), (#.platform ?? cluster.workers.platform ?? '') != 'metal'),
-                  map(#.disks ?? [], #.name))))),
-              # + ':/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_' + # + ' ')
-            : map(cluster.workers.disks ?? [], #.name + ':' + #.device + ' ')),
-          flatten(map(
-            filter(cluster_metal_workers.names,
-              ((cluster.workers.nodes ?? {})[#].storage ?? cluster.workers.storage ?? true) != false),
-            let n = #;
-            map((cluster.workers.nodes ?? {})[n].storage_devices ?? cluster.workers.storage_devices ?? [],
-              n + '-' + string(#index) + ':' + # + ' ')))))}
->>>>>>> d2f0bb0c (fix(incus): Use the disks of each node (#3983))
+        ${join(platform == 'incus'
+          ? map(uniq(concat(
+              map(cluster.workers.disks ?? [], #.name),
+              flatten(map(values(cluster.workers.nodes ?? {}), map(#.disks ?? [], #.name))))),
+            # + ':/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_' + # + ' ')
+          : map(cluster.workers.disks ?? [], #.name + ':' + #.device + ' '))}
 
 # Terraform
 # =============================================================================
