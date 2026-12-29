@@ -27,15 +27,25 @@ jobs:
       contents: read
       id-token: write
       attestations: write
-    services:
-      registry:
-        image: registry:3.0.0@sha256:6c5666b861f3505b116bb9aa9b25175e71210414bd010d92035ff64018f9457e
-        ports:
-          - 5000:5000
     env:
       IMAGE: localhost:5000/windsorcli/core
       TAG: v0.0.0
+      # renovate: datasource=docker depName=registry package=registry
+      REGISTRY_IMAGE: registry:3.0.0@sha256:6c5666b861f3505b116bb9aa9b25175e71210414bd010d92035ff64018f9457e
     steps:
+      # actions/attest refuses a registry without authentication.
+      - name: Start a registry
+        id: registry
+        run: |
+          password=$(openssl rand -hex 16)
+          echo "::add-mask::$password"
+          echo "password=$password" >> "$GITHUB_OUTPUT"
+          mkdir "$RUNNER_TEMP/auth"
+          htpasswd -Bbn "$GITHUB_ACTOR" "$password" > "$RUNNER_TEMP/auth/htpasswd"
+          docker run -d -p 127.0.0.1:5000:5000 -v "$RUNNER_TEMP/auth:/auth:ro" \
+            -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=test \
+            -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd "$REGISTRY_IMAGE"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,7 +69,7 @@ jobs:
           image: ${{ env.IMAGE }}
           tag: ${{ env.TAG }}
           registry: localhost:5000
-          token: unused
+          token: ${{ steps.registry.outputs.password }}
 
       - name: Publish the same release tag again
         id: second
@@ -69,7 +79,7 @@ jobs:
           image: ${{ env.IMAGE }}
           tag: ${{ env.TAG }}
           registry: localhost:5000
-          token: unused
+          token: ${{ steps.registry.outputs.password }}
 
       - name: Check the results
         env:
