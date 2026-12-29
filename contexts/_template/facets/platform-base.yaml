@@ -70,52 +70,7 @@ config:
     value:
       runtime: "${workstation.runtime ?? ''}"
 
-<<<<<<< HEAD
   - name: cluster_nodes_effective
-=======
-  # Platforms that provision VMs and accept bare-metal workers beside them.
-  - name: virtualized_platforms
-    value: ['incus', 'proxmox', 'nutanix', 'vsphere', 'hyperv']
-
-  # Names of the cluster.workers.nodes entries on platform metal, sorted. Empty off a virtualized platform.
-  - name: cluster_metal_workers
-    value:
-      names: >-
-        ${platform in virtualized_platforms
-          ? map(sortBy(filter(toPairs(cluster.workers.nodes ?? {}), (get(#, 1).platform ?? cluster.workers.platform ?? '') == 'metal'),
-              repeat('0', 63 - len(get(#, 0))) + get(#, 0)), get(#, 0))
-          : []}
-
-  # Each storage key wins over its cluster.storage key.
-  - name: storage_effective
-    value:
-      # openebs, or hcloud on hetzner, when neither driver key is set.
-      driver: "${storage.driver ?? cluster.storage.driver ?? (platform == 'hetzner' ? 'hcloud' : 'openebs')}"
-      local_base_path: "${storage.local_base_path ?? cluster.storage.local_base_path ?? '/var/mnt/local'}"
-      # Quota is on outside docker when neither quota key is set.
-      quota: "${storage.quota ?? cluster.storage.quota ?? (platform != 'docker')}"
-      single_storage_type: "${storage.single_storage_type ?? cluster.storage.single_storage_type}"
-
-  # The single, replicated and local StorageClasses of this cluster. Empty when core deploys no CSI driver.
-  - name: storage_class_names
-    value:
-      names: >-
-        ${cluster.driver in ['eks', 'gke'] || platform == 'azure' ? ['single']
-          : cluster.driver != 'talos' ? []
-          : storage_effective.driver == 'hcloud' ? ['single']
-          : storage_effective.driver in ['longhorn', 'mayastor'] ? ['single', 'replicated', 'local']
-          : ['single', 'local']}
-
-  - name: storage_classes
-    value:
-      names: "${storage_class_names.names}"
-      default: "${len(storage_class_names.names) > 0 ? 'single' : ''}"
-      replicated: "${'replicated' in storage_class_names.names}"
-      # replicated for data the app does not replicate itself, on topology ha with a replicated class.
-      app_data: "${topology == 'ha' && 'replicated' in storage_class_names.names ? 'replicated' : ''}"
-
-  - name: cluster_node_counts
->>>>>>> b36b3b0f (fix(storage): Add the single StorageClass on GKE (#4058))
     value:
       controlplanes: "${max(1, cluster.controlplanes.count ?? len(cluster.controlplanes.nodes ?? {}))}"
       # cluster.workers.count, else the size of cluster.workers.nodes. Hetzner defaults to 1 worker.

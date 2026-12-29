@@ -176,14 +176,8 @@ gated on `telemetry-install`.
 
 | Name | Required when | Effect |
 |---|---|---|
-<<<<<<< HEAD
-| `single_storage_type` | `aws-ebs` or `azure-disk` is enabled | Disk type for the cloud `single` StorageClass. Sourced from `cluster.storage.single_storage_type`. AWS values: `gp3` (default), `gp2`, `io1`. Azure values: `StandardSSD_LRS` (default), `Premium_LRS`, `UltraSSD_LRS`. |
+| `single_storage_type` | `aws-ebs`, `azure-disk` or `gcp-pd` is enabled | Disk type for the cloud `single` StorageClass. Sourced from `cluster.storage.single_storage_type`. AWS values: `gp3` (default), `gp2`, `io1`. Azure values: `StandardSSD_LRS` (default), `Premium_LRS`, `UltraSSD_LRS`. GCP values: `pd-balanced` (default), `pd-ssd`, `pd-standard`. |
 | `local_volume_path` | `openebs/dynamic-localpv` is enabled | Host directory the OpenEBS hostpath provisioner allocates from. Sourced from `cluster.storage.local_base_path` (schema default `/var/mnt/local`). The directory must exist on every node before any PVC is created. |
-=======
-| `single_storage_type` | `aws-ebs`, `azure-disk` or `gcp-pd` is enabled | Disk type for the cloud `single` StorageClass. Sourced from `storage.single_storage_type`. AWS values: `gp3` (default), `gp2`, `io1`. Azure values: `StandardSSD_LRS` (default), `Premium_LRS`, `UltraSSD_LRS`. GCP values: `pd-balanced` (default), `pd-ssd`, `pd-standard`. |
-| `local_volume_quota` | `longhorn/local` or `openebs/dynamic-localpv` is enabled | Whether the hostpath classes set `XFSQuota` to enforce each PVC's requested size. Sourced from `storage.quota`. |
-| `local_volume_path` | `longhorn/local` or `openebs/dynamic-localpv` is enabled | Host directory the OpenEBS hostpath provisioner allocates from. Sourced from `storage.local_base_path` (default `/var/mnt/local`). The directory must exist on every node before any PVC is created. |
->>>>>>> b36b3b0f (fix(storage): Add the single StorageClass on GKE (#4058))
 
 ## Components
 

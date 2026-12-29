@@ -990,7 +990,7 @@ cases:
         - name: database
         - name: crossplane-identity
 
-  - name: composes database on gcp without a csi-install dependency
+  - name: composes database on gcp
     values:
       platform: gcp
       gcp:

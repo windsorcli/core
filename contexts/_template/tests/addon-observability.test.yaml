@@ -569,7 +569,7 @@ cases:
       flux:
         - name: observability
 
-  - name: composes observability on gcp without a csi-install dependency
+  - name: composes observability on gcp
     values:
       platform: gcp
       gcp:
@@ -585,7 +585,7 @@ cases:
       flux:
         - name: observability
 
-  - name: composes elasticsearch on gcp without a csi-install dependency
+  - name: composes elasticsearch on gcp
     values:
       platform: gcp
       gcp:
