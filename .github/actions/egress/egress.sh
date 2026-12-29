@@ -153,7 +153,7 @@ test_block() {
 }
 
 block() {
-  local network="${EGRESS_NETWORK:-}" networks cidr bridge dns source path cgroups
+  local network="${EGRESS_NETWORK:-}" networks cidr bridge gateway dns source path cgroups
 
   if [ -n "$(ip -6 route show default)" ]; then
     die "The host has an IPv6 default route, and the block covers only IPv4"
@@ -168,6 +168,8 @@ block() {
   bridge="$(docker network inspect "$network" -f '{{index .Options "com.docker.network.bridge.name"}}')"
   bridge="${bridge:-br-$(docker network inspect "$network" -f '{{slice .Id 0 12}}')}"
   dns="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$network\").IPAddress}}" "$DNS_CONTAINER")"
+  gateway="$(ip -4 -o addr show dev "$bridge" primary | awk '{sub("/.*", "", $4); print $4; exit}')"
+  [ -n "$gateway" ] || die "$bridge has no IPv4 address"
   cgroups="$(daemon_cgroups)"
   [ -n "$cgroups" ] || die "No Docker daemon runs on this host"
 
@@ -176,7 +178,8 @@ block() {
   sudo truncate -s 0 "$DNS_LOG"
   echo "$dns" | sudo tee "$STATE/dns" > /dev/null
   sudo systemd-run --quiet --collect --unit "$DNS_UNIT" /usr/bin/python3 -I "$HERE/dns.py" \
-    "$dns" "$DNS_LOG" "nodes=${DNS_PORT[nodes]}" "steps=${DNS_PORT[steps]}" "docker=${DNS_PORT[docker]}"
+    "$dns" "$DNS_LOG" "nodes=$gateway:${DNS_PORT[nodes]}" "steps=127.0.0.1:${DNS_PORT[steps]}" \
+    "docker=127.0.0.1:${DNS_PORT[docker]}"
 
   for source in "${SOURCES[@]}"; do
     fill_chain "$source" "$cidr"
@@ -207,6 +210,9 @@ block() {
   echo "$TAG: start" | sudo tee /dev/kmsg > /dev/null
 
   if [[ " ${SOURCES[*]} " == *" steps "* ]]; then
+    if [ "${BASH_ENV:-}" != "$HERE/enter.sh" ]; then
+      echo "EGRESS_BASH_ENV=${BASH_ENV:-}" >> "${GITHUB_ENV:-/dev/null}"
+    fi
     echo "BASH_ENV=$HERE/enter.sh" >> "${GITHUB_ENV:-/dev/null}"
   fi
   echo "Blocked the outside route of: ${SOURCES[*]}. The nodes are on $network."
@@ -240,7 +246,9 @@ check() {
 
   (test_block "$(cat "$STATE/dns")") || failed=1
   unblock
-  echo "BASH_ENV=" >> "${GITHUB_ENV:-/dev/null}"
+  if [[ " ${SOURCES[*]} " == *" steps "* ]]; then
+    echo "BASH_ENV=${EGRESS_BASH_ENV:-}" >> "${GITHUB_ENV:-/dev/null}"
+  fi
   exit "$failed"
 }
 

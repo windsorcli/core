@@ -55,6 +55,25 @@ round() {
   echo "ok: $title"
 }
 
+# Requires the BASH_ENV of the job to apply during the block and after it.
+keep_bash_env() {
+  local prior vars got
+  prior="$(mktemp)"
+  vars="$(mktemp)"
+  echo "PRIOR=kept" > "$prior"
+  BASH_ENV="$prior" GITHUB_ENV="$vars" "$HERE/egress.sh" block
+  # shellcheck disable=SC1090,SC2016
+  got="$(set -a; . "$vars"; bash -c 'echo "$PRIOR $(cat /proc/self/cgroup)"')"
+  # shellcheck source=/dev/null
+  (set -a; . "$vars"; GITHUB_ENV="$vars" "$HERE/egress.sh" check)
+  if [ "$got" != "kept 0::/windsor-egress" ] || [ "$(tail -1 "$vars")" != "BASH_ENV=$prior" ]; then
+    echo "::error::The block does not keep the BASH_ENV of the job: $got"
+    exit 1
+  fi
+  echo "ok: The block keeps the BASH_ENV of the job"
+}
+
+keep_bash_env
 round pass "Nothing outside" node nslookup "$DNS_CONTAINER"
 round "nodes: [1-9][0-9]* outside connections" "A node connects to an address" node nc -z -w 5 "$ADDRESS" 443
 round "nodes: 0 outside connections, [1-9]" "A node asks for a name" node nslookup "$NAME"

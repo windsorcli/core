@@ -1,6 +1,6 @@
 """Counts the DNS names that a site does not know.
 
-Usage: dns.py <site DNS address> <log file> <source>=<port>...
+Usage: dns.py <site DNS address> <log file> <source>=<address>:<port>...
 
 Each port gets the redirected UDP queries of one source. A query from the site
 DNS server is for a name that the server does not know: log it and answer
@@ -92,10 +92,11 @@ def main():
     log = open(path, "a", buffering=1, encoding="ascii")
     threads = []
     for listener in listeners:
-        source, port = listener.split("=")
+        source, endpoint = listener.split("=")
+        address, port = endpoint.split(":")
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sock.setsockopt(socket.IPPROTO_IP, socket.IP_PKTINFO, 1)
-        sock.bind(("0.0.0.0", int(port)))
+        sock.bind((address, int(port)))
         threads.append(threading.Thread(target=serve, args=(sock, site, log, source)))
         threads[-1].start()
     for thread in threads:
