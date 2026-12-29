@@ -31,6 +31,16 @@ tasks:
     cmds:
       - scripts/talos-images.sh --verify
 
+  talos:pins:
+    desc: Regenerate the pinned images that build a Talos machine image
+    cmds:
+      - scripts/talos-pins.sh
+
+  talos:pins:check:
+    desc: Verify the Talos imager pins match the pinned Talos version (CI guard)
+    cmds:
+      - scripts/talos-pins.sh --check
+
   talos:schematics:
     desc: Register the Talos extension lists of the facets with the Image Factory
     cmds:
