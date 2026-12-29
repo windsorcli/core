@@ -27,9 +27,9 @@ spec:
         operations: [CREATE, UPDATE]
         resources: [pods]
   matchConditions:
-    # Controllers remove finalizers with an update.
-    - name: not-deleting
-      expression: "!has(object.metadata.deletionTimestamp)"
+    # Skips updates that leave the spec of a deleted object unchanged.
+    - name: not-finalizing
+      expression: "!has(object.metadata.deletionTimestamp) || object.spec != oldObject.spec"
     - name: managed-namespace
       expression: >-
         object.metadata.namespace.startsWith('system-') ||

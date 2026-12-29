@@ -23,9 +23,9 @@ spec:
         operations: [CREATE, UPDATE]
         resources: [helmrepositories, ocirepositories]
   matchConditions:
-    # Flux removes its finalizer with an update.
-    - name: not-deleting
-      expression: "!has(object.metadata.deletionTimestamp)"
+    # Skips updates that leave the spec of a deleted object unchanged.
+    - name: not-finalizing
+      expression: "!has(object.metadata.deletionTimestamp) || object.spec != oldObject.spec"
     # An OCIRepository is a chart source only when it selects the Helm chart layer.
     - name: chart-source
       expression: >-

@@ -199,6 +199,8 @@ spec:
         - script:
             content: |
               kubectl delete pod unpinned -n e2e-deleting --wait=false &&
+              ! out=$(kubectl set image pod/unpinned unpinned=registry.invalid/other:1 -n e2e-deleting --dry-run=server 2>&1) &&
+              echo "$out" | grep 'SHA256 digest' &&
               kubectl patch pod unpinned -n e2e-deleting --type=merge -p '{"metadata":{"finalizers":null}}'
         - error:
             resource:
@@ -317,6 +319,18 @@ spec:
               apiVersion: source.toolkit.fluxcd.io/v1
               kind: OCIRepository
               name: vendor
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+              - name: VENDOR
+                value: ($vendor)
+            content: |
+              kubectl patch ocirepository live -n "$NAMESPACE" --type=json -p '[{"op":"add","path":"/metadata/finalizers/-","value":"e2e.windsorcli.dev/hold"}]' &&
+              kubectl delete ocirepository live -n "$NAMESPACE" --wait=false &&
+              ! out=$(kubectl patch ocirepository live -n "$NAMESPACE" --type=merge -p "{\"spec\":{\"url\":\"$VENDOR\"}}" --dry-run=server 2>&1) &&
+              echo "$out" | grep 'which is not under' &&
+              kubectl patch ocirepository live -n "$NAMESPACE" --type=merge -p '{"metadata":{"finalizers":null}}'
       catch:
         - describe:
             apiVersion: kustomize.toolkit.fluxcd.io/v1
