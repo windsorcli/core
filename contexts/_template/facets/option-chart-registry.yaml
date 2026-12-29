@@ -15,6 +15,10 @@ requires:
     message: charts.username and charts.password need charts.registry.
   - when: (charts.username ?? '') != '' && chart_registry_insecure == true
     message: charts.username and charts.password need a charts.registry that serves HTTPS.
+  - when: (charts.username ?? '') == '' && chart_registry_login.incomplete == true
+    message: The username and password of an entry in registries must be set together.
+  - when: (charts.username ?? '') == '' && chart_registry_login.conflict == true
+    message: Entries in registries with the same endpoint host need the same username and password.
 
 # Config
 # =============================================================================
@@ -23,8 +27,28 @@ config:
   - name: chart_registry_auth
     value:
       host: "${split(trimPrefix(chart_registry, 'oci://'), '/')[0]}"
-      login: "${(charts.username ?? '') != ''}"
       ca: "${chart_registry_insecure == true ? '' : join(pki.trusted_cas ?? [], \"\\n\")}"
+
+  # Sorted keys of the registries entries with a login and an HTTPS endpoint on the charts.registry host and port.
+  - name: chart_registry_entries
+    value: >-
+      ${chart_registry_insecure == true ? [] : sort(filter(
+        keys(registries ?? {}),
+        let entry = registries[#];
+        split(trimPrefix(entry.endpoint ?? '', 'https://'), '/')[0] == chart_registry_auth.host
+          && ((entry.username ?? '') != '' || (entry.password ?? '') != '')
+      ))}
+
+  - name: chart_registry_login
+    value:
+      # The config path of the login: charts when charts.username is set, else the first chart_registry_entries key.
+      path: >-
+        ${(charts.username ?? '') != '' ? 'charts'
+          : len(chart_registry_entries) > 0 ? 'registries["' + chart_registry_entries[0] + '"]' : ''}
+      # True when an entry in chart_registry_entries has only one of username and password.
+      incomplete: "${any(chart_registry_entries, (registries[#].username ?? '') == '' || (registries[#].password ?? '') == '')}"
+      # True when the entries in chart_registry_entries have more than one login.
+      conflict: "${len(uniq(map(chart_registry_entries, (registries[#].username ?? '') + ' ' + (registries[#].password ?? '')))) > 1}"
 
   # Maps each chart namespace to its Secrets: a registry login and a CA bundle, each only when set.
   - name: chart_registry_secrets
@@ -38,12 +62,12 @@ config:
         ],
         let ns = #;
         [ns, fromPairs(concat(
-          chart_registry_auth.login ? [['chart-registry-login', {
+          chart_registry_login.path != '' ? [['chart-registry-login', {
             'namespaces': [ns],
             'data': {
               'docker-server': 'chart_registry_auth.host',
-              'docker-username': 'charts.username',
-              'docker-password': 'charts.password'
+              'docker-username': chart_registry_login.path + '.username',
+              'docker-password': chart_registry_login.path + '.password'
             }
           }]] : [],
           chart_registry_auth.ca != '' ? [['chart-registry-ca', {
@@ -57,7 +81,7 @@ config:
 # =============================================================================
 substitutions:
   # The service account whose pull Secret logs Flux in. Unset, an OCIRepository pulls without a login.
-  chart_registry_service_account: "${chart_registry_auth.login ? 'chart-registry' : ''}"
+  chart_registry_service_account: "${chart_registry_login.path != '' ? 'chart-registry' : ''}"
 
   # The Secret that holds the pki.trusted_cas bundle. Unset, Flux trusts the public roots alone.
   chart_registry_ca_secret: "${chart_registry_auth.ca != '' ? 'chart-registry-ca' : ''}"

@@ -1916,7 +1916,7 @@ properties:
         description: OCI registry, with optional oci:// or http:// scheme, port, and path, that all Helm charts pull from (e.g. registry.example.com/windsor serves oci://registry.example.com/windsor/kyverno). The http:// scheme names a plain-HTTP registry. Unset or empty pulls each chart from its vendor.
       username:
         type: string
-        description: Username of the Flux chart sources for charts.registry. Set together with password.
+        description: Username of the Flux chart sources for charts.registry. Set together with password. Unset, Flux uses the login of the registries entry whose HTTPS endpoint has the same host and port.
       password:
         type: string
         sensitive: true
