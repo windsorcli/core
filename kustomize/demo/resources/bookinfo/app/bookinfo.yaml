@@ -73,7 +73,7 @@ spec:
       containers:
       - name: details
         # artifact: type=image name=docker.io/istio/examples-bookinfo-details-v1
-        image: docker.io/istio/examples-bookinfo-details-v1:1.20.3
+        image: docker.io/istio/examples-bookinfo-details-v1:1.20.3@sha256:a49731e1fc05d7c24a4103709f41d64180bed989b251625f4c31ba63022e303b
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 9080
@@ -125,7 +125,7 @@ spec:
       containers:
       - name: ratings
         # artifact: type=image name=docker.io/istio/examples-bookinfo-ratings-v1
-        image: docker.io/istio/examples-bookinfo-ratings-v1:1.20.3
+        image: docker.io/istio/examples-bookinfo-ratings-v1:1.20.3@sha256:aad8f7bb46664704eecd92d9ebe8563e3e41571e2301f593cc521301b14ae51d
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 9080
@@ -177,7 +177,7 @@ spec:
       containers:
       - name: reviews
         # artifact: type=image name=docker.io/istio/examples-bookinfo-reviews-v1
-        image: docker.io/istio/examples-bookinfo-reviews-v1:1.20.3
+        image: docker.io/istio/examples-bookinfo-reviews-v1:1.20.3@sha256:e2efe32bf087dcd35c397fc6766c0bdcbae77855df7919377bcf047e1a6ded12
         imagePullPolicy: IfNotPresent
         env:
         - name: LOG_DIR
@@ -218,7 +218,7 @@ spec:
       containers:
       - name: reviews
         # artifact: type=image name=docker.io/istio/examples-bookinfo-reviews-v2
-        image: docker.io/istio/examples-bookinfo-reviews-v2:1.20.3
+        image: docker.io/istio/examples-bookinfo-reviews-v2:1.20.3@sha256:09b92ca16738b5bded2ae66ba0a4b21d32e86d8b6ddb34331abfe1179d8c6298
         imagePullPolicy: IfNotPresent
         env:
         - name: LOG_DIR
@@ -259,7 +259,7 @@ spec:
       containers:
       - name: reviews
         # artifact: type=image name=docker.io/istio/examples-bookinfo-reviews-v3
-        image: docker.io/istio/examples-bookinfo-reviews-v3:1.20.3
+        image: docker.io/istio/examples-bookinfo-reviews-v3:1.20.3@sha256:3b3415c5e7cc7cef3ad1741fa595f2f26627bddf2117dcee1429fa2a422df1b7
         imagePullPolicy: IfNotPresent
         env:
         - name: LOG_DIR
@@ -328,7 +328,7 @@ spec:
       containers:
       - name: productpage
         # artifact: type=image name=docker.io/istio/examples-bookinfo-productpage-v1
-        image: docker.io/istio/examples-bookinfo-productpage-v1:1.20.3
+        image: docker.io/istio/examples-bookinfo-productpage-v1:1.20.3@sha256:1e339866b782d22b063539d19c87b4682291c889e67c3d4abdea947bef917958
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 9080
