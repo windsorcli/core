@@ -63,39 +63,25 @@ tasks:
       - cmd: source .venv/bin/activate && checkov -d {{.CLI_ARGS | default "terraform/"}} 2>/dev/null
 
   test:
-    desc: Run all tests (Terraform, Blueprint, Prometheus rules, Composition functions, Grafana plugins, and device plugin)
+    desc: Run all tests (Terraform, Blueprint, and unit)
     silent: true
     cmds:
       - task: test:terraform
       - task: test:blueprint
-      - task: test:prometheus-rules
-      - task: test:composition-functions
-      - task: test:grafana-plugins
-      - task: test:device-plugin
+      - task: test:unit
 
-  test:prometheus-rules:
-    desc: Unit-test PrometheusRule alerting rules via promtool
+  test:unit:
+    desc: Run the promtool rule tests, Python tests, and Grafana plugin checks
     silent: true
+    vars:
+      PYTHON_TESTS:
+        sh: find kustomize -name '*.test.py' ! -name composition.test.py ! -name watch-operation.test.py
     cmds:
       - scripts/test-prometheus-rules.sh
-
-  test:grafana-plugins:
-    desc: Test the Grafana plugin checksum and reference script and the Grafana plugin settings
-    silent: true
-    cmds:
-      - scripts/test-grafana-plugins.sh
-
-  test:composition-functions:
-    desc: Unit-test embedded Crossplane Composition Python functions
-    silent: true
-    cmds:
       - scripts/test-composition-functions.sh
-
-  test:device-plugin:
-    desc: Test the rendered Intel GPU plugin DaemonSet
-    silent: true
-    cmds:
-      - python3 kustomize/devices/install/intel-gpu-plugin/daemonset.test.py
+      - scripts/test-grafana-plugins.sh
+      - for: { var: PYTHON_TESTS }
+        cmd: python3 {{.ITEM}}
 
   test:terraform:
     desc: Run Terraform tests (all or specific module)
