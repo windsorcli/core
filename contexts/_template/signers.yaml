@@ -29,7 +29,9 @@ signers:
     signed: false
 
   - prefix: docker.io/coredns/coredns
-    signed: false
+    identity: krel-trust@k8s-releng-prod.iam.gserviceaccount.com
+    issuer: https://accounts.google.com
+    signatures: registry.k8s.io/coredns/coredns
 
   - prefix: docker.io/curlimages/curl
     key: |
@@ -79,6 +81,37 @@ signers:
 
   - prefix: docker.io/longhornio/
     signed: false
+
+  # SUSE signs its mirror of each Longhorn image listed here.
+  - prefix: docker.io/longhornio/backing-image-manager
+    identity: https://github.com/rancher/artifact-mirror/.github/workflows/sign-images.yml@refs/heads/master
+    issuer: https://token.actions.githubusercontent.com
+    signatures: registry.rancher.com/rancher/mirrored-longhornio-backing-image-manager
+
+  - prefix: docker.io/longhornio/longhorn-engine
+    identity: https://github.com/rancher/artifact-mirror/.github/workflows/sign-images.yml@refs/heads/master
+    issuer: https://token.actions.githubusercontent.com
+    signatures: registry.rancher.com/rancher/mirrored-longhornio-longhorn-engine
+
+  - prefix: docker.io/longhornio/longhorn-instance-manager
+    identity: https://github.com/rancher/artifact-mirror/.github/workflows/sign-images.yml@refs/heads/master
+    issuer: https://token.actions.githubusercontent.com
+    signatures: registry.rancher.com/rancher/mirrored-longhornio-longhorn-instance-manager
+
+  - prefix: docker.io/longhornio/longhorn-manager
+    identity: https://github.com/rancher/artifact-mirror/.github/workflows/sign-images.yml@refs/heads/master
+    issuer: https://token.actions.githubusercontent.com
+    signatures: registry.rancher.com/rancher/mirrored-longhornio-longhorn-manager
+
+  - prefix: docker.io/longhornio/longhorn-share-manager
+    identity: https://github.com/rancher/artifact-mirror/.github/workflows/sign-images.yml@refs/heads/master
+    issuer: https://token.actions.githubusercontent.com
+    signatures: registry.rancher.com/rancher/mirrored-longhornio-longhorn-share-manager
+
+  - prefix: docker.io/longhornio/longhorn-ui
+    identity: https://github.com/rancher/artifact-mirror/.github/workflows/sign-images.yml@refs/heads/master
+    issuer: https://token.actions.githubusercontent.com
+    signatures: registry.rancher.com/rancher/mirrored-longhornio-longhorn-ui
 
   - prefix: docker.io/openebs/
     signed: false
