@@ -58,12 +58,14 @@ config:
   - name: mayastor_pool
     when: talos_common.storage_driver == 'mayastor'
     value:
-      # name:device pairs, one per worker disk, space-separated for the registrar DaemonSet.
+      # name:device pairs, one per distinct worker disk name (incus includes node disks), space-separated for the registrar DaemonSet.
       devices: >-
-        ${join(map(cluster.workers.disks ?? [], #.name + ':' +
-          (platform == 'incus'
-            ? '/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_' + #.name
-            : #.device) + ' '))}
+        ${join(platform == 'incus'
+          ? map(uniq(concat(
+              map(cluster.workers.disks ?? [], #.name),
+              flatten(map(values(cluster.workers.nodes ?? {}), map(#.disks ?? [], #.name))))),
+            # + ':/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_incus_' + # + ' ')
+          : map(cluster.workers.disks ?? [], #.name + ':' + #.device + ' '))}
 
 # Terraform
 # =============================================================================
