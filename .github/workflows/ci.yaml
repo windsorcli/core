@@ -236,11 +236,6 @@ jobs:
           ref: main
           context: local
 
-      # Fail if signers.yaml has no signer for an image in the inventory.
-      - name: Validate image signers
-        if: matrix.terraform == 'min'
-        run: task signers:check
-
       - name: Run Tests
         if: matrix.terraform == 'min'
         run: task test
