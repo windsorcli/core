@@ -1,0 +1,17 @@
+cases:
+  - name: controller values are accepted
+    values:
+      platform: none
+      controller:
+        enabled: true
+        drift:
+          action: Repair
+    expect: {}
+
+  - name: unknown controller drift action fails
+    values:
+      platform: none
+      controller:
+        drift:
+          action: Ignore
+    expectError: true

@@ -1885,6 +1885,27 @@ properties:
         description: Override the CPU/memory-derived Flux controller --concurrent value. For constrained hosts (e.g. CI runners) where the control-plane container's quota is a small slice of the whole host, not just of a roomy dev machine.
     additionalProperties: false
 
+  controller:
+    type: object
+    description: Controller that applies the blueprint from inside the cluster.
+    properties:
+      enabled:
+        type: boolean
+        default: false
+        description: Install the controller.
+      drift:
+        type: object
+        properties:
+          action:
+            type: string
+            enum:
+              - Report
+              - Repair
+            default: Report
+            description: What the controller does about drift. Report records it, and Repair applies the blueprint again.
+        additionalProperties: false
+    additionalProperties: false
+
   # Helm chart sources
   charts:
     type: object
