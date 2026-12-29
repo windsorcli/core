@@ -63,7 +63,7 @@ tasks:
       - cmd: source .venv/bin/activate && checkov -d {{.CLI_ARGS | default "terraform/"}} 2>/dev/null
 
   test:
-    desc: Run all tests (Terraform, Blueprint, Prometheus rules, Composition functions, and Grafana plugins)
+    desc: Run all tests (Terraform, Blueprint, Prometheus rules, Composition functions, Grafana plugins, and device plugin)
     silent: true
     cmds:
       - task: test:terraform
@@ -71,6 +71,7 @@ tasks:
       - task: test:prometheus-rules
       - task: test:composition-functions
       - task: test:grafana-plugins
+      - task: test:device-plugin
 
   test:prometheus-rules:
     desc: Unit-test PrometheusRule alerting rules via promtool
@@ -89,6 +90,12 @@ tasks:
     silent: true
     cmds:
       - scripts/test-composition-functions.sh
+
+  test:device-plugin:
+    desc: Test the rendered Intel GPU plugin DaemonSet
+    silent: true
+    cmds:
+      - python3 kustomize/devices/install/intel-gpu-plugin/daemonset.test.py
 
   test:terraform:
     desc: Run Terraform tests (all or specific module)
