@@ -1,11 +1,11 @@
 ---
 title: Cilium
-description: Out-of-band Cilium bootstrap for Talos clusters.
+description: Cilium bootstrap for EKS clusters.
 ---
 
-Installs Cilium directly via Helm against the Talos API before Flux exists,
-so Pods can network during cluster bring-up. `kustomize/cni/` adopts the
-running release afterward and takes over day-2 changes.
+Installs Cilium with Helm before Flux exists, so Pods can network during
+cluster bring-up. `kustomize/cni/` adopts the running release afterward
+and applies later changes.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements

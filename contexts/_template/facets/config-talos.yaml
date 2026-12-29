@@ -135,11 +135,19 @@ config:
           name: kubelet-csr-approver
           contents: "${replace(file('../manifests/kubelet-csr-approver.yaml'), 'replicas: 2', 'replicas: ' + string(talos_common.cert_rotation.approver_replicas))}"
 
+      # Cilium with the settings of the cni-install HelmRelease on Talos, which takes ownership of it.
+      cilium:
+        # Two operator replicas unless topology is single-node.
+        operator_replicas: "${topology == 'single-node' ? 1 : 2}"
+        manifest:
+          name: cilium
+          contents: "${replace(file('../manifests/cilium.yaml'), 'replicas: 2', 'replicas: ' + string(talos_common.cilium.operator_replicas))}"
+
       # Talos machine patch for every node. Platform facets add keys to it.
       common_patch:
         cluster:
           allowSchedulingOnControlPlanes: ${talos_common.allowSchedulingOnControlPlanes}
-          inlineManifests: ${[talos_common.cert_rotation.approver_manifest]}
+          inlineManifests: "${concat([talos_common.cert_rotation.approver_manifest], cluster.cni.driver == 'cilium' ? [talos_common.cilium.manifest] : [])}"
           discovery:
             enabled: false
         machine:

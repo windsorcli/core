@@ -1,21 +1,18 @@
 ---
 title: CNI
-description: Out-of-band Cilium bootstrap for Talos clusters before Flux.
+description: Cilium bootstrap for EKS clusters before Flux.
 stack_name: CNI
 stack_backing: Cilium bootstrap
 ---
 
-The cni category has one driver, `cilium`, which only runs when
-`cluster.driver: talos` and `cluster.cni.driver: cilium`. Managed
-clusters bring their own CNI (VPC CNI on EKS, in-box Cilium on AKS),
-so this category doesn't run for them. Talos with the default
-`flannel` driver also skips it.
+The cni category has one driver, `cilium`, which runs when
+`cluster.driver: eks` and `cluster.cni.driver: cilium`. Talos clusters
+skip it because Talos creates Cilium from an inline manifest in the
+machine config.
 
-The module exists because Talos starts with `kubeProxyReplacement:
-true` and no built-in CNI when Cilium is chosen, and Flux can't
-reconcile until Pods can network. So this module installs Cilium
-directly via Helm against the Talos API. Flux then adopts the running
-release through `kustomize/cni/` so day-2 changes flow through GitOps.
+Flux can't reconcile until Pods can network, so this module installs
+Cilium with Helm before Flux starts. Flux then adopts the running
+release through `kustomize/cni/` and applies later changes.
 
 ## Recipe
 
@@ -34,16 +31,16 @@ flowchart LR
   flux[Flux helm-controller]
   kCni[kustomize/cni/]
 
-  tf -.installs via Talos API.-> hr
+  tf -.installs.-> cilium
   hr --> cilium
   flux ==adopts==> hr
   kCni --> flux
 ```
 
 ```yaml
-platform: metal     # or hyperv, proxmox, incus, docker
+platform: aws
 cluster:
-  driver: talos
+  driver: eks
   cni:
     driver: cilium
 ```
@@ -55,24 +52,16 @@ substitutions rather than through this module.
 
 ## Operations
 
-If the module runs but Cilium pods crash on Talos, the `cilium/talos`
-kustomize component (the capabilities patch) hasn't been applied yet.
-The terraform module only installs the base release; Talos-specific
-patches live in `kustomize/cni/cilium/talos/`.
-
 If `windsor apply` flaps Cilium replica counts, the
 Terraform-installed release and the Flux-adopted HelmRelease are
-computing `operator_replicas` from different sources. Both have to
+computing `operator_replicas` from different sources. Both MUST
 derive from `topology`.
-
-Leaving `cluster.cni.driver` unset (or `flannel`) skips this module
-entirely. Flannel is the Talos built-in and needs no bootstrap.
 
 <!-- BEGIN_TERRAFORM_MODULES -->
 
 ## Modules
 
-- [cilium](cilium/) — Out-of-band Cilium bootstrap for Talos clusters.
+- [cilium](cilium/) — Cilium bootstrap for EKS clusters.
 <!-- END_TERRAFORM_MODULES -->
 
 ## See also

@@ -28,8 +28,8 @@ layer. Links from there land here.
 | [cluster/gcp-gke](cluster/gcp-gke/) | Managed Kubernetes control plane on GCP. |
 | [cluster/talos](cluster/talos/) | Self-hosted Kubernetes control plane via the Talos API. |
 | [cluster/talos/extensions](cluster/talos/extensions/) | Talos image build with system extensions. |
-| [cni](cni/) | Out-of-band Cilium bootstrap for Talos clusters before Flux. |
-| [cni/cilium](cni/cilium/) | Out-of-band Cilium bootstrap for Talos clusters. |
+| [cni](cni/) | Cilium bootstrap for EKS clusters before Flux. |
+| [cni/cilium](cni/cilium/) | Cilium bootstrap for EKS clusters. |
 | [compute](compute/) | Talos compute substrate across Docker, Hyper-V, Incus, Nutanix AHV, and Proxmox VE. |
 | [compute/aws-ec2](compute/aws-ec2/) | Launches Talos Linux nodes on EC2 for the aws platform when the cluster driver is talos. |
 | [compute/docker](compute/docker/) | Talos containers on Docker. |

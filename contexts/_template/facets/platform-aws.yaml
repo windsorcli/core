@@ -182,7 +182,7 @@ terraform:
     destroy: false
 
   - name: cni
-    when: "cluster.cni.driver == 'cilium'"
+    when: "cluster.driver == 'eks' && cluster.cni.driver == 'cilium'"
     path: cni/cilium
     dependsOn:
       - cluster
@@ -237,7 +237,7 @@ terraform:
     path: gitops/flux
     dependsOn:
       - cluster
-      - "${cluster.cni.driver == 'cilium' ? 'cni' : ''}"
+      - "${cluster.driver == 'eks' && cluster.cni.driver == 'cilium' ? 'cni' : ''}"
     inputs:
       # On Talos, half the smaller of control plane CPU and memory, clamped to 4-10. 5 on EKS.
       concurrency: "${cluster.driver == 'talos' ? max(4, min(floor(cluster_resources_effective.controlplanes.cpu / 2), floor(cluster_resources_effective.controlplanes.memory / 2), 10)) : 5}"

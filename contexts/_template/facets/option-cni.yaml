@@ -6,34 +6,6 @@ metadata:
 
 when: cluster.cni.driver == 'cilium' && (cluster.enabled ?? true)
 
-# Terraform
-# =============================================================================
-# Flux requires pod networking, so Terraform bootstraps Cilium through the Talos API.
-# Flux adopts the same HelmRelease below.
-terraform:
-
-  - name: cni
-    when: "talos_provisioned"
-    path: cni/cilium
-    dependsOn:
-      - cluster
-    inputs:
-      # Talos KubePrism, the node-local API load balancer.
-      k8s_service_host: localhost
-      k8s_service_port: 7445
-      # Talos forbids privileged pods and mounts cgroups at init.
-      privileged: false
-      cgroup_auto_mount: false
-      # Matches the Flux HelmRelease's operator_replicas, so re-applies don't flap.
-      operator_replicas: "${topology == 'single-node' ? 1 : 2}"
-      chart_repository: "${terraform_chart_registry != '' ? terraform_chart_registry : null}"
-
-  - name: gitops
-    when: "talos_provisioned"
-    path: gitops/flux
-    dependsOn:
-      - cni
-
 # Flux
 # =============================================================================
 flux:
@@ -52,7 +24,7 @@ flux:
         dependsOn:
           - cni-install
 
-  # Flux adoption of the bootstrapped Cilium HelmRelease, in a Talos and an EKS variant.
+  # The Cilium HelmRelease takes ownership of the bootstrapped Cilium, in a Talos and an EKS variant.
 
   # Talos: cilium/talos sets the Talos security context and cgroup settings, with the API on
   # KubePrism at localhost:7445.

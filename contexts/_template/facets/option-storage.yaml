@@ -87,14 +87,12 @@ config:
 # Talos extensions for the storage driver and devices.gpu.drivers.
 terraform:
 
-  # Applies the extensions in talos_common.extensions. Waits on cni with Cilium, since both write
-  # Talos machine config.
+  # Applies the extensions in talos_common.extensions.
   - name: cluster-extensions
     when: "len(talos_common.extensions ?? []) > 0 && cluster_provisioned"
     path: cluster/talos/extensions
     dependsOn:
       - cluster
-      - "${cluster.cni.driver == 'cilium' ? 'cni' : ''}"
     parallelism: 1
     inputs:
       talos_version: ${talos.talos_version}

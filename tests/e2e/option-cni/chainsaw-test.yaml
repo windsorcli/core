@@ -25,6 +25,10 @@ spec:
               metadata:
                 name: cilium
                 namespace: kube-system
+                # Set by the Flux helm-controller on the objects of its release.
+                labels:
+                  helm.toolkit.fluxcd.io/name: cilium
+                  helm.toolkit.fluxcd.io/namespace: system-cni
               status:
                 (numberReady == desiredNumberScheduled): true
                 (numberReady >= `1`): true
@@ -35,6 +39,11 @@ spec:
               metadata:
                 name: cilium-operator
                 namespace: kube-system
+              spec:
+                template:
+                  metadata:
+                    # Set when the operator restarts on a cilium-config change.
+                    (annotations."cilium.io/cilium-configmap-checksum" != null): true
               status:
                 (availableReplicas >= `1`): true
       catch:

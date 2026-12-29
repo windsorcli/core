@@ -63,20 +63,10 @@ cases:
             cluster_endpoint: https://10.5.0.10:6443
             cluster_name: talos
             volume_quota: true
-        - name: cni
-          path: cni/cilium
-          dependsOn:
-            - cluster
-          inputs:
-            k8s_service_host: localhost
-            k8s_service_port: 7445
-            privileged: false
-            cgroup_auto_mount: false
         - name: gitops
           path: gitops/flux
           dependsOn:
             - cluster
-            - cni
           destroy: false
           inputs:
             concurrency: 4
@@ -314,7 +304,7 @@ cases:
         - name: cluster-extensions
           path: cluster/talos/extensions
           dependsOn:
-            - cni
+            - cluster
           parallelism: 1
           inputs:
             extensions:

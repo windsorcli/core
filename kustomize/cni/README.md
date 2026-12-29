@@ -1,6 +1,6 @@
 ---
 title: CNI add-on
-description: Cilium as the cluster CNI, bootstrapped via Terraform and adopted by Flux.
+description: Cilium as the cluster CNI, bootstrapped by Talos and adopted by Flux.
 ---
 
 # CNI
@@ -13,7 +13,7 @@ entirely when `cluster.cni.driver` is not `cilium`.
 
 ```mermaid
 flowchart LR
-  tf[Terraform<br/>cni/cilium]
+  talos[Talos<br/>inline manifest]
   flux[Flux helm-controller]
 
   subgraph systemcni[system-cni]
@@ -26,18 +26,22 @@ flowchart LR
     hubble[Hubble Relay + UI]
   end
 
-  tf -.bootstrap.-> helmrel
-  flux ==adopt==> helmrel
+  talos -.bootstrap.-> agent
+  talos -.bootstrap.-> operator
+  flux ==reconcile==> helmrel
   helmrel --> agent
   helmrel --> operator
   helmrel --> hubble
 ```
 
-The pattern is bootstrap-then-adopt. Terraform installs Cilium first
-via the Talos API, because Flux can't reconcile until pod networking
-is up. Flux then adopts the running HelmRelease so day-2 changes flow
-through GitOps. The HelmRelease CR lives in `system-cni`, and the
-Cilium workloads deploy into `kube-system` per upstream convention.
+Flux can't reconcile until pod networking is up, so Talos creates
+Cilium at cluster bootstrap from an inline manifest in the machine
+config. The Flux HelmRelease then takes ownership of those objects and
+applies every later change, including version upgrades. The HelmRelease
+CR lives in `system-cni`, and the Cilium workloads deploy into
+`kube-system` per upstream convention.
+
+On EKS, the `cni/cilium` Terraform module bootstraps Cilium instead.
 
 ## Recipes
 
@@ -103,8 +107,8 @@ If `HelmRelease/cilium` reports `no matches for kind
 CiliumLoadBalancerIPPool`, the Cilium chart installs those CRDs and
 reconciling Flux too early can race the install. Re-reconcile.
 
-If `windsor apply` flaps Cilium replica counts, the Terraform
-`operator_replicas` and the Flux substitution disagree. Both have to
+If `windsor apply` flaps Cilium replica counts on EKS, the Terraform
+`operator_replicas` and the Flux substitution disagree. Both MUST
 derive from `topology`.
 
 ## Security
@@ -195,5 +199,6 @@ Present in both tiers under the same name. The install tier enables `l2announcem
 ## See also
 
 - [contexts/_template/facets/option-cni.yaml](../../contexts/_template/facets/option-cni.yaml) for the canonical wiring.
-- [terraform/cni/cilium/](../../terraform/cni/cilium/) for the Terraform bootstrap module.
+- [contexts/_template/manifests/cilium.yaml](../../contexts/_template/manifests/cilium.yaml) for the Talos bootstrap manifest, which `task vendor` renders from the chart.
+- [terraform/cni/cilium/](../../terraform/cni/cilium/) for the EKS bootstrap module.
 - Related add-ons: [policy](../policy/), [telemetry](../telemetry/), [gateway](../gateway/), [csi](../csi/), [lb](../lb/).
