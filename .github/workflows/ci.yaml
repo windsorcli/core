@@ -563,6 +563,7 @@ jobs:
           windsor show blueprint > "$RUNNER_TEMP/blueprint.yaml"
           mirror="$RUNNER_TEMP/providers"
           yq '[.terraform[].path] | unique | .[]' "$RUNNER_TEMP/blueprint.yaml" | while read -r path; do
+            terraform -chdir="terraform/$path" get > /dev/null
             terraform -chdir="terraform/$path" providers mirror -platform=linux_amd64 "$mirror"
           done
           printf 'provider_installation {\n  filesystem_mirror {\n    path = "%s"\n  }\n}\n' "$mirror" > "$RUNNER_TEMP/terraform.tfrc"
