@@ -27,6 +27,9 @@ spec:
         operations: [CREATE, UPDATE]
         resources: [pods]
   matchConditions:
+    # Skips updates that leave the spec of a deleted object unchanged.
+    - name: not-finalizing
+      expression: "!has(object.metadata.deletionTimestamp) || object.spec != oldObject.spec"
     - name: managed-namespace
       expression: >-
         object.metadata.namespace.startsWith('system-') ||
