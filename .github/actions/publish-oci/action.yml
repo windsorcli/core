@@ -1,12 +1,21 @@
 # =============================================================================
 # publish-oci composite action
 # =============================================================================
-# Logs in to the container registry and pushes the Windsor bundle under the
-# `tag` input, plus a `latest` tag on main. `image` is the only per-repo input,
-# so Core and every downstream blueprint publish the same way. Requires the
-# Windsor CLI to already be installed in the job.
+# Publishes the Windsor blueprint under the `tag` input, plus `latest` on main.
+# Core and every downstream blueprint publish with this action. The Windsor CLI
+# MUST be installed in the job.
+#
+# The action pushes the blueprint by digest, signs the digest with cosign and
+# the GitHub OIDC identity of the calling workflow, attests an SPDX SBOM and
+# SLSA provenance, verifies all three, and then moves the tags to the digest.
+# A `v*` tag that exists in the registry is refused.
+#
+# Permissions of the calling job:
+#   packages: write
+#   id-token: write      (sign)
+#   attestations: write  (sign)
 name: Publish OCI package
-description: Log in and push the Windsor bundle under a tag (and latest on main).
+description: Push, sign, and tag the Windsor blueprint (and latest on main).
 
 inputs:
   image:
@@ -27,6 +36,15 @@ inputs:
   token:
     description: Registry password or token, from a secret with packages:write.
     required: true
+  sign:
+    description: Sign and attest the blueprint. Set to "false" only for a blueprint that is not a release.
+    required: false
+    default: 'true'
+
+outputs:
+  digest:
+    description: Digest of the published blueprint, e.g. sha256:<hex>.
+    value: ${{ steps.push.outputs.digest }}
 
 runs:
   using: composite
@@ -38,16 +56,99 @@ runs:
         username: ${{ inputs.username }}
         password: ${{ inputs.token }}
 
-    - name: Publish to OCI registry
+    - name: Install crane
+      shell: bash
+      env:
+        # renovate: datasource=github-releases depName=crane package=google/go-containerregistry
+        CRANE_VERSION: v0.22.1
+      run: |
+        cd "$(mktemp -d)"
+        base="https://github.com/google/go-containerregistry/releases/download/${CRANE_VERSION}"
+        case "$RUNNER_ARCH" in ARM64) arch=arm64 ;; *) arch=x86_64 ;; esac
+        asset="go-containerregistry_Linux_${arch}.tar.gz"
+        curl -fsSLO --retry 5 --retry-all-errors "${base}/${asset}"
+        curl -fsSL --retry 5 --retry-all-errors "${base}/checksums.txt" -o checksums.txt
+        want=$(awk -v f="$asset" '$2 == f || $2 == "*" f { print $1; exit }' checksums.txt)
+        [ -n "$want" ] || { echo "::error::no checksum listed for $asset"; exit 1; }
+        [ "$want" = "$(sha256sum "$asset" | awk '{print $1}')" ] || { echo "::error::checksum mismatch for $asset"; exit 1; }
+        tar xzf "$asset" crane
+        sudo install -m 0755 -o root -g root crane /usr/local/bin/crane
+        crane version
+
+    - name: Check the permissions and the release tag
       shell: bash
       env:
         IMAGE: ${{ inputs.image }}
         TAG: ${{ inputs.tag }}
-      run: windsor push "oci://${IMAGE}:${TAG}"
+        SIGN: ${{ inputs.sign }}
+      run: '"$GITHUB_ACTION_PATH/publish.sh" preflight'
 
-    - name: Publish latest tag
-      if: github.ref == 'refs/heads/main'
+    - name: Push the blueprint by digest
+      id: push
       shell: bash
       env:
         IMAGE: ${{ inputs.image }}
-      run: windsor push "oci://${IMAGE}:latest"
+        TAG: ${{ inputs.tag }}
+      run: '"$GITHUB_ACTION_PATH/publish.sh" push'
+
+    - name: Install cosign
+      if: inputs.sign == 'true'
+      uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+    - name: Install syft
+      id: syft
+      if: inputs.sign == 'true'
+      uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+
+    - name: Write the SBOM
+      if: inputs.sign == 'true'
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        DIGEST: ${{ steps.push.outputs.digest }}
+        SYFT: ${{ steps.syft.outputs.cmd }}
+        SBOM: ${{ runner.temp }}/blueprint.spdx.json
+      run: '"$GITHUB_ACTION_PATH/publish.sh" sbom'
+
+    - name: Sign the blueprint and attest the SBOM
+      if: inputs.sign == 'true'
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        DIGEST: ${{ steps.push.outputs.digest }}
+        SBOM: ${{ runner.temp }}/blueprint.spdx.json
+      run: '"$GITHUB_ACTION_PATH/publish.sh" sign'
+
+    - name: Attest the provenance
+      id: provenance
+      if: inputs.sign == 'true'
+      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      with:
+        subject-name: ${{ inputs.image }}
+        subject-digest: ${{ steps.push.outputs.digest }}
+        push-to-registry: true
+
+    - name: Explain a provenance failure
+      if: failure() && steps.provenance.outcome == 'failure'
+      shell: bash
+      run: |
+        echo "::error::Cannot attest the provenance. Check that the calling job has 'attestations: write' in its permissions. No tag was pushed."
+
+    - name: Verify the signature and the attestations
+      if: inputs.sign == 'true'
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        DIGEST: ${{ steps.push.outputs.digest }}
+        IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
+        ISSUER: https://token.actions.githubusercontent.com
+      run: '"$GITHUB_ACTION_PATH/publish.sh" verify'
+
+    - name: Tag the blueprint
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        TAG: ${{ inputs.tag }}
+        DIGEST: ${{ steps.push.outputs.digest }}
+        LATEST: ${{ github.ref == 'refs/heads/main' }}
+      run: '"$GITHUB_ACTION_PATH/publish.sh" tag'

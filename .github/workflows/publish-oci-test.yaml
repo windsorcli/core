@@ -1,0 +1,87 @@
+# =============================================================================
+# publish-oci test workflow
+# =============================================================================
+# Publishes and signs a blueprint with the publish-oci action in a registry on the runner.
+name: publish-oci test
+
+on:
+  pull_request:
+    paths:
+      - .github/actions/publish-oci/**
+      - .github/workflows/publish-oci-test.yaml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-oci-test-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  signed:
+    name: Publish to a scratch registry
+    # A pull request from a fork has no OIDC token.
+    if: github.event.pull_request.head.repo.fork != true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    services:
+      registry:
+        image: registry:3.0.0@sha256:6c5666b861f3505b116bb9aa9b25175e71210414bd010d92035ff64018f9457e
+        ports:
+          - 5000:5000
+    env:
+      IMAGE: localhost:5000/windsorcli/core
+      TAG: v0.0.0
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup tools
+        uses: ./.github/actions/setup-tools
+        with:
+          tools: terraform
+
+      - name: Install Windsor CLI
+        uses: windsorcli/action@d025746e8466b83d7157f65cf962b5d02a88d332 # main
+        with:
+          ref: main
+          context: local
+
+      - name: Publish a release tag
+        id: first
+        uses: ./.github/actions/publish-oci
+        with:
+          image: ${{ env.IMAGE }}
+          tag: ${{ env.TAG }}
+          registry: localhost:5000
+          token: unused
+
+      - name: Publish the same release tag again
+        id: second
+        continue-on-error: true
+        uses: ./.github/actions/publish-oci
+        with:
+          image: ${{ env.IMAGE }}
+          tag: ${{ env.TAG }}
+          registry: localhost:5000
+          token: unused
+
+      - name: Check the results
+        env:
+          DIGEST: ${{ steps.first.outputs.digest }}
+          SECOND: ${{ steps.second.outcome }}
+          SECOND_DIGEST: ${{ steps.second.outputs.digest }}
+        run: |
+          if [ "$SECOND" != failure ] || [ -n "$SECOND_DIGEST" ]; then
+            echo "::error::The action did not refuse ${IMAGE}:${TAG}"
+            exit 1
+          fi
+          if [ "$(crane digest "${IMAGE}:${TAG}")" != "$DIGEST" ]; then
+            echo "::error::${IMAGE}:${TAG} does not have the signed digest ${DIGEST}"
+            exit 1
+          fi

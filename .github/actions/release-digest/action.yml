@@ -1,0 +1,38 @@
+# =============================================================================
+# release-digest composite action
+# =============================================================================
+# Writes the digest of a published blueprint, and the command that verifies its
+# signature, into the notes of the GitHub release. Run it in a job on the
+# release tag, with the `digest` output of publish-oci. The calling job MUST
+# have `contents: write`.
+name: Add the blueprint digest to the release notes
+description: Write the blueprint digest and its verify command into the release notes.
+
+inputs:
+  image:
+    description: OCI image path without tag, e.g. ghcr.io/windsorcli/core.
+    required: true
+  digest:
+    description: Digest of the published blueprint, e.g. sha256:<hex>.
+    required: true
+  tag:
+    description: Tag of the release. The default is the current ref name.
+    required: false
+    default: ${{ github.ref_name }}
+  token:
+    description: GitHub token with contents:write.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Update the release notes
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+        IMAGE: ${{ inputs.image }}
+        DIGEST: ${{ inputs.digest }}
+        TAG: ${{ inputs.tag }}
+        IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
+      run: '"$GITHUB_ACTION_PATH/release-digest.sh"'
