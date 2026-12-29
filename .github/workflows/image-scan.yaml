@@ -12,7 +12,7 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: windsorcli/.github/.github/workflows/image-vulnerability-scan.yaml@9904b4cb5bfe9db584be1dbdc10f4091d3de0007 # v2.1.0
+    uses: windsorcli/.github/.github/workflows/image-vulnerability-scan.yaml@e9d10013008dcdefea0e2fde7622071a6d3ec23b # v2.2.0
     with:
       refs: main
     secrets:
