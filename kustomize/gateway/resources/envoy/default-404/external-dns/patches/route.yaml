@@ -7,4 +7,4 @@ metadata:
   name: default-404-${gateway_name}
   namespace: system-gateway
   annotations:
-    external-dns.alpha.kubernetes.io/hostname: "${gateway_domain},*.${gateway_domain}"
+    external-dns.kubernetes.io/hostname: "${gateway_domain},*.${gateway_domain}"
