@@ -141,9 +141,11 @@ spec:
             - name: PREFIX
               value: "${object_store_prefix:-}"
             - name: BUCKETS
-              value: '${object_store_buckets:-[]}'
+              value: |
+                ${object_store_buckets:-[]}
             - name: CLIENTS
-              value: '${object_store_clients:-[]}'
+              value: |
+                ${object_store_clients:-[]}
             - name: CLIENT_ENDPOINT
               value: "${object_store_client_endpoint:-}"
             - name: ADMIN_ID
