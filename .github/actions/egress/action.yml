@@ -1,0 +1,47 @@
+# =============================================================================
+# egress composite action
+# =============================================================================
+# Fails a job that sends anything outside the workstation network. Run it with
+# command `block` after the workstation containers start, and with command
+# `check` in an `if: always()` step after the install. Consumed by Core and by
+# downstream blueprints that layer on it.
+name: Egress
+description: Block and count outside connections and DNS names from the nodes, the bash steps, and the Docker daemon.
+
+inputs:
+  command:
+    description: "`block` starts the block. `check` ends it, and fails when it counted a connection or a name."
+    required: true
+  sources:
+    description: Sources to block, from `nodes`, `steps`, and `docker`. Pass the same value to `block` and `check`.
+    default: nodes steps docker
+  network:
+    description: Docker network of the nodes. Defaults to the one network of the DNS container.
+    default: ""
+  dns:
+    description: Container on that network that answers DNS for the site.
+    default: dns.test
+  probe:
+    description: Container on that network that sends the test requests. Its image needs nc and nslookup.
+    default: charts.test
+  pod-cidr:
+    description: Pod CIDR of the cluster. The block rejects connections to it and does not count them.
+    default: 10.244.0.0/16
+  service-cidr:
+    description: Service CIDR of the cluster. The block rejects connections to it and does not count them.
+    default: 10.96.0.0/12
+
+runs:
+  using: composite
+  steps:
+    - name: Run egress.sh
+      shell: bash
+      env:
+        COMMAND: ${{ inputs.command }}
+        EGRESS_SOURCES: ${{ inputs.sources }}
+        EGRESS_NETWORK: ${{ inputs.network }}
+        EGRESS_DNS: ${{ inputs.dns }}
+        EGRESS_PROBE: ${{ inputs.probe }}
+        EGRESS_POD_CIDR: ${{ inputs.pod-cidr }}
+        EGRESS_SERVICE_CIDR: ${{ inputs.service-cidr }}
+      run: '"$GITHUB_ACTION_PATH/egress.sh" "$COMMAND"'

@@ -1,0 +1,101 @@
+# =============================================================================
+# Egress workflow
+# =============================================================================
+# Shows that the egress action fails a job for one outside request, and that
+# the runner still reports to GitHub.
+name: Egress
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches:
+      - main
+      - 'release/**'
+    paths:
+      - .github/actions/egress/**
+      - .github/workflows/egress.yaml
+      - terraform/workstation/docker/**
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  WINDSOR_PROJECT_ROOT: ${{ github.workspace }}
+  DOCKER_HOST: unix:///var/run/docker.sock
+
+concurrency:
+  group: egress-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  egress:
+    name: Test the egress action
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare runner
+        uses: ./.github/actions/prepare-runner
+
+      - name: Setup tools
+        uses: ./.github/actions/setup-tools
+        with:
+          tools: terraform,yq
+
+      - name: Install Windsor CLI
+        uses: windsorcli/action@d025746e8466b83d7157f65cf962b5d02a88d332 # main
+        with:
+          ref: main
+          context: butcher
+
+      - name: Start the workstation containers
+        run: |
+          windsor init butcher --reset --set charts.registry=charts.test:5000/windsor
+          yq -i '.registries = {"*": {"endpoint": "http://charts.test:5000/windsor"}}' contexts/butcher/values.yaml
+          windsor apply terraform workstation
+
+      - name: Send one request from each source
+        run: .github/actions/egress/test.sh
+
+      - name: Block egress
+        uses: ./.github/actions/egress
+        with:
+          command: block
+
+      - name: Send one outside request
+        run: |
+          if curl --silent --connect-timeout 5 https://192.0.2.10; then
+            echo "::error::The request left the runner"
+            exit 1
+          fi
+
+      # A JavaScript action, which runs outside the block.
+      - name: Read from GitHub
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .egress-checkout
+          persist-credentials: false
+
+      - name: Check egress
+        id: check
+        continue-on-error: true
+        uses: ./.github/actions/egress
+        with:
+          command: check
+
+      - name: Require the check to fail
+        env:
+          OUTCOME: ${{ steps.check.outcome }}
+        run: |
+          if [ "$OUTCOME" != failure ]; then
+            echo "::error::The check passed after an outside request"
+            exit 1
+          fi
+          curl --silent --fail --output /dev/null https://github.com

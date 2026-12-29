@@ -534,12 +534,14 @@ jobs:
         if: matrix.mode != 'upgrade'
         run: windsor show blueprint
 
-      # Mirrors every image registry to the workstation registry, starts it, and outputs its container IP.
+      # Mirrors every image registry to the workstation registry, sets it as the Flux chart source of
+      # Terraform, starts it, and outputs its container IP.
       - name: Prepare registry
         id: prepare_registry
         if: matrix.mode == 'registry'
         run: |
           yq -i '.registries = {"*": {"endpoint": "http://charts.test:5000/windsor"}}' contexts/${{ matrix.name }}/values.yaml
+          yq -i '.terraform += [{"name": "gitops", "path": "gitops/flux", "inputs": {"chart_repository": "oci://charts.test:5000/windsor"}}]' contexts/${{ matrix.name }}/blueprint.yaml
           windsor apply terraform workstation
           echo "ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' charts.test | awk '{print $1}')" >> "$GITHUB_OUTPUT"
 
@@ -553,11 +555,31 @@ jobs:
           charts-to: charts.test:5000/windsor
           push-host: ${{ steps.prepare_registry.outputs.ip }}:5000
 
-      # Rejects and logs each new connection from the workstation network to a host outside it, except DNS.
+      # Copies the Terraform providers of the blueprint to a filesystem mirror, and pulls the node images.
+      - name: Fill host caches
+        id: fill_host
+        if: matrix.mode == 'registry'
+        run: |
+          windsor show blueprint > "$RUNNER_TEMP/blueprint.yaml"
+          mirror="$RUNNER_TEMP/providers"
+          yq '[.terraform[].path] | unique | .[]' "$RUNNER_TEMP/blueprint.yaml" | while read -r path; do
+            terraform -chdir="terraform/$path" providers mirror -platform=linux_amd64 "$mirror"
+          done
+          printf 'provider_installation {\n  filesystem_mirror {\n    path = "%s"\n  }\n}\n' "$mirror" > "$RUNNER_TEMP/terraform.tfrc"
+          {
+            echo "TF_CLI_CONFIG_FILE=$RUNNER_TEMP/terraform.tfrc"
+            echo "CHECKPOINT_DISABLE=1"
+          } >> "$GITHUB_ENV"
+          yq '[.. | select(tag == "!!map" and has("image")) | .image] | unique | .[]' "$RUNNER_TEMP/blueprint.yaml" \
+            | xargs -n 1 docker pull --quiet
+
+      # Leaves the nodes, the bash steps, and the Docker daemon no route outside the workstation network.
       - name: Block egress
         id: block_egress
         if: matrix.mode == 'registry'
-        run: .github/scripts/egress.sh block
+        uses: ./.github/actions/egress
+        with:
+          command: block
 
       - name: Windsor Up
         id: windsor_up
@@ -609,11 +631,13 @@ jobs:
           facets=$(yq '(.base + .[strenv(LEG)]) | join(",")' tests/e2e/legs.yaml)
           windsor exec -- task test:e2e SELECTOR="facet in ($facets)"
 
-      # Fails when the cluster opened any connection to a host outside the workstation network.
+      # Fails when the job opened a connection or asked for a DNS name outside the workstation network.
       - name: Check egress
         id: check_egress
         if: always() && steps.block_egress.outcome == 'success'
-        run: .github/scripts/egress.sh check
+        uses: ./.github/actions/egress
+        with:
+          command: check
 
       # -----------------------------------------------------------------------
       # Phase classification + diagnostics collection
@@ -626,7 +650,7 @@ jobs:
           bad() { [ "$1" = "failure" ] || [ "$1" = "cancelled" ]; }
           if bad "${{ steps.baseline_up.outcome }}" || bad "${{ steps.baseline_health.outcome }}"; then
             echo "phase=baseline" >> $GITHUB_OUTPUT
-          elif bad "${{ steps.windsor_plan.outcome }}" || bad "${{ steps.prepare_registry.outcome }}" || bad "${{ steps.fill_registry.outcome }}" || bad "${{ steps.block_egress.outcome }}" || bad "${{ steps.windsor_up.outcome }}" || bad "${{ steps.windsor_apply_prune.outcome }}" || bad "${{ steps.gitrepo_bump.outcome }}" || bad "${{ steps.windsor_health.outcome }}" || bad "${{ steps.chainsaw_e2e.outcome }}" || bad "${{ steps.check_egress.outcome }}"; then
+          elif bad "${{ steps.windsor_plan.outcome }}" || bad "${{ steps.prepare_registry.outcome }}" || bad "${{ steps.fill_registry.outcome }}" || bad "${{ steps.fill_host.outcome }}" || bad "${{ steps.block_egress.outcome }}" || bad "${{ steps.windsor_up.outcome }}" || bad "${{ steps.windsor_apply_prune.outcome }}" || bad "${{ steps.gitrepo_bump.outcome }}" || bad "${{ steps.windsor_health.outcome }}" || bad "${{ steps.chainsaw_e2e.outcome }}" || bad "${{ steps.check_egress.outcome }}"; then
             if [ "${{ matrix.mode }}" = "upgrade" ]; then
               echo "phase=upgrade" >> $GITHUB_OUTPUT
             else
