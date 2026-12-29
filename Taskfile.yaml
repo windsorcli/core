@@ -101,7 +101,7 @@ tasks:
       - chainsaw test --config tests/e2e/.chainsaw.yaml --test-dir tests/e2e{{if .SELECTOR}} --selector '{{.SELECTOR}}'{{end}}
 
   test:unit:
-    desc: Run the promtool rule tests and Python tests under kustomize/
+    desc: Run the promtool rule tests, the Python tests under kustomize/, and the render check tests
     silent: true
     vars:
       RULE_TESTS:
@@ -114,6 +114,7 @@ tasks:
       - promtool test rules {{.RULE_TESTS | splitLines | join " "}}
       - for: { var: PYTHON_TESTS }
         cmd: python3 {{.ITEM}}
+      - python3 .github/actions/render-check/test_render_check.py
 
   test:terraform:
     desc: Run Terraform tests (all or specific module)

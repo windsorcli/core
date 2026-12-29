@@ -1,0 +1,21 @@
+# Local run, from the repository root: python3 .github/actions/render-check/render_check.py
+name: Render check
+description: Fail on a kustomization that does not render, an image without a digest, or a patch that removes vendored values. Needs yq and kustomize.
+
+inputs:
+  directory:
+    description: Directory that holds the kustomizations, from the repository root.
+    default: kustomize
+  allow-list:
+    description: Allow-list file, from the repository root. A missing file allows nothing.
+    default: .github/render-check.yaml
+
+runs:
+  using: composite
+  steps:
+    - name: Render and check
+      shell: bash
+      env:
+        DIRECTORY: ${{ inputs.directory }}
+        ALLOW_LIST: ${{ inputs.allow-list }}
+      run: python3 -I "$GITHUB_ACTION_PATH/render_check.py" --directory "$DIRECTORY" --allow-list "$ALLOW_LIST"

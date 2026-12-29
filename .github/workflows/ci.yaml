@@ -68,6 +68,10 @@ jobs:
         with:
           tools: terraform,task,yq,helm,kustomize,chainsaw
 
+      # Fail on a kustomization that does not render, an unpinned image, or a lossy vendored patch.
+      - name: Render check
+        uses: ./.github/actions/render-check
+
       - name: Run yamllint
         run: |
           pip install --require-hashes -r .github/requirements/yamllint.txt

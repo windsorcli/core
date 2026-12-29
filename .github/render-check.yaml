@@ -1,0 +1,14 @@
+---
+# Regular expressions that match a whole image reference.
+unpinned:
+  # The demo app is built into the local registry.
+  - '\$\{REGISTRY_URL\}/demo:.+'
+  # A Flux substitution that the facet sets.
+  - '\$\{keycloak_image\}'
+# Upstream objects and list items that a patch removes on purpose.
+removals:
+  # The namespace facets own the namespaces.
+  - Namespace/cdi
+  - Namespace/kubevirt
+  # The cluster serves only v1beta1.
+  - "CustomResourceDefinition/cdis.cdi.kubevirt.io .spec.versions[v1alpha1]"
