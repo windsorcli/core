@@ -2018,6 +2018,65 @@ properties:
         description: >-
           USB serial devices to expose, keyed by resource name. Each entry lists globs under /dev/serial/by-id/
           and becomes the resource devices.windsorcli.dev/<name>, mounted at /dev/<name>.
+<<<<<<< HEAD
+=======
+      optical:
+        type: object
+        propertyNames:
+          type: string
+          pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+          maxLength: 63
+        additionalProperties:
+          type: object
+          properties:
+            block:
+              type: array
+              minItems: 1
+              items:
+                type: string
+                pattern: '^\S+$'
+              description: Globs under /dev/disk/by-id/ that match the drive, such as usb-HL-DT-ST_DVD-ROM_* or ata-*DVD*.
+            generic:
+              type: string
+              pattern: '^/dev/sg\S*$'
+              description: SCSI generic node of the drive, such as /dev/sg3, read from /sys/class/block/sr0/device/scsi_generic on the node. A node that belongs to another disk gives the pod raw access to it. Unset mounts no sg node.
+          required:
+            - block
+          additionalProperties: false
+        default: {}
+        description: >-
+          Optical drives to expose, keyed by resource name. Each entry becomes the resource
+          devices.windsorcli.dev/<name>, with the block device mounted at /dev/sr0 and the generic node at /dev/sg0.
+    additionalProperties: false
+
+  storage:
+    type: object
+    properties:
+      single_storage_type:
+        type: string
+        description: Disk type of the single StorageClass on aws (default gp3), azure (default StandardSSD_LRS) and gcp (default pd-balanced).
+      local_base_path:
+        $ref: '#/$defs/posixPath'
+        description: Base path for directory-based storage, default /var/mnt/local. POSIX absolute path. Must be in the volumes list of every pool that can schedule pods using this storage (controlplanes.volumes when schedulable, workers.volumes).
+      quota:
+        type: boolean
+        description: Enforce each PVC's requested size on openebs directory-based volumes with XFS project quotas. Defaults to true except on the docker platform. local_base_path must be on an XFS filesystem. Talos only.
+      driver:
+        type: string
+        enum: [openebs, longhorn, mayastor]
+        description: CSI storage driver. openebs for directory-based local storage; longhorn or mayastor for replicated block storage (each needs a dedicated disk and a Talos extension). Defaults to openebs, or hcloud on hetzner.
+      disk_pool_labels:
+        type: object
+        propertyNames: {$ref: '#/$defs/dnsLabel'}
+        additionalProperties:
+          type: object
+          propertyNames: {$ref: '#/$defs/k8sLabelKey'}
+          additionalProperties: {$ref: '#/$defs/k8sLabelValue'}
+        description: >-
+          Mayastor DiskPool topology labels, keyed by the <name> in pool-<node>-<name>: a disk name, or <node>-<index>
+          for a metal worker's storage_devices. Mayastor reads them only when it creates a pool. For an existing pool,
+          also set the label through the Mayastor REST API (see kustomize/csi/README.md).
+>>>>>>> b36b3b0f (fix(storage): Add the single StorageClass on GKE (#4058))
     additionalProperties: false
 
   object_store:

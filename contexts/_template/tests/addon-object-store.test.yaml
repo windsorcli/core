@@ -81,4 +81,197 @@ cases:
             - csi-install
           install:
             components:
+<<<<<<< HEAD
               - minio
+=======
+              - seaweedfs
+              - seaweedfs/postgres
+            substitutions:
+              object_store_replication: "000"
+    exclude:
+      flux:
+        - name: object-store
+          install:
+            components:
+              - seaweedfs/postgres/ha
+
+  - name: postgres filer store with the database disabled fails composition
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      database:
+        postgres:
+          enabled: false
+      object_store:
+        enabled: true
+        seaweedfs:
+          filer_store: postgres
+    expectError: true
+
+  - name: ha topology with the leveldb filer store fails composition
+    values:
+      platform: metal
+      topology: ha
+      network: *default-network
+      cluster: *ha-cluster
+      object_store:
+        enabled: true
+    expectError: true
+
+  - name: ha topology with the postgres filer store replicates every component
+    values:
+      platform: metal
+      topology: ha
+      network: *default-network
+      cluster: *ha-cluster
+      object_store:
+        enabled: true
+        seaweedfs:
+          filer_store: postgres
+    expect:
+      flux:
+        - name: object-store
+          install:
+            components:
+              - seaweedfs
+              - seaweedfs/ha
+              - seaweedfs/postgres
+              - seaweedfs/postgres/ha
+            substitutions:
+              object_store_replication: "001"
+
+  - name: explicit replication overrides the topology default
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        seaweedfs:
+          replication: "001"
+    expect:
+      flux:
+        - name: object-store
+          install:
+            substitutions:
+              object_store_replication: "001"
+
+  - name: storage size and class set the volumes of the leveldb install
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        seaweedfs:
+          storage_size: 1Ti
+          storage_class: replicated
+    expect:
+      flux:
+        - name: object-store
+          install:
+            substitutions:
+              object_store_volume_size: 1Ti
+              object_store_storage_class: replicated
+    exclude:
+      flux:
+        - name: object-store
+          install:
+            components:
+              - seaweedfs/postgres/storage-class
+
+  - name: storage class sets the PostgreSQL volume with the postgres filer store
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        seaweedfs:
+          filer_store: postgres
+          storage_class: replicated
+    expect:
+      flux:
+        - name: object-store
+          install:
+            components:
+              - seaweedfs/postgres/storage-class
+            substitutions:
+              object_store_storage_class: replicated
+
+  - name: storage size below 10Gi fails validation
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        seaweedfs:
+          storage_size: 5Gi
+    expectError: true
+
+  - name: metrics add the pod monitor
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      telemetry:
+        metrics:
+          enabled: true
+      object_store:
+        enabled: true
+    expect:
+      flux:
+        - name: object-store
+          install:
+            components:
+              - seaweedfs/prometheus
+
+  - name: disabled metrics leave out the pod monitor
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      telemetry:
+        metrics:
+          enabled: false
+      object_store:
+        enabled: true
+    exclude:
+      flux:
+        - name: object-store
+          install:
+            components:
+              - seaweedfs/prometheus
+
+  - name: chart registry installs the chart from OCI
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      charts:
+        registry: registry.example.com/windsor
+      object_store:
+        enabled: true
+    expect:
+      flux:
+        - name: object-store
+          install:
+            components:
+              - seaweedfs
+              - seaweedfs/chart-registry
+
+  - name: composes object-store on gcp without a csi-install dependency
+    values:
+      platform: gcp
+      gcp:
+        project_id: test-project
+      gateway:
+        enabled: false
+      object_store:
+        enabled: true
+    expect:
+      flux:
+        - name: object-store
+>>>>>>> b36b3b0f (fix(storage): Add the single StorageClass on GKE (#4058))
