@@ -42,8 +42,9 @@ cases:
       config:
         chart_registry_auth:
           host: registry.example.com:5000
-          login: true
           ca: "ROOTA\nROOTB"
+        chart_registry_login:
+          path: charts
       substitutions:
         chart_registry_service_account: chart-registry
         chart_registry_ca_secret: chart-registry-ca
@@ -186,3 +187,328 @@ cases:
         username: puller
         password: invented
     expectError: true
+
+  - name: the login of a registries entry with the same host and port reaches the charts
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      charts:
+        registry: harbor.example.com:8443/charts
+      registries:
+        '*':
+          endpoint: harbor.example.com:8443/images
+          username: puller
+          password: invented
+    expect:
+      substitutions:
+        chart_registry_service_account: chart-registry
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-login:
+              namespaces: [system-policy]
+              data:
+                docker-server: ${chart_registry_auth.host}
+                docker-username: ${registries["*"].username}
+                docker-password: ${registries["*"].password}
+
+  - name: the login of a registries entry applies off Talos
+    values:
+      platform: aws
+      aws:
+        region: us-west-2
+      charts:
+        registry: harbor.example.com:8443/charts
+      registries:
+        ghcr.io:
+          endpoint: https://harbor.example.com:8443
+          username: puller
+          password: invented
+    expect:
+      substitutions:
+        chart_registry_service_account: chart-registry
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-login:
+              namespaces: [system-policy]
+              data:
+                docker-server: ${chart_registry_auth.host}
+                docker-username: ${registries["ghcr.io"].username}
+                docker-password: ${registries["ghcr.io"].password}
+
+  - name: charts.username overrides the login of a registries entry
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      charts:
+        registry: harbor.example.com:8443/charts
+        username: chart-puller
+        password: invented-too
+      registries:
+        '*':
+          endpoint: harbor.example.com:8443
+          username: puller
+          password: invented
+    expect:
+      substitutions:
+        chart_registry_service_account: chart-registry
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-login:
+              namespaces: [system-policy]
+              data:
+                docker-server: ${chart_registry_auth.host}
+                docker-username: ${charts.username}
+                docker-password: ${charts.password}
+
+  - name: a registries entry on another host leaves out the login
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      charts:
+        registry: harbor.example.com:8443/charts
+      registries:
+        '*':
+          endpoint: mirror.example.com:8443
+          username: puller
+          password: invented
+    expect:
+      substitutions:
+        chart_registry_service_account: ""
+    exclude:
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-login: {}
+
+  - name: a registries entry on another port leaves out the login
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      charts:
+        registry: harbor.example.com:8443/charts
+      registries:
+        '*':
+          endpoint: harbor.example.com:5000
+          username: puller
+          password: invented
+    expect:
+      substitutions:
+        chart_registry_service_account: ""
+    exclude:
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-login: {}
+
+  - name: a registries entry over plain HTTP leaves out the login
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      charts:
+        registry: harbor.example.com:8443/charts
+      registries:
+        '*':
+          endpoint: http://harbor.example.com:8443
+          username: puller
+          password: invented
+    expect:
+      substitutions:
+        chart_registry_service_account: ""
+    exclude:
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-login: {}
+
+  - name: a registries entry without a login leaves out the login
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      charts:
+        registry: harbor.example.com:8443/charts
+      registries:
+        '*':
+          endpoint: harbor.example.com:8443
+    expect:
+      substitutions:
+        chart_registry_service_account: ""
+    exclude:
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-login: {}
+
+  - name: a plain-HTTP charts.registry takes no login from a registries entry
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      charts:
+        registry: http://harbor.example.com:8443/charts
+      registries:
+        '*':
+          endpoint: harbor.example.com:8443
+          username: puller
+          password: invented
+    expect:
+      substitutions:
+        chart_registry_service_account: ""
+    exclude:
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-login: {}
+
+  - name: registries entries with the same login agree
+    values:
+      platform: aws
+      aws:
+        region: us-west-2
+      charts:
+        registry: harbor.example.com:8443/charts
+      registries:
+        docker.io:
+          endpoint: harbor.example.com:8443/docker
+          username: puller
+          password: invented
+        ghcr.io:
+          endpoint: harbor.example.com:8443/ghcr
+          username: puller
+          password: invented
+    expect:
+      substitutions:
+        chart_registry_service_account: chart-registry
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-login:
+              namespaces: [system-policy]
+              data:
+                docker-server: ${chart_registry_auth.host}
+                docker-username: ${registries["docker.io"].username}
+                docker-password: ${registries["docker.io"].password}
+
+  - name: registries entries with different logins for the charts host are rejected
+    values:
+      platform: aws
+      aws:
+        region: us-west-2
+      charts:
+        registry: harbor.example.com:8443/charts
+      registries:
+        docker.io:
+          endpoint: harbor.example.com:8443
+          username: puller
+          password: invented
+        ghcr.io:
+          endpoint: harbor.example.com:8443
+          username: other
+          password: invented
+    expectError: true
+
+  - name: a registries entry with only a username for the charts host is rejected
+    values:
+      platform: aws
+      aws:
+        region: us-west-2
+      charts:
+        registry: harbor.example.com:8443/charts
+      registries:
+        '*':
+          endpoint: harbor.example.com:8443
+          username: puller
+    expectError: true
+
+  - name: charts.username settles different logins of registries entries
+    values:
+      platform: aws
+      aws:
+        region: us-west-2
+      charts:
+        registry: harbor.example.com:8443/charts
+        username: chart-puller
+        password: invented-too
+      registries:
+        docker.io:
+          endpoint: harbor.example.com:8443
+          username: puller
+          password: invented
+        ghcr.io:
+          endpoint: harbor.example.com:8443
+          username: other
+          password: invented
+    expect:
+      substitutions:
+        chart_registry_service_account: chart-registry
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-login:
+              namespaces: [system-policy]
+              data:
+                docker-server: ${chart_registry_auth.host}
+                docker-username: ${charts.username}
+                docker-password: ${charts.password}
+
+  - name: a secret() login of a registries entry reaches the charts
+    values:
+      platform: aws
+      aws:
+        region: us-west-2
+      charts:
+        registry: harbor.example.com:8443/charts
+      registries:
+        '*':
+          endpoint: harbor.example.com:8443
+          username: ${secret("vault", "harbor", "username")}
+          password: ${secret("vault", "harbor", "password")}
+    expect:
+      substitutions:
+        chart_registry_service_account: chart-registry
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-login:
+              namespaces: [system-policy]
+              data:
+                docker-server: ${chart_registry_auth.host}
+                docker-username: ${registries["*"].username}
+                docker-password: ${registries["*"].password}
+
+  - name: a secret() login on another registries entry leaves the charts login alone
+    values:
+      platform: aws
+      aws:
+        region: us-west-2
+      charts:
+        registry: harbor.example.com:8443/charts
+      registries:
+        docker.io:
+          endpoint: harbor.example.com:8443
+          username: puller
+          password: ${secret("vault", "harbor", "password")}
+        ghcr.io:
+          endpoint: mirror.example.com
+          username: ${secret("vault", "mirror", "username")}
+          password: ${secret("vault", "mirror", "password")}
+    expect:
+      substitutions:
+        chart_registry_service_account: chart-registry
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-login:
+              namespaces: [system-policy]
+              data:
+                docker-server: ${chart_registry_auth.host}
+                docker-username: ${registries["docker.io"].username}
+                docker-password: ${registries["docker.io"].password}
