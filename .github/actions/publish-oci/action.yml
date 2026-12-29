@@ -5,9 +5,9 @@
 # Core and every downstream blueprint publish with this action. The Windsor CLI
 # MUST be installed in the job.
 #
-# The action pushes the blueprint by digest, signs the digest with cosign and
-# the GitHub OIDC identity of the calling workflow, attests an SPDX SBOM and
-# SLSA provenance, verifies all three, and then moves the tags to the digest.
+# The action pushes the blueprint by digest, attests SLSA provenance, signs the
+# digest with cosign and the GitHub OIDC identity of the calling workflow,
+# attests an SPDX SBOM, verifies all three, and then moves the tags to the digest.
 # A `v*` tag that exists in the registry is refused.
 #
 # Permissions of the calling job:
@@ -94,6 +94,10 @@ runs:
     - name: Install cosign
       if: inputs.sign == 'true'
       uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      with:
+        # MUST be v3.1.6 or later: an older `cosign verify` accepts an attestation as a signature.
+        # renovate: datasource=github-releases depName=cosign package=sigstore/cosign
+        cosign-release: v3.1.7
 
     - name: Install syft
       id: syft
@@ -109,15 +113,6 @@ runs:
         SYFT: ${{ steps.syft.outputs.cmd }}
         SBOM: ${{ runner.temp }}/blueprint.spdx.json
       run: '"$GITHUB_ACTION_PATH/publish.sh" sbom'
-
-    - name: Sign the blueprint and attest the SBOM
-      if: inputs.sign == 'true'
-      shell: bash
-      env:
-        IMAGE: ${{ inputs.image }}
-        DIGEST: ${{ steps.push.outputs.digest }}
-        SBOM: ${{ runner.temp }}/blueprint.spdx.json
-      run: '"$GITHUB_ACTION_PATH/publish.sh" sign'
 
     # actions/attest reads registry credentials only from ~/.docker/config.json.
     - name: Log in for the provenance action
@@ -153,6 +148,18 @@ runs:
       shell: bash
       run: |
         echo "::error::Cannot attest the provenance, so no tag was pushed. If the error above names a permission, add 'attestations: write' to the permissions of the calling job."
+
+    # Runs after the provenance push, which can drop entries that cosign just wrote to ghcr.io.
+    - name: Sign the blueprint and attest the SBOM
+      if: inputs.sign == 'true'
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        DIGEST: ${{ steps.push.outputs.digest }}
+        SBOM: ${{ runner.temp }}/blueprint.spdx.json
+        IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
+        ISSUER: https://token.actions.githubusercontent.com
+      run: '"$GITHUB_ACTION_PATH/publish.sh" sign'
 
     - name: Verify the signature and the attestations
       if: inputs.sign == 'true'

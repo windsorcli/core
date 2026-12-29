@@ -83,12 +83,11 @@ sbom() {
   ' "$scan" >"$SBOM"
 }
 
-sign() {
-  cosign sign --yes "${IMAGE}@${DIGEST}"
-  cosign attest --yes --type spdxjson --predicate "$SBOM" "${IMAGE}@${DIGEST}"
+set_verify_args() {
+  VERIFY_ARGS=(--certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER")
 }
 
-# `cosign verify` also accepts an attestation, so the predicate type MUST be checked.
+# The predicate type MUST be checked, because cosign before v3.1.6 accepts an attestation as a signature.
 verify_signature() {
   cosign verify "${VERIFY_ARGS[@]}" "${IMAGE}@${DIGEST}" |
     jq -e --arg type "$SIGNATURE_TYPE" --arg digest "$DIGEST" \
@@ -109,8 +108,18 @@ retry() {
   return 1
 }
 
+# Signs the digest and attests the SBOM. Each write waits until the registry serves the entry before it,
+# because a write from a stale referrers index drops that entry.
+sign() {
+  set_verify_args
+  retry verify_attestation slsaprovenance1 || fail "${IMAGE}@${DIGEST} has no SLSA provenance from ${IDENTITY}"
+  cosign sign --yes "${IMAGE}@${DIGEST}"
+  retry verify_signature || fail "${IMAGE}@${DIGEST} has no image signature from ${IDENTITY}"
+  cosign attest --yes --type spdxjson --predicate "$SBOM" "${IMAGE}@${DIGEST}"
+}
+
 verify() {
-  VERIFY_ARGS=(--certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER")
+  set_verify_args
   retry verify_signature || fail "${IMAGE}@${DIGEST} has no image signature from ${IDENTITY}"
   retry verify_attestation spdxjson || fail "${IMAGE}@${DIGEST} has no SPDX SBOM attestation from ${IDENTITY}"
   retry verify_attestation slsaprovenance1 || fail "${IMAGE}@${DIGEST} has no SLSA provenance from ${IDENTITY}"
