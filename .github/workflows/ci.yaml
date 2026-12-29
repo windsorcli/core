@@ -178,7 +178,7 @@ jobs:
   # Unit Tests
   # ===========================================================================
   tests:
-    name: Tests
+    name: Tests (Terraform min)
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request' || github.event_name == 'push'
     steps:
