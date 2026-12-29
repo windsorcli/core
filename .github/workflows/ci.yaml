@@ -115,6 +115,10 @@ jobs:
       - name: Register Talos schematics
         run: task talos:schematics
 
+      # Fail if a Talos media tag or installer image is out of date, or a download URL has no tag.
+      - name: Validate Talos media tags
+        run: task talos:media:check
+
       # Fail if a Talos or Kubernetes pin is more than one minor past the pin in the last vX.Y.0 tag.
       - name: Validate Talos and Kubernetes pin skew
         if: github.event_name == 'pull_request' && github.base_ref == 'main'

@@ -148,6 +148,11 @@
       "enabled": false
     },
     {
+      "description": "Generate the Image Factory installer tags with task talos:media, since they follow the Talos pin",
+      "matchPackageNames": ["factory.talos.dev/**"],
+      "enabled": false
+    },
+    {
       "description": "Set the cilium-envoy tag by hand to the envoy.image tag in the values.yaml of the Cilium chart, since the agent rejects any other Envoy build",
       "matchPackageNames": ["quay.io/cilium/cilium-envoy"],
       "enabled": false

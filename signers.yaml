@@ -93,6 +93,10 @@ signers:
   - prefix: docker.io/tailscale/
     signed: false
 
+  - prefix: factory.talos.dev/
+    identity: image-factory-signing@talos-production.iam.gserviceaccount.com
+    issuer: https://accounts.google.com
+
   - prefix: ghcr.io/cloudnative-pg/cloudnative-pg
     identityRegexp: '^https://github\.com/cloudnative-pg/cloudnative-pg/\.github/workflows/release-publish\.yml@refs/tags/v.+$'
     issuer: https://token.actions.githubusercontent.com

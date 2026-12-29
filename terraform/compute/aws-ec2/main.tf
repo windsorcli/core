@@ -33,6 +33,7 @@ data "aws_vpc" "this" {
 data "aws_caller_identity" "current" {}
 
 data "http" "talos_images" {
+  # artifact: type=file url=https://github.com/siderolabs/talos/releases/download/v1.14.7/cloud-images.json sha256=fa608de0488d3c4b7c6bc1e033a759deb8ce8f61f71140aa0a8b20c5c862a5e1
   url = "https://github.com/siderolabs/talos/releases/download/v${trimprefix(var.talos_version, "v")}/cloud-images.json"
 }
 

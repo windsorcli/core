@@ -1,0 +1,56 @@
+# =============================================================================
+# Talos media workflow
+# =============================================================================
+# Streams each Talos media file and compares its SHA-256 with its artifact tag.
+name: Talos media
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches:
+      - main
+      - 'release/**'
+    paths:
+      - .github/workflows/talos-media.yaml
+      - scripts/talos-media.sh
+      - contexts/_template/facets/config-talos.yaml
+      - contexts/_template/facets/option-storage.yaml
+      - contexts/_template/facets/platform-*.yaml
+      - terraform/compute/aws-ec2/main.tf
+      - terraform/compute/hcloud/main.tf
+      - terraform/compute/nutanix/main.tf
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: talos-media-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: Verify Talos media hashes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare runner
+        uses: ./.github/actions/prepare-runner
+
+      - name: Setup tools
+        uses: ./.github/actions/setup-tools
+        with:
+          tools: yq
+
+      # The Image Factory serves only registered schematics.
+      - name: Register Talos schematics
+        run: scripts/talos-schematics.sh
+
+      - name: Verify Talos media hashes
+        run: scripts/talos-media.sh --verify

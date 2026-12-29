@@ -157,6 +157,8 @@ Tools read these comments. They MUST stay exactly as written, in place.
   nothing can go between them.
 - `# BEGIN talos_images` and `# END talos_images` in `config-talos.yaml`,
   which `task talos:images` rewrites between.
+- `# BEGIN talos_installer` and `# BEGIN talos_storage_installer` blocks, which
+  `task talos:media` rewrites up to their `# END` lines.
 
 ## Expression syntax
 
