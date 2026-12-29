@@ -1,4 +1,4 @@
-# The expected signer of each image prefix. `task signers:check` compares the prefixes with the image inventory.
+# The expected signer of each image prefix, read by `windsor check signers` and `windsor bundle --air-gap`.
 #
 # prefix: a registry path that ends with /, or one full repository. The longest match applies.
 # identity or identityRegexp, with issuer: the certificate of a keyless cosign signature.
