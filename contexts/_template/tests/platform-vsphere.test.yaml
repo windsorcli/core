@@ -975,11 +975,8 @@ cases:
         dns:
           private_domain: plant.example.com
 
-  # machine_secrets and client_configuration from compute output flow through
-  # to the cluster step. These are the key vSphere-vs-hyperv architectural
-  # difference — machineconfig is delivered via guestinfo at VM creation, so
-  # cluster/talos needs the shared cluster CA rather than generating new secrets.
-  - name: machine_secrets and client_configuration flow to cluster step
+  # Compute's cluster identity and baked machine configs reach the cluster step, which applies them.
+  - name: compute identity and machine configurations flow to cluster step
     values:
       platform: vsphere
       gateway:
@@ -1006,11 +1003,16 @@ cases:
           ca_certificate: mock-ca-crt
           client_certificate: mock-client-crt
           client_key: mock-client-key
+        machine_configurations:
+          controlplane-1: "version: v1alpha1\nmachine:\n  type: controlplane\n"
     expect:
       terraform:
         - name: cluster
           path: cluster/talos
           inputs:
+            skip_machine_config_apply: false
+            machine_configurations:
+              controlplane-1: "version: v1alpha1\nmachine:\n  type: controlplane\n"
             machine_secrets:
               certs:
                 etcd:

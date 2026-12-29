@@ -360,3 +360,69 @@ run "apply_after_orders_config_apply" {
     error_message = "Should pass apply_after to the resource the config apply depends on"
   }
 }
+
+run "machine_configuration_applies_prerendered_config_with_patches" {
+  variables {
+    disk_selector         = null
+    image                 = "factory.talos.dev/installer/abc:v1.10.1"
+    machine_configuration = "machine:\n  kubelet:\n    image: ghcr.io/siderolabs/kubelet:v1.37.3\n"
+    config_patches        = ["machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n---\napiVersion: v1alpha1\nkind: UserVolumeConfig\nname: openebs\n"]
+  }
+
+  assert {
+    condition     = talos_machine_configuration_apply.this[0].machine_configuration_input == var.machine_configuration
+    error_message = "Should apply machine_configuration in place of the rendered config"
+  }
+
+  assert {
+    condition     = length(talos_machine_configuration_apply.this[0].config_patches) == 2 && strcontains(talos_machine_configuration_apply.this[0].config_patches[0], "vm.max_map_count") && strcontains(talos_machine_configuration_apply.this[0].config_patches[1], "UserVolumeConfig")
+    error_message = "Should apply each config_patches document on top of machine_configuration, without the install patch"
+  }
+}
+
+run "machine_configuration_change_changes_apply_input" {
+  variables {
+    disk_selector         = null
+    machine_configuration = "machine:\n  kubelet:\n    image: ghcr.io/siderolabs/kubelet:v1.38.0\n"
+  }
+
+  assert {
+    condition     = strcontains(talos_machine_configuration_apply.this[0].machine_configuration_input, "kubelet:v1.38.0")
+    error_message = "Should apply the changed machine_configuration"
+  }
+
+  assert {
+    condition     = length(talos_machine_configuration_apply.this[0].config_patches) == 0
+    error_message = "Should apply no patches when config_patches is empty"
+  }
+}
+
+run "machine_configuration_null_applies_rendered_config" {
+  variables {
+    disk_selector  = null
+    config_patches = ["machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n"]
+  }
+
+  assert {
+    condition     = talos_machine_configuration_apply.this[0].machine_configuration_input == data.talos_machine_configuration.this.machine_configuration
+    error_message = "Should apply the rendered config when machine_configuration is null"
+  }
+
+  assert {
+    condition     = length(talos_machine_configuration_apply.this[0].config_patches) == 0
+    error_message = "Should render config_patches into the config rather than patch the apply"
+  }
+}
+
+run "machine_configuration_skipped_apply" {
+  variables {
+    disk_selector             = null
+    machine_configuration     = "machine:\n  type: worker\n"
+    skip_machine_config_apply = true
+  }
+
+  assert {
+    condition     = length(talos_machine_configuration_apply.this) == 0
+    error_message = "Should skip the apply when skip_machine_config_apply is true"
+  }
+}

@@ -46,10 +46,8 @@ locals {
     machine = { install = { image = var.image } }
   }) : ""
 
-  config_patches = concat(
-    compact([local.machine_config_patch]),
-    flatten([for patch in var.config_patches : [for doc in split("\n---\n", patch) : doc if trimspace(doc) != ""]])
-  )
+  config_patch_docs = flatten([for patch in var.config_patches : [for doc in split("\n---\n", patch) : doc if trimspace(doc) != ""]])
+  config_patches    = concat(compact([local.machine_config_patch]), local.config_patch_docs)
 }
 
 # Orders the config apply after var.apply_after.
@@ -68,16 +66,15 @@ data "talos_machine_configuration" "this" {
   config_patches     = local.config_patches    # Configuration patches to apply
 }
 
-# Apply the machine configuration to the node. Skipped when the config is
-# delivered out-of-band (CIDATA seed on hyperv) — re-applying would
-# regenerate without the per-node network patch (lives in
-# compute/hyperv) and wipe the static IP back to DHCP.
+# The talos_machine_configuration_apply applies var.machine_configuration with var.config_patches when set, else the rendered config.
+# It is skipped when var.skip_machine_config_apply is true.
 resource "talos_machine_configuration_apply" "this" {
   count      = var.skip_machine_config_apply ? 0 : 1
   depends_on = [terraform_data.apply_after]
 
   client_configuration        = var.client_configuration
-  machine_configuration_input = data.talos_machine_configuration.this.machine_configuration
+  machine_configuration_input = var.machine_configuration != null ? var.machine_configuration : data.talos_machine_configuration.this.machine_configuration
+  config_patches              = var.machine_configuration != null ? local.config_patch_docs : []
   node                        = var.node
   endpoint                    = var.endpoint
 
