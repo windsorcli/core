@@ -51,10 +51,15 @@ cases:
           inputs:
             cluster_endpoint: https://10.5.0.10:6443
             cluster_name: talos
+        - name: cni
+          path: cni/cilium
+          dependsOn:
+            - cluster
         - name: gitops
           path: gitops/flux
           dependsOn:
             - cluster
+            - cni
           inputs:
             # Default control plane is cpx31 (4 vCPU/8 GB); Flux concurrency
             # floors at 4.
@@ -124,6 +129,11 @@ cases:
                 server_type: cpx31
         - name: cluster
           path: cluster/talos
+        # multi-node topology, not the single-node replica count of 1
+        - name: cni
+          path: cni/cilium
+          inputs:
+            operator_replicas: 2
 
   # Single-node removes the control-plane LB exclusion label so the hcloud LB
   # has the node as a target.

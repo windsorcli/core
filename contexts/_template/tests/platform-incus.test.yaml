@@ -752,10 +752,20 @@ cases:
               deviceSelector:
                 physical: true
               dhcp: false
+        - name: cni
+          path: cni/cilium
+          dependsOn:
+            - cluster
+          inputs:
+            k8s_service_host: localhost
+            k8s_service_port: 7445
+            privileged: false
+            cgroup_auto_mount: false
         - name: gitops
           path: gitops/flux
           dependsOn:
             - cluster
+            - cni
           destroy: false
           inputs:
             concurrency: 2
@@ -862,10 +872,20 @@ cases:
             cluster_endpoint: https://10.5.0.10:6443
             cluster_name: talos
             vip_interface: null
+        - name: cni
+          path: cni/cilium
+          dependsOn:
+            - cluster
+          inputs:
+            k8s_service_host: localhost
+            k8s_service_port: 7445
+            privileged: false
+            cgroup_auto_mount: false
         - name: gitops
           path: gitops/flux
           dependsOn:
             - cluster
+            - cni
           destroy: false
           inputs:
             concurrency: 2
@@ -1266,6 +1286,12 @@ cases:
         workers: *default-workers
     terraformOutputs: *default-terraform-outputs
     expect:
+      terraform:
+        - name: cni
+          path: cni/cilium
+          inputs:
+            k8s_service_host: localhost
+            k8s_service_port: 7445
       flux:
         - name: cni
           install:

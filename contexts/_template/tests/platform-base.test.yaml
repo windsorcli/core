@@ -1559,6 +1559,9 @@ cases:
                 - kyverno/chart-registry
                 - kyverno
       terraform:
+        - name: cni
+          inputs:
+            chart_repository: oci://registry.example.com/windsor
         - name: gitops
           inputs:
             chart_repository: oci://registry.example.com/windsor

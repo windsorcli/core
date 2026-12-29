@@ -1,5 +1,5 @@
 # option-cni.yaml facet tests
-# Tests Cilium CNI selection: the Talos inline manifest, machine config patches, and kustomize component composition.
+# Tests Cilium CNI selection — Terraform bootstrap, Talos machine config patches, and kustomize component composition.
 # Uses platform: metal to keep tests platform-agnostic (option-cni applies to any Talos cluster).
 
 x-defaults:
@@ -29,7 +29,7 @@ x-defaults:
       - policy-resources
 
 cases:
-  # Default: no CNI config — cilium is the default, bootstrapped by Talos and managed by Flux.
+  # Default: no CNI config — cilium is the default, cni terraform + kustomize are deployed.
   - name: default config (no cluster.cni) deploys cilium on metal
     values:
       platform: metal
@@ -39,9 +39,13 @@ cases:
       cluster: *default-cluster
     expect:
       terraform:
-        - name: gitops
+        - name: cni
+          path: cni/cilium
           dependsOn:
             - cluster
+          inputs:
+            k8s_service_host: localhost
+            k8s_service_port: 7445
       flux:
         - <<: *cni-install
           install:
@@ -72,51 +76,6 @@ cases:
       terraform:
         - name: cni
 
-  # Talos creates Cilium at bootstrap from an inline manifest.
-  - name: cilium driver adds the cilium inline manifest
-    values:
-      platform: metal
-      gateway:
-        enabled: false
-      network: *default-network
-      cluster:
-        <<: *default-cluster
-        cni:
-          driver: cilium
-    expect:
-      config:
-        talos_common:
-          common_patch:
-            cluster:
-              inlineManifests:
-                - name: kubelet-csr-approver
-                - name: cilium
-
-  - name: flannel driver leaves out the cilium inline manifest
-    values:
-      platform: metal
-      gateway:
-        enabled: false
-      network: *default-network
-      cluster:
-        <<: *default-cluster
-        cni:
-          driver: flannel
-    expect:
-      config:
-        talos_common:
-          common_patch:
-            cluster:
-              inlineManifests:
-                - name: kubelet-csr-approver
-    exclude:
-      config:
-        talos_common:
-          common_patch:
-            cluster:
-              inlineManifests:
-                - name: cilium
-
   # Explicit flannel: opt-out of cilium — no cni kustomize component deployed.
   - name: explicit flannel driver omits cni kustomize component
     values:
@@ -134,12 +93,12 @@ cases:
       terraform:
         - name: cni
 
-  # Cilium: deploys the cni kustomize component with the k8s_service_host substitution.
+  # Cilium: deploys cni terraform + kustomize with k8s_service_host substitution.
   # Also covers the layout-driven auto-derivation of single-node topology:
   # 1 control plane + 0 workers with no explicit `topology:` should drive
   # topology → 'single-node' → operator_replicas=1 in both the TF inputs
   # and the kustomize substitutions.
-  - name: cilium driver deploys the cni kustomize component without terraform
+  - name: cilium driver deploys cni terraform and kustomize component
     values:
       platform: metal
       gateway:
@@ -157,9 +116,16 @@ cases:
           driver: cilium
     expect:
       terraform:
-        - name: gitops
+        - name: cni
+          path: cni/cilium
           dependsOn:
             - cluster
+          inputs:
+            k8s_service_host: localhost
+            k8s_service_port: 7445
+            privileged: false
+            cgroup_auto_mount: false
+            operator_replicas: 1
       flux:
         - <<: *cni-install
           install:
@@ -201,9 +167,10 @@ cases:
             hostname: controlplane-1
         workers: []
     expect:
-      config:
-        talos_common:
-          cilium:
+      terraform:
+        - name: cni
+          path: cni/cilium
+          inputs:
             operator_replicas: 1
 
   # A single control plane with no workers pool declared stays single-node →
@@ -227,9 +194,10 @@ cases:
         cni:
           driver: cilium
     expect:
-      config:
-        talos_common:
-          cilium:
+      terraform:
+        - name: cni
+          path: cni/cilium
+          inputs:
             operator_replicas: 1
 
   # An explicitly declared worker makes it a real multi-node cluster, so
@@ -262,8 +230,6 @@ cases:
     expect:
       config:
         talos_common:
-          cilium:
-            operator_replicas: 2
           common_patch:
             cluster:
               allowSchedulingOnControlPlanes: false
@@ -277,6 +243,10 @@ cases:
                 extraArgs:
                   rotate-server-certificates: "true"
       terraform:
+        - name: cni
+          path: cni/cilium
+          inputs:
+            operator_replicas: 2
         # A worker declared via nodes: (no count:) must also taint the control
         # plane. The schedulable heuristic used to key off cluster.workers.count
         # alone, so a declared-node worker read as workerless here.
@@ -463,6 +433,7 @@ cases:
           path: gitops/flux
           dependsOn:
             - cluster
+            - cni
 
   # telemetry.metrics.enabled=false drops the cilium/prometheus ServiceMonitor
   # (no Prometheus to scrape).

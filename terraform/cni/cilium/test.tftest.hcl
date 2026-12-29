@@ -327,27 +327,33 @@ run "invalid_inputs_fail_validation" {
   ]
 }
 
-# Verifies the planned version follows cilium_version and not state, where the version Flux
-# records is not a tag the registry serves.
-run "version_applied" {
+# Verifies a changed cilium_version or chart value plans no change to an existing release.
+run "release_created" {
   command = apply
 
   variables {
-    k8s_service_host = "10.5.0.10"
-    cilium_version   = "1.20.5"
+    k8s_service_host  = "10.5.0.10"
+    cilium_version    = "1.20.5"
+    operator_replicas = 1
   }
 }
 
-run "version_in_state_is_not_planned" {
+run "version_and_values_changes_are_ignored" {
   command = plan
 
   variables {
-    k8s_service_host = "10.5.0.10"
-    cilium_version   = "1.20.6"
+    k8s_service_host  = "10.5.0.10"
+    cilium_version    = "1.20.6"
+    operator_replicas = 2
   }
 
   assert {
-    condition     = helm_release.cilium.version == "1.20.6"
-    error_message = "helm_release.cilium.version should follow cilium_version"
+    condition     = helm_release.cilium.version == "1.20.5"
+    error_message = "helm_release.cilium.version should keep the value in state"
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.cilium.values[0]).operator.replicas == 1
+    error_message = "helm_release.cilium.values should keep the value in state"
   }
 }

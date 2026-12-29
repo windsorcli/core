@@ -16,7 +16,7 @@ composition. Links from there land here.
 
 | Path | Purpose |
 |---|---|
-| [cni](cni/) | Cilium as the cluster CNI, bootstrapped by Talos and adopted by Flux. |
+| [cni](cni/) | Cilium as the cluster CNI, bootstrapped via Terraform and adopted by Flux. |
 | [compute](compute/) | Node-lifecycle controllers for elastic clusters (EKS cluster-autoscaler). |
 | [csi](csi/) | Persistent storage drivers and StorageClasses. AWS EBS, Azure Disk, GCP Persistent Disk, OpenEBS host-path, and Longhorn distributed. |
 | [database](database/) | CloudNativePG operator for in-cluster PostgreSQL, plus the driver-specific resources (ProviderConfig, monitoring, app-role) for RDS, Azure Database for PostgreSQL, and Cloud SQL. |

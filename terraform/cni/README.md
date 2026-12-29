@@ -1,18 +1,21 @@
 ---
 title: CNI
-description: Cilium bootstrap for EKS clusters before Flux.
+description: Out-of-band Cilium bootstrap for Talos clusters before Flux.
 stack_name: CNI
 stack_backing: Cilium bootstrap
 ---
 
-The cni category has one driver, `cilium`, which runs when
-`cluster.driver: eks` and `cluster.cni.driver: cilium`. Talos clusters
-skip it because Talos creates Cilium from an inline manifest in the
-machine config.
+The cni category has one driver, `cilium`, which only runs when
+`cluster.driver: talos` and `cluster.cni.driver: cilium`. Managed
+clusters bring their own CNI (VPC CNI on EKS, in-box Cilium on AKS),
+so this category doesn't run for them. Talos with the default
+`flannel` driver also skips it.
 
-Flux can't reconcile until Pods can network, so this module installs
-Cilium with Helm before Flux starts. Flux then adopts the running
-release through `kustomize/cni/` and applies later changes.
+The module exists because Talos starts with `kubeProxyReplacement:
+true` and no built-in CNI when Cilium is chosen, and Flux can't
+reconcile until Pods can network. So this module installs Cilium
+directly via Helm against the Talos API. Flux then adopts the running
+release through `kustomize/cni/` so day-2 changes flow through GitOps.
 
 ## Recipe
 
@@ -31,16 +34,16 @@ flowchart LR
   flux[Flux helm-controller]
   kCni[kustomize/cni/]
 
-  tf -.installs.-> cilium
+  tf -.installs via Talos API.-> hr
   hr --> cilium
   flux ==adopts==> hr
   kCni --> flux
 ```
 
 ```yaml
-platform: aws
+platform: metal     # or hyperv, proxmox, incus, docker
 cluster:
-  driver: eks
+  driver: talos
   cni:
     driver: cilium
 ```
@@ -52,16 +55,28 @@ substitutions rather than through this module.
 
 ## Operations
 
-If `windsor apply` flaps Cilium replica counts, the
-Terraform-installed release and the Flux-adopted HelmRelease are
-computing `operator_replicas` from different sources. Both MUST
-derive from `topology`.
+If the module runs but Cilium pods crash on Talos, the `cilium/talos`
+kustomize component (the capabilities patch) hasn't been applied yet.
+The terraform module only installs the base release; Talos-specific
+patches live in `kustomize/cni/cilium/talos/`.
+
+The module sets the chart version and values only when it creates the
+release. To change them on a running cluster, change the HelmRelease in
+`kustomize/cni/`.
+
+If `terraform plan` fails with `Unable to locate chart`, the release
+records a chart version with a digest suffix, such as
+`1.20.5+873a782bf106`. Blueprint v0.9.0 causes this. Upgrade the
+cluster to v0.9.2 first.
+
+Leaving `cluster.cni.driver` unset (or `flannel`) skips this module
+entirely. Flannel is the Talos built-in and needs no bootstrap.
 
 <!-- BEGIN_TERRAFORM_MODULES -->
 
 ## Modules
 
-- [cilium](cilium/) — Cilium bootstrap for EKS clusters.
+- [cilium](cilium/) — Out-of-band Cilium bootstrap for Talos clusters.
 <!-- END_TERRAFORM_MODULES -->
 
 ## See also

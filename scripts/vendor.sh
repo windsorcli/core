@@ -160,23 +160,13 @@ write_json() {
   jq empty "$work/out" || { echo "invalid JSON for $dest" >&2; exit 1; }
 }
 
-# write_yaml <entry> <dest> adds the header and the artifact tags to $work/source.
+# write_yaml <entry> adds the header to $work/source.
 write_yaml() {
-  local tag image dep
+  local image dep
   { printf '%s\n' "$HEADER"; cat "$work/source"; } > "$work/out"
-  # windsor evaluates ${x} in a template manifest, and a shell reads $x as the same variable.
-  if [[ "$2" == contexts/_template/* ]]; then
-    sed 's/\${\([A-Za-z_][A-Za-z0-9_]*\)}/$\1/g' "$work/out" > "$work/escaped"
-    mv "$work/escaped" "$work/out"
-    # shellcheck disable=SC2016
-    ! grep -n '\${' "$work/out" >&2 || { echo "unsupported \${...} in $2" >&2; exit 1; }
-  fi
-  while IFS= read -r tag; do
-    [ -n "$tag" ] || continue
-    image=$(sed -n 's/.* name=\([^ ]*\).*/\1/p' <<<"$tag")
-    dep=$(grep -o 'depType=[^ ]*' <<<"$tag" || true)
-    tag_image "$work/out" "$image" "$dep"
-  done < <(query "$1.helm.values // {} | .. | select(tag == \"!!map\" and has(\"tag\")) | .tag | key | head_comment")
+  image=$(query "$1.helm.values.image.repository // \"\"")
+  dep=$(query "$1.helm.values.image.tag | key | head_comment" | grep -o 'depType=[^ ]*' || true)
+  [ -z "$image" ] || tag_image "$work/out" "$image" "$dep"
 }
 
 # write_component <dest> makes the folder of dest a Kustomize Component.
@@ -212,7 +202,7 @@ vendor_file() {
   read_source "$entry" "$url" "$version" > "$work/source"
   case "$dest" in
     *.json) write_json "$dest" "$patch" ;;
-    *.yaml | *.yml) write_yaml "$entry" "$dest" ;;
+    *.yaml | *.yml) write_yaml "$entry" ;;
     *) echo "dest must be a JSON or YAML file: $dest" >&2; exit 1 ;;
   esac
   emit "$work/out" "$dest"

@@ -100,9 +100,9 @@ Secret token has to match the token the repo's webhook is signing
 with. Check both sides.
 
 Flux controllers stuck in CrashLoopBackOff after install almost always
-mean pod networking isn't up. On Talos with Cilium, check that the
-`cilium` DaemonSet in `kube-system` is ready. Talos creates it from an
-inline manifest at cluster bootstrap.
+mean pod networking isn't up. On Talos + Cilium, the `cni/cilium`
+bootstrap step has to complete before this module runs. The stack
+ordering in the `platform-*` facets enforces that.
 
 A root Kustomization stuck in NotReady usually means the GitOps repo
 doesn't contain the path the module configured, or the URL or branch

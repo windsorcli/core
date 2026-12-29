@@ -15,9 +15,20 @@ terraform {
 #-----------------------------------------------------------------------------------------------------------------------
 # Cilium Bootstrap
 #-----------------------------------------------------------------------------------------------------------------------
+# Cilium is installed here (before Flux) so that pod networking is available when the GitOps
+# controllers start. The Flux HelmRelease in kustomize/cni/cilium/ adopts this release via
+# matching releaseName + storageNamespace and owns day-2 feature configuration
+# (hubble, gateway, prometheus, l2, bpf perf, cluster identity).
+#
+# The values below deliberately overlap with the Flux HelmRelease base so the two agree on
+# the baseline (IPAM mode, kube-proxy wiring, operator replicas, Talos capabilities).
+# version and values are ignored after creation because Flux owns upgrades.
+#
+# reuse_values makes any other update of this release (e.g. a changed timeout) merge onto
+# whatever Flux has already layered on top, instead of overwriting the release back to
+# this minimal set — so Flux-owned features (hubble, gateway, l2, prometheus) survive
+# instead of disappearing until Flux's next reconcile.
 
-# The Cilium release that gives Pods networking until the HelmRelease in kustomize/cni/install/cilium adopts it.
-# reuse_values keeps the values that Flux adds to the release.
 resource "helm_release" "cilium" {
   repository   = var.chart_repository
   chart        = "cilium"
@@ -33,6 +44,10 @@ resource "helm_release" "cilium" {
   # cilium-ca, recreated by the chart's certgen Job when running with
   # hubble.tls.auto.method=cronJob) instead of failing on upgrade.
   take_ownership = true
+
+  lifecycle {
+    ignore_changes = [version, values]
+  }
 
   values = [yamlencode(merge(
     {

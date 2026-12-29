@@ -1561,8 +1561,8 @@ properties:
               - cilium
             description: >
               CNI driver. flannel is the Talos built-in default and requires no extra bootstrap.
-              cilium replaces flannel and kube-proxy. Talos creates Cilium at cluster bootstrap,
-              and Flux manages it afterward.
+              cilium bootstraps Cilium via terraform/cni/cilium before Flux starts (disables
+              flannel and kube-proxy in Talos machine config) and manages it via Flux GitOps.
           encryption:
             type: boolean
             description: >
