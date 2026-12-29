@@ -1,0 +1,72 @@
+# =============================================================================
+# sign-image test workflow
+# =============================================================================
+# Signs an image with the sign-image action in a registry on the runner.
+name: sign-image test
+
+on:
+  pull_request:
+    paths:
+      - .github/actions/sign-image/**
+      - .github/workflows/sign-image-test.yaml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sign-image-test-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  signed:
+    name: Sign in a scratch registry
+    # A pull request from a fork has no OIDC token.
+    if: github.event.pull_request.head.repo.fork != true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      IMAGE: localhost:5000/windsorcli/sign-image-test
+      SYFT_REGISTRY_INSECURE_USE_HTTP: 'true'
+      # renovate: datasource=docker depName=registry package=registry
+      REGISTRY_IMAGE: registry:3.0.0@sha256:6c5666b861f3505b116bb9aa9b25175e71210414bd010d92035ff64018f9457e
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The image under test is a copy of the registry image.
+      - name: Start a registry with an image
+        id: image
+        run: |
+          docker run -d -p 127.0.0.1:5000:5000 "$REGISTRY_IMAGE"
+          docker buildx imagetools create -t "${IMAGE}:test" "$REGISTRY_IMAGE"
+          echo "digest=$(docker buildx imagetools inspect "${IMAGE}:test" --format '{{.Manifest.Digest}}')" >> "$GITHUB_OUTPUT"
+
+      - name: Sign the image
+        uses: ./.github/actions/sign-image
+        with:
+          image: ${{ env.IMAGE }}
+          digest: ${{ steps.image.outputs.digest }}
+
+      - name: Sign the image again
+        uses: ./.github/actions/sign-image
+        with:
+          image: ${{ env.IMAGE }}
+          digest: ${{ steps.image.outputs.digest }}
+
+      - name: Check that the second run wrote nothing
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          referrers() { curl -fsS "http://localhost:5000/v2/windsorcli/sign-image-test/manifests/${1/:/-}" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json' | jq '.manifests | length'; }
+          index=$(docker buildx imagetools inspect --raw "${IMAGE}@${DIGEST}")
+          # The index has a signature and an SBOM attestation. Each arch manifest has an SBOM attestation.
+          [ "$(referrers "$DIGEST")" = 2 ]
+          for arch in amd64 arm64; do
+            manifest=$(jq -r --arg a "$arch" '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $a) | .digest' <<<"$index")
+            [ "$(referrers "$manifest")" = 1 ]
+          done

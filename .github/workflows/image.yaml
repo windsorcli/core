@@ -43,8 +43,6 @@ jobs:
       SCRIPT: ${{ inputs.script }}
       CANDIDATE: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork != true }}
       RELEASE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-      IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/image.yaml@refs/heads/main
-      ISSUER: https://token.actions.githubusercontent.com
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -122,31 +120,13 @@ jobs:
           fi
           echo "Pushed ${REF}@${pushed}"
 
-      - name: Install cosign
-        if: env.RELEASE == 'true'
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        with:
-          # MUST be v3.1.6 or later: an older `cosign verify` accepts an attestation as a signature.
-          # renovate: datasource=github-releases depName=cosign package=sigstore/cosign
-          cosign-release: v3.1.7
-
-      - name: Install syft
-        id: syft
-        if: env.RELEASE == 'true' && inputs.builder == 'docker'
-        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-
       # Signs with the GitHub OIDC identity of this workflow on main.
       - name: Sign the image and attest the SBOMs
         if: env.RELEASE == 'true'
-        env:
-          PINNED: ${{ steps.image.outputs.digest }}
-          SBOM_DIR: out/sbom
-          SYFT: ${{ steps.syft.outputs.cmd }}
-        run: scripts/sign-image.sh sign
-
-      - name: Verify the signature and the attestations
-        if: env.RELEASE == 'true'
-        env:
-          PINNED: ${{ steps.image.outputs.digest }}
-          SBOM_DIR: out/sbom
-        run: scripts/sign-image.sh verify
+        uses: ./.github/actions/sign-image
+        with:
+          image: ${{ env.REPO }}
+          digest: ${{ steps.image.outputs.digest }}
+          identity: https://github.com/${{ github.repository }}/.github/workflows/image.yaml@refs/heads/main
+          sbom-dir: out/sbom
+          index-sbom: ${{ inputs.builder != 'docker' }}

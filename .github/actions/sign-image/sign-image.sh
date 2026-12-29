@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Signs an image index and attests its SBOMs (`sign`), or fails when one is missing (`verify`).
-# Reads REPO, PINNED, IDENTITY, ISSUER, SBOM_DIR, and SYFT for an arch SBOM that SBOM_DIR lacks.
+# Reads REPO, PINNED, IDENTITY, ISSUER, SBOM_INDEX, and for `sign` SYFT and an optional SBOM_DIR.
 set -euo pipefail
 
 SIGNATURE_TYPE=https://sigstore.dev/cosign/sign/v1
@@ -35,12 +35,12 @@ retry() {
 # Prints "<name> <digest>" for each manifest that MUST have an SBOM attestation.
 subjects() {
   local index arch manifest
-  index=$(skopeo inspect --raw "docker://${REPO}@${PINNED}")
-  if [ -f "${SBOM_DIR}/index.spdx.json" ]; then
+  index=$(docker buildx imagetools inspect --raw "${REPO}@${PINNED}")
+  if [ "${SBOM_INDEX:-true}" = true ]; then
     echo "index ${PINNED}"
   fi
   for arch in amd64 arm64; do
-    manifest=$(jq -r --arg a "$arch" '.manifests[] | select(.platform.architecture == $a) | .digest' <<<"$index")
+    manifest=$(jq -r --arg a "$arch" '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $a) | .digest' <<<"$index")
     [ -n "$manifest" ] || fail "${REPO}@${PINNED} has no ${arch} manifest"
     echo "${arch} ${manifest}"
   done
@@ -56,6 +56,7 @@ sign() {
     retry has_signature || fail "${REPO}@${PINNED} has no image signature from ${IDENTITY}"
   fi
   list=$(subjects)
+  SBOM_DIR=${SBOM_DIR:-$(mktemp -d)}
   mkdir -p "$SBOM_DIR"
   while read -r name digest <&3; do
     if retry has_sbom "$digest"; then
