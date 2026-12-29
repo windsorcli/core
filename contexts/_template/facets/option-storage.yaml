@@ -37,19 +37,6 @@ config:
     value:
       tags:
         # artifact: type=image name=docker.io/openebs/mayastor-agent-core depType=group:mayastor-develop-digests
-<<<<<<< HEAD
-        agent_core: develop@sha256:f37eda59db9c4f909644df24f1eedee0f2687d67586a652d2ecf15ab91550373
-        # artifact: type=image name=docker.io/openebs/mayastor-agent-ha-cluster depType=group:mayastor-develop-digests
-        agent_ha_cluster: develop@sha256:89f199359e607c4a057265b48d7c98010774a0abe492eebc4ae60f7bd08e5900
-        # artifact: type=image name=docker.io/openebs/mayastor-agent-ha-node depType=group:mayastor-develop-digests
-        agent_ha_node: develop@sha256:d9a1d8de0a879ce521488b6db4c4a9012edf528733e7f130b90084fe76a1d334
-        # artifact: type=image name=docker.io/openebs/mayastor-api-rest depType=group:mayastor-develop-digests
-        api_rest: develop@sha256:1890fd5f77b3bab64359302bd114db7575c96c52b5bde97be78e84eb967f4b63
-        # artifact: type=image name=docker.io/openebs/mayastor-csi-controller depType=group:mayastor-develop-digests
-        csi_controller: develop@sha256:8820f278cd83ee8f0cc656a2584eda76c401496455a359c9db7e9eb7812b5742
-        # artifact: type=image name=docker.io/openebs/mayastor-csi-node depType=group:mayastor-develop-digests
-        csi_node: develop@sha256:4b88f61bea3f2682ea6c7c9c76e1256a0bdb5c1d09412561ec81f66b6f48a87a
-=======
         agent_core: develop@sha256:58e880527ba352b36ec8f09ff1864155d850ac3f18a55574039991bf2a289a01
         # artifact: type=image name=docker.io/openebs/mayastor-agent-ha-cluster depType=group:mayastor-develop-digests
         agent_ha_cluster: develop@sha256:890fad820846087874ebf237a1a80136e7acd70d192cb561933f71e96a243220
@@ -61,15 +48,10 @@ config:
         csi_controller: develop@sha256:bbfbfba9d8a297acb1e1391a522575cf8e518c42df0887b0731eec7061334c07
         # artifact: type=image name=docker.io/openebs/mayastor-csi-node depType=group:mayastor-develop-digests
         csi_node: develop@sha256:3feee20c48d8293723e8b089d4cfe570783ea40cadf2e388158fc0cc2cea5ad9
->>>>>>> 825bb84b (fix(csi): Pin Mayastor develop images to their multi-arch index digests (#4086))
         # artifact: type=image name=docker.io/openebs/mayastor-io-engine depType=group:mayastor-develop-digests
         io_engine: develop@sha256:289d4793355b9d27502b124a41e1d40e86bf322d9351d908a716fe321ba3e8ec
         # artifact: type=image name=docker.io/openebs/mayastor-operator-diskpool depType=group:mayastor-develop-digests
-<<<<<<< HEAD
-        operator_diskpool: develop@sha256:1418d645c3fe97f7c830d0754234f2c07fba8d24aeaf50b663d3723f9ecaf695
-=======
         operator_diskpool: develop@sha256:922c1997112b21b7d4769dec0abfe5fdb48db6bcfe108ab6f8febd3f29330f41
->>>>>>> 825bb84b (fix(csi): Pin Mayastor develop images to their multi-arch index digests (#4086))
 
   # DiskPool disks require a persistent devlink, since Mayastor rejects /dev/sdb.
   # On incus, this derives the QEMU by-id path. Other platforms set disks[].device to a by-id path.
