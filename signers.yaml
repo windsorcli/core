@@ -138,7 +138,15 @@ signers:
   - prefix: ghcr.io/squat/generic-device-plugin
     signed: false
 
-  - prefix: ghcr.io/windsorcli/
+  - prefix: ghcr.io/windsorcli/grafana-plugins
+    identity: https://github.com/windsorcli/core/.github/workflows/image.yaml@refs/heads/main
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: ghcr.io/windsorcli/keycloak-config-cli
+    identity: https://github.com/windsorcli/core/.github/workflows/image.yaml@refs/heads/main
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: ghcr.io/windsorcli/utils
     identity: https://github.com/windsorcli/core/.github/workflows/image.yaml@refs/heads/main
     issuer: https://token.actions.githubusercontent.com
 
