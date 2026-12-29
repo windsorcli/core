@@ -15,7 +15,7 @@ packages:
   - name: hashicorp/terraform@v1.12.2
   - name: prometheus/prometheus
     version: v3.16.0 # renovate: depType=group:prometheus
-  - name: siderolabs/talos@v1.14.8
+  - name: siderolabs/talos@v1.14.9
   - name: siderolabs/omni/omnictl
     version: v1.14.3 # renovate: depType=group:omni
   - name: siderolabs/omni/omni
