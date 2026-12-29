@@ -346,3 +346,342 @@ cases:
     expect:
       flux:
         - name: object-store
+
+  - name: empty buckets and clients still reconcile client identities
+    values:
+      platform: metal
+      id: ctx1
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+    expect:
+      flux:
+        - name: object-store
+          resources:
+            - components:
+                - seaweedfs/clients
+              substitutions:
+                object_store_prefix: windsor-ctx1
+                object_store_buckets: "[]"
+                object_store_clients: "[]"
+                object_store_client_endpoint: http://seaweedfs-s3.system-object-store:8333
+              timeout: 10m
+              interval: 5m
+    exclude:
+      flux:
+        - name: object-store
+          resources:
+            - name: route
+
+  - name: a bucket with no clients passes the bucket list
+    values:
+      platform: metal
+      id: ctx1
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        buckets:
+          - name: nas-backup
+    expect:
+      flux:
+        - name: object-store
+          resources:
+            - components:
+                - seaweedfs/clients
+              substitutions:
+                object_store_buckets: '[{"name": "nas-backup"}]'
+                object_store_clients: "[]"
+
+  - name: write and read clients on one bucket pass their grants
+    values:
+      platform: metal
+      id: ctx1
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        buckets:
+          - name: nas-backup
+        clients:
+          - name: nas
+            buckets:
+              - name: nas-backup
+                access: write
+          - name: restore
+            buckets:
+              - name: nas-backup
+                access: read
+    expect:
+      flux:
+        - name: object-store
+          resources:
+            - components:
+                - seaweedfs/clients
+              substitutions:
+                object_store_clients: >-
+                  [{"buckets": [{"access": "write","name": "nas-backup"}],"name": "nas"},{"buckets": [{"access": "read","name": "nas-backup"}],"name": "restore"}]
+
+  - name: a client with grants to two buckets passes both grants
+    values:
+      platform: metal
+      id: ctx1
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        buckets:
+          - name: nas-backup
+          - name: media
+        clients:
+          - name: nas
+            buckets:
+              - name: nas-backup
+                access: write
+              - name: media
+                access: read
+    expect:
+      flux:
+        - name: object-store
+          resources:
+            - substitutions:
+                object_store_buckets: '[{"name": "nas-backup"},{"name": "media"}]'
+                object_store_clients: >-
+                  [{"buckets": [{"access": "write","name": "nas-backup"},{"access": "read","name": "media"}],"name": "nas"}]
+
+  - name: a grant to a bucket not in object_store.buckets fails composition
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        buckets:
+          - name: nas-backup
+        clients:
+          - name: nas
+            buckets:
+              - name: nas-backups
+                access: write
+    expectError: true
+
+  - name: duplicate bucket names fail composition
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        buckets:
+          - name: nas-backup
+          - name: nas-backup
+    expectError: true
+
+  - name: duplicate client names fail composition
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        buckets:
+          - name: nas-backup
+        clients:
+          - name: nas
+            buckets:
+              - name: nas-backup
+                access: write
+          - name: nas
+            buckets:
+              - name: nas-backup
+                access: read
+    expectError: true
+
+  - name: buckets without the seaweedfs driver fail composition
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        buckets:
+          - name: nas-backup
+    expectError: true
+
+  - name: clients without the seaweedfs driver fail composition
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        clients:
+          - name: nas
+            buckets:
+              - name: nas-backup
+                access: read
+    expectError: true
+
+  - name: route without the seaweedfs driver fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: example.local
+      gateway:
+        enabled: true
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        route: internal
+    expectError: true
+
+  - name: internal route serves s3 on the private domain
+    values:
+      platform: metal
+      dns:
+        private_domain: example.local
+      gateway:
+        enabled: true
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        route: internal
+    expect:
+      flux:
+        - name: object-store
+          resources:
+            - components:
+                - seaweedfs/clients
+              substitutions:
+                object_store_client_endpoint: https://s3.example.local
+            - name: route
+              dependsOn:
+                - gateway-resources-internal
+              components:
+                - seaweedfs/route
+              substitutions:
+                object_store_route_gateway: internal
+                object_store_route_domain: example.local
+              timeout: 5m
+              interval: 5m
+
+  - name: external route serves s3 on the public domain
+    values:
+      platform: metal
+      dns:
+        public_domain: example.com
+        private_domain: internal.example.com
+      gateway:
+        enabled: true
+        internal:
+          ip: "10.5.1.10"
+        external:
+          ip: "10.5.1.11"
+          tls:
+            issuer: selfsigned
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        route: external
+    expect:
+      flux:
+        - name: object-store
+          resources:
+            - components:
+                - seaweedfs/clients
+              substitutions:
+                object_store_client_endpoint: https://s3.example.com
+            - name: route
+              dependsOn:
+                - gateway-resources-external
+              components:
+                - seaweedfs/route
+              substitutions:
+                object_store_route_gateway: external
+                object_store_route_domain: example.com
+
+  - name: docker-desktop adds the 8443 port to the client endpoint
+    values:
+      platform: docker
+      dns:
+        private_domain: example.local
+      gateway:
+        enabled: true
+        driver: envoy
+      workstation:
+        enabled: true
+        runtime: docker-desktop
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        route: internal
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - endpoint: 10.5.0.10:6443
+            node: 10.5.0.10
+            hostname: controlplane-1
+        workers: []
+      workstation:
+        registries: {}
+    expect:
+      flux:
+        - name: object-store
+          resources:
+            - components:
+                - seaweedfs/clients
+              substitutions:
+                object_store_client_endpoint: https://s3.example.local:8443
+
+  - name: external route without a public domain fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: example.local
+      gateway:
+        enabled: true
+        internal:
+          ip: "10.5.1.10"
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        route: external
+    expectError: true
+
+  - name: route with the gateway disabled fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: example.local
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        route: internal
+    expectError: true
+
+  - name: route on a gateway without https fails composition
+    values:
+      platform: metal
+      dns:
+        private_domain: example.local
+      gateway:
+        enabled: true
+        internal:
+          ip: "10.5.1.10"
+          https: false
+      network: *default-network
+      cluster: *default-cluster
+      object_store:
+        enabled: true
+        route: internal
+    expectError: true

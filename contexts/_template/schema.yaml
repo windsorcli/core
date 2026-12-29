@@ -2799,6 +2799,66 @@ properties:
         pattern: '^[a-z0-9][a-z0-9-]*$'
         maxLength: 40
         description: Bucket name prefix. Each consumer's bucket is <prefix>-<consumer>. Unset uses windsor-<context id>.
+      route:
+        type: string
+        enum:
+          - internal
+          - external
+        description: >-
+          Gateway that serves the S3 API at s3.<gateway domain>, for path-style clients outside the cluster.
+          Unset makes no route.
+      buckets:
+        type: array
+        items:
+          type: object
+          properties:
+            name:
+              type: string
+              pattern: '^[a-z0-9][a-z0-9-]*$'
+              maxLength: 17
+              description: Site bucket name. The bucket is <prefix>-site-<name>.
+          required:
+            - name
+          additionalProperties: false
+        description: >-
+          Buckets for site data, such as NAS backups. Removing an entry leaves the bucket and its objects.
+      clients:
+        type: array
+        items:
+          type: object
+          properties:
+            name:
+              type: string
+              pattern: '^[a-z0-9][a-z0-9-]*$'
+              maxLength: 40
+              description: >-
+                Client name. Its keys are in the Secret object-store-client-<name> in system-object-store.
+            buckets:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                properties:
+                  name:
+                    type: string
+                    description: Name of an object_store.buckets entry, without the prefix.
+                  access:
+                    type: string
+                    enum:
+                      - read
+                      - write
+                    description: read lists and gets objects. write also puts and deletes them.
+                required:
+                  - name
+                  - access
+                additionalProperties: false
+              description: Buckets the client can use.
+          required:
+            - name
+            - buckets
+          additionalProperties: false
+        description: >-
+          S3 identities with static keys for clients outside the cluster. Removing an entry deletes its identity and Secret.
       seaweedfs:
         type: object
         properties:

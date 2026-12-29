@@ -257,6 +257,298 @@ spec:
             selector: '!chainsaw'
             tail: 100
 
+    # Clients e2e-writer and e2e-reader from object_store.clients in the monk context.
+    - name: clients-provisioned
+      try:
+        - assert:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: object-store-resources
+                namespace: system-gitops
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: object-store-client-e2e-writer
+                namespace: system-object-store
+                labels:
+                  windsorcli.dev/object-store-client: e2e-writer
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: object-store-client-e2e-reader
+                namespace: system-object-store
+                labels:
+                  windsorcli.dev/object-store-client: e2e-reader
+        # Copies of the client Secrets in the test namespace, for the check Jobs.
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: e2e-writer
+              data: (x_k8s_get($client, 'v1', 'Secret', 'system-object-store', 'object-store-client-e2e-writer').data)
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: e2e-reader
+              data: (x_k8s_get($client, 'v1', 'Secret', 'system-object-store', 'object-store-client-e2e-reader').data)
+        - apply:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: e2e-clients
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    automountServiceAccountToken: false
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65532
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: s3
+                        # artifact: type=image name=ghcr.io/windsorcli/utils
+                        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                        command: ["/bin/sh", "-ec"]
+                        args:
+                          - |
+                            bucket="$W_URL/$PREFIX-site-e2e"
+
+                            # expect <status code> <description> <curl arguments>
+                            expect() {
+                              want="$1"; what="$2"; shift 2
+                              code=$(curl -sS -o /tmp/out -w '%{http_code}' --max-time 30 "$@")
+                              if [ "$code" != "$want" ]; then
+                                echo "FAIL: $what: status $code, want $want"
+                                cat /tmp/out
+                                exit 1
+                              fi
+                              echo "ok: $what: status $code"
+                            }
+                            as_writer() { expect "$@" --user "$W_ID:$W_KEY" --aws-sigv4 aws:amz:us-east-1:s3; }
+                            as_reader() { expect "$@" --user "$R_ID:$R_KEY" --aws-sigv4 aws:amz:us-east-1:s3; }
+
+                            [ "$R_URL" = "$W_URL" ] || { echo "FAIL: endpoints differ: $R_URL, $W_URL"; exit 1; }
+                            printf 'chainsaw-%s' "$NAMESPACE" > /tmp/in
+
+                            as_writer 200 "writer writes to the bucket" -X PUT --data-binary @/tmp/in "$bucket/hello.txt"
+                            as_writer 200 "writer lists the bucket" "$bucket?list-type=2"
+                            as_reader 200 "reader reads the object" "$bucket/hello.txt"
+                            cmp /tmp/in /tmp/out
+                            as_reader 200 "reader lists the bucket" "$bucket?list-type=2"
+                            as_reader 200 "reader gets the bucket location" "$bucket?location"
+
+                            as_reader 403 "reader writes to the bucket" -X PUT --data-binary @/tmp/in "$bucket/other.txt"
+                            as_reader 403 "reader deletes the object" -X DELETE "$bucket/hello.txt"
+                            as_writer 403 "writer creates a bucket" -X PUT "$W_URL/$PREFIX-e2e-other"
+                            as_writer 403 "writer lists the bucket of consumer e2e-one" "$W_URL/e2e-one?list-type=2"
+                        env: &clients-env
+                          - name: PREFIX
+                            value: (x_k8s_get($client, 'v1', 'ConfigMap', 'system-gitops', 'values-object-store-resources').data.object_store_prefix)
+                          - name: NAMESPACE
+                            valueFrom:
+                              fieldRef:
+                                fieldPath: metadata.namespace
+                          - name: W_URL
+                            valueFrom:
+                              secretKeyRef:
+                                name: e2e-writer
+                                key: AWS_ENDPOINT_URL
+                          - name: W_ID
+                            valueFrom:
+                              secretKeyRef:
+                                name: e2e-writer
+                                key: AWS_ACCESS_KEY_ID
+                          - name: W_KEY
+                            valueFrom:
+                              secretKeyRef:
+                                name: e2e-writer
+                                key: AWS_SECRET_ACCESS_KEY
+                          - name: R_URL
+                            valueFrom:
+                              secretKeyRef:
+                                name: e2e-reader
+                                key: AWS_ENDPOINT_URL
+                          - name: R_ID
+                            valueFrom:
+                              secretKeyRef:
+                                name: e2e-reader
+                                key: AWS_ACCESS_KEY_ID
+                          - name: R_KEY
+                            valueFrom:
+                              secretKeyRef:
+                                name: e2e-reader
+                                key: AWS_SECRET_ACCESS_KEY
+                        volumeMounts: &clients-mounts
+                          - name: tmp
+                            mountPath: /tmp
+                        resources: &clients-resources
+                          requests:
+                            cpu: 10m
+                            memory: 32Mi
+                          limits:
+                            memory: 128Mi
+                        securityContext: &clients-security
+                          allowPrivilegeEscalation: false
+                          readOnlyRootFilesystem: true
+                          capabilities:
+                            drop: ["ALL"]
+                    volumes: &clients-volumes
+                      - name: tmp
+                        emptyDir: {}
+        - assert:
+            timeout: 3m
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: e2e-clients
+              status:
+                succeeded: 1
+      catch: &clients-catch
+        - podLogs:
+            selector: job-name
+            tail: 40
+        - podLogs:
+            namespace: system-object-store
+            selector: app.kubernetes.io/name=object-store-clients
+            tail: 100
+        - events:
+            namespace: system-gitops
+
+    # Dropping e2e-reader from the clients deletes its Secret and revokes its keys.
+    - name: client-revoked
+      try:
+        - patch:
+            resource:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: values-object-store-resources
+                namespace: system-gitops
+              data:
+                object_store_clients: '[{"buckets": [{"access": "write","name": "e2e"}],"name": "e2e-writer"}]'
+        - patch:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: object-store-resources
+                namespace: system-gitops
+                annotations:
+                  reconcile.fluxcd.io/requestedAt: (join('-', [$namespace, 'revoke']))
+        - error:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: object-store-client-e2e-reader
+                namespace: system-object-store
+        - apply:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: e2e-revoked
+              spec:
+                backoffLimit: 0
+                template:
+                  spec:
+                    restartPolicy: Never
+                    automountServiceAccountToken: false
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65532
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: s3
+                        # artifact: type=image name=ghcr.io/windsorcli/utils
+                        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                        command: ["/bin/sh", "-ec"]
+                        args:
+                          - |
+                            bucket="$W_URL/$PREFIX-site-e2e"
+
+                            # expect <status code> <description> <curl arguments>
+                            expect() {
+                              want="$1"; what="$2"; shift 2
+                              code=$(curl -sS -o /tmp/out -w '%{http_code}' --max-time 30 "$@")
+                              if [ "$code" != "$want" ]; then
+                                echo "FAIL: $what: status $code, want $want"
+                                cat /tmp/out
+                                exit 1
+                              fi
+                              echo "ok: $what: status $code"
+                            }
+                            as_writer() { expect "$@" --user "$W_ID:$W_KEY" --aws-sigv4 aws:amz:us-east-1:s3; }
+                            as_reader() { expect "$@" --user "$R_ID:$R_KEY" --aws-sigv4 aws:amz:us-east-1:s3; }
+
+                            as_reader 403 "removed reader reads the object" "$bucket/hello.txt"
+                            as_reader 403 "removed reader lists the bucket" "$bucket?list-type=2"
+                            as_writer 200 "writer reads the object" "$bucket/hello.txt"
+                            as_writer 204 "writer deletes the object" -X DELETE "$bucket/hello.txt"
+                        env: *clients-env
+                        volumeMounts: *clients-mounts
+                        resources: *clients-resources
+                        securityContext: *clients-security
+                    volumes: *clients-volumes
+        - assert:
+            timeout: 3m
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: e2e-revoked
+              status:
+                succeeded: 1
+      catch: *clients-catch
+
+    # Restoring e2e-reader to the clients issues it a new Secret.
+    - name: client-restored
+      try:
+        - patch:
+            resource:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: values-object-store-resources
+                namespace: system-gitops
+              data:
+                object_store_clients: '[{"buckets": [{"access": "write","name": "e2e"}],"name": "e2e-writer"},{"buckets": [{"access": "read","name": "e2e"}],"name": "e2e-reader"}]'
+        - patch:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: object-store-resources
+                namespace: system-gitops
+                annotations:
+                  reconcile.fluxcd.io/requestedAt: (join('-', [$namespace, 'restore']))
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: object-store-client-e2e-reader
+                namespace: system-object-store
+      catch: *clients-catch
+
     # Prometheus scrapes the four parts and has a value for each side of the object store alerts.
     - name: metrics-scraped
       try:
