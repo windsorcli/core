@@ -19,7 +19,7 @@ contexts/**/.gcp/
 # Python bytecode cache from crossplane composition function tooling
 **/__pycache__/
 
-# promtool rule files rendered by task test:prometheus-rules
+# promtool rule files rendered by task test:unit
 **/.rendered-rule.yml
 
 # manifests rendered by Chainsaw tests

@@ -60,7 +60,7 @@ Good:
 # Tests
 
 - A test of behavior on a cluster MUST be a Chainsaw step in `tests/e2e/`, not a shell script.
-- A test that no CI leg can run on a cluster MUST stay a `promtool` or Python test with a `Taskfile.yaml` task.
+- A test that no CI leg can run on a cluster MUST stay a `promtool` or Python test that `task test:unit` runs.
 
 # Commits
 

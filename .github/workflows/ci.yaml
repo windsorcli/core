@@ -226,7 +226,7 @@ jobs:
       - name: Setup tools
         uses: ./.github/actions/setup-tools
         with:
-          tools: terraform,task,yq,promtool
+          tools: terraform,task,yq,promtool,kustomize
           terraform_version: ${{ matrix.terraform }}
 
       - name: Install Windsor CLI

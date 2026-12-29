@@ -1,6 +1,6 @@
 """Unit tests for app-role/composition.yaml's embedded script.
 
-Run with task test:composition-functions. Only the pure builder functions are
+Run with task test:unit. Only the pure builder functions are
 exercised here; compose() itself touches the Crossplane SDK's protobuf types and
 is covered by live reconciliation instead.
 """

@@ -1,6 +1,6 @@
 """Unit tests for gcp-cloudsql/watch-operation.yaml's embedded script.
 
-Run with task test:composition-functions. request/response are faked well enough
+Run with task test:unit. request/response are faked well enough
 to exercise operate()'s branching, not just the pure builder functions.
 """
 
