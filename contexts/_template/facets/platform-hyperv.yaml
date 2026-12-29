@@ -47,6 +47,7 @@ config:
       vhd_dir: "${(hyperv.base_dir ?? 'C:/hyperv') + '/vhds'}"
       images_dir: "${(hyperv.base_dir ?? 'C:/hyperv') + '/images'}"
       image_destination: "${(hyperv.base_dir ?? 'C:/hyperv') + '/images/talos-' + talos.talos_version + '-metal-amd64' + ((id ?? '') != '' ? '-' + id : '') + '.iso'}"
+      # artifact: type=file url=https://factory.talos.dev/image/a1f179c391c4f2dafe593c0a3d3fe95ce74e526c6e2e3120d46f230a2d24907b/v1.14.7/metal-amd64.iso sha256=d617b5e67c7d0475851a73ed50a494663a4b7b38805e7bc4b6ae0b2b7bb1124a
       image_url: "${'https://factory.talos.dev/image/' + talos_schematics.base + '/v' + talos.talos_version + '/metal-amd64.iso'}"
       dhcp: ${network.dhcp == true && hyperv_effective.nat != true}
       # The machine config is baked into the seed unless the VM uses DHCP without cluster.endpoint.

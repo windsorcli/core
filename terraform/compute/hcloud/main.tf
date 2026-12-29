@@ -145,6 +145,8 @@ resource "hcloud_firewall" "this" {
 resource "imager_image" "this" {
   for_each = { for arch in local.architectures : arch => arch if lookup(var.image_ids, arch, "") == "" }
 
+  # artifact: type=file url=https://factory.talos.dev/image/376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba/v1.14.7/hcloud-arm64.raw.xz sha256=5113f93d199bff4dfae3dd6e2e3fc9f4a7c8ba5c6adaa2a45ecfc0760889a1c5
+  # artifact: type=file url=https://factory.talos.dev/image/376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba/v1.14.7/hcloud-amd64.raw.xz sha256=a2068e043d439b43d278acf4434bb6e2919ba52a0041f6e8b89813a4da1b8bac
   image_url    = "https://factory.talos.dev/image/${var.talos_schematic_id}/v${var.talos_version}/hcloud-${each.value == "arm" ? "arm64" : "amd64"}.raw.xz"
   architecture = each.value
   location     = var.location

@@ -25,6 +25,7 @@ terraform {
 # =============================================================================
 
 locals {
+  # artifact: type=file url=https://github.com/siderolabs/talos/releases/download/v1.14.7/metal-amd64.iso sha256=8f426aa9fca789a434b24bb64714cb53e8aa5b08d70e9c645554cac24972db4f
   iso_url           = coalesce(var.image_url, "https://github.com/siderolabs/talos/releases/download/v${var.talos_version}/metal-amd64.iso")
   instances_by_name = { for inst in var.instances : inst.name => inst }
 }

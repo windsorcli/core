@@ -49,6 +49,7 @@ config:
       resource_pool: "${vsphere.resource_pool ?? ''}"
       host_system: "${vsphere.host_system ?? ''}"
       # vmware-amd64.ova reads the machine config from guestinfo.
+      # artifact: type=file url=https://factory.talos.dev/image/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40/v1.14.7/vmware-amd64.ova sha256=2636769056f52fad241ad94e1486686df6bd92b547262e8256d0a300eb980f03
       image_url: "${'https://factory.talos.dev/image/' + talos_schematics.base + '/v' + talos.talos_version + '/vmware-amd64.ova'}"
       dhcp: ${network.dhcp == true}
 
