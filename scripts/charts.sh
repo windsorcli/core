@@ -117,20 +117,25 @@ done
 
 # shellcheck disable=SC2016
 while IFS= read -r file; do
-  read -r insecure account ca ns <<<"$(yq 'select(.kind == "OCIRepository") |
-    [.spec.insecure, .spec.serviceAccountName, .spec.certSecretRef.name, .metadata.namespace] | join(" ")' "$file")"
-  [ "$insecure" = '${chart_registry_insecure:=false}' ] ||
-    fail "$file: spec.insecure must be \${chart_registry_insecure:=false}"
-  [ "$account" = '${chart_registry_service_account:=default}' ] ||
-    fail "$file: spec.serviceAccountName must be \${chart_registry_service_account:=default}"
-  [ "$ca" = "\${chart_registry_ca_secret:=''}" ] ||
-    fail "$file: spec.certSecretRef.name must be \${chart_registry_ca_secret:=''}"
   system=${file#"$KUSTOMIZE_DIR"/}
   system=${system%%/*}
-  [[ "$accounts" == *" $system/$ns "* ]] ||
-    fail "$file: $KUSTOMIZE_DIR/$system/install/service-account.yaml must have the chart-registry ServiceAccount in $ns"
-  [[ "$secret_namespaces" == *"'$ns'"* ]] ||
-    fail "$file: $FACET must list $ns in chart_registry_secrets"
+  sources=0
+  while IFS='|' read -r name insecure account ca ns; do
+    [ -n "$name" ] || continue
+    sources=$((sources + 1))
+    [ "$insecure" = '${chart_registry_insecure:=false}' ] ||
+      fail "$file: $name: spec.insecure must be \${chart_registry_insecure:=false}"
+    [ "$account" = '${chart_registry_service_account:=default}' ] ||
+      fail "$file: $name: spec.serviceAccountName must be \${chart_registry_service_account:=default}"
+    [ "$ca" = "\${chart_registry_ca_secret:=''}" ] ||
+      fail "$file: $name: spec.certSecretRef.name must be \${chart_registry_ca_secret:=''}"
+    [[ "$accounts" == *" $system/$ns "* ]] ||
+      fail "$file: $KUSTOMIZE_DIR/$system/install/service-account.yaml must have the chart-registry ServiceAccount in $ns"
+    [[ "$secret_namespaces" == *"'$ns'"* ]] ||
+      fail "$file: $FACET must list $ns in chart_registry_secrets"
+  done < <(yq -N 'select(.kind == "OCIRepository") |
+    [.metadata.name, .spec.insecure, .spec.serviceAccountName, .spec.certSecretRef.name, .metadata.namespace] | join("|")' "$file")
+  [ "$sources" -gt 0 ] || fail "$file: expected an OCIRepository"
 done < <(find "$KUSTOMIZE_DIR" -name oci-repository.yaml | sort)
 
 while IFS= read -r file; do
