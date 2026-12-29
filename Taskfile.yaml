@@ -16,6 +16,11 @@ tasks:
     cmds:
       - scripts/charts.sh
 
+  signers:check:
+    desc: Verify signers.yaml has the expected signer of each image in the inventory (CI guard)
+    cmds:
+      - scripts/signers.sh
+
   talos:images:
     desc: Regenerate the default images of each pinned Talos version
     cmds:

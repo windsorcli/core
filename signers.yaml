@@ -1,0 +1,254 @@
+# The expected signer of each image prefix. `task signers:check` compares the prefixes with the image inventory.
+#
+# prefix: a registry path that ends with /, or one full repository. The longest match applies.
+# identity or identityRegexp, with issuer: the certificate of a keyless cosign signature.
+# key: the public key of a cosign signature. digestAlgorithm is the hash of the signature, sha256 by default.
+# signatures: the repository that holds the signatures, when it is not the image repository.
+# signed: false marks a publisher that does not sign its releases.
+
+signers:
+  - prefix: cgr.dev/chainguard/
+    identity: https://github.com/chainguard-images/images/.github/workflows/release.yaml@refs/heads/main
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: docker.elastic.co/
+    key: |
+      -----BEGIN PUBLIC KEY-----
+      MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqVvNdQtddtemvfcUe2N0ggX/ptji
+      EUqxz2pDU7UW5m3pdmH13kMKpx9sF4vU5JOe7Ur+FNHL7aahLjgGc08udA==
+      -----END PUBLIC KEY-----
+
+  - prefix: docker.io/alpine/k8s
+    signed: false
+
+  - prefix: docker.io/chrislusf/seaweedfs
+    identityRegexp: '^https://github\.com/seaweedfs/seaweedfs/\.github/workflows/container_release_unified\.yml@refs/tags/.+$'
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: docker.io/cloudflare/cloudflared
+    signed: false
+
+  - prefix: docker.io/coredns/coredns
+    signed: false
+
+  - prefix: docker.io/curlimages/curl
+    key: |
+      -----BEGIN PUBLIC KEY-----
+      MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEwFTRXl79xRiAFa5ZX4aZ7Vkdqmji
+      5WY0zqc3bd6B08CsNftlYsu2gAqdWm0IlzoQpi2Zi5C437RTg/DgLQ6Bkg==
+      -----END PUBLIC KEY-----
+
+  - prefix: docker.io/envoyproxy/envoy
+    signed: false
+
+  - prefix: docker.io/envoyproxy/gateway
+    identityRegexp: '^https://github\.com/envoyproxy/gateway/\.github/workflows/release\.yaml@refs/tags/v.+$'
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: docker.io/envoyproxy/ratelimit
+    signed: false
+
+  - prefix: docker.io/falcosecurity/falco
+    identityRegexp: '^https://github\.com/falcosecurity/falco/\.github/workflows/reusable_publish_docker\.yaml@refs/tags/.+$'
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: docker.io/ghostunnel/ghostunnel
+    signed: false
+
+  - prefix: docker.io/grafana/grafana
+    signed: false
+
+  - prefix: docker.io/hetzner/
+    signed: false
+
+  - prefix: docker.io/hetznercloud/
+    signed: false
+
+  - prefix: docker.io/intel/intel-gpu-plugin
+    identityRegexp: '^https://github\.com/intel/intel-device-plugins-for-kubernetes/\.github/workflows/lib-publish\.yaml@refs/tags/v.+$'
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: docker.io/istio/
+    signed: false
+
+  - prefix: docker.io/kubevip/kube-vip-cloud-provider
+    signed: false
+
+  - prefix: docker.io/library/
+    signed: false
+
+  - prefix: docker.io/longhornio/
+    signed: false
+
+  - prefix: docker.io/openebs/
+    signed: false
+
+  - prefix: docker.io/powerdns/
+    identity: https://github.com/PowerDNS/pdns/.github/workflows/build-docker-images.yml@refs/heads/master
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: docker.io/quickwit/quickwit
+    signed: false
+
+  - prefix: docker.io/tailscale/
+    signed: false
+
+  - prefix: ghcr.io/cloudnative-pg/cloudnative-pg
+    identityRegexp: '^https://github\.com/cloudnative-pg/cloudnative-pg/\.github/workflows/release-publish\.yml@refs/tags/v.+$'
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: ghcr.io/cloudnative-pg/postgresql
+    identity: https://github.com/cloudnative-pg/postgres-containers/.github/workflows/bake_targets.yml@refs/heads/main
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: ghcr.io/controlplaneio-fluxcd/flux-operator
+    identityRegexp: '^https://github\.com/controlplaneio-fluxcd/flux-operator/\.github/workflows/release\.yaml@refs/tags/v.+$'
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: ghcr.io/distribution/distribution
+    signed: false
+
+  - prefix: ghcr.io/fluent/fluent-operator/
+    signed: false
+
+  - prefix: ghcr.io/fluxcd/
+    identityRegexp: '^https://github\.com/fluxcd/gha-workflows/\.github/workflows/controller-release\.yaml@refs/tags/v.+$'
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: ghcr.io/jkroepke/kube-webhook-certgen
+    identityRegexp: '^https://github\.com/jkroepke/kube-webhook-certgen/\.github/workflows/ci\.yaml@refs/tags/v.+$'
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: ghcr.io/kube-vip/kube-vip
+    identityRegexp: '^https://github\.com/kube-vip/kube-vip/\.github/workflows/release\.yaml@refs/tags/v.+$'
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: ghcr.io/kyverno/readiness-checker
+    identityRegexp: '^https://github\.com/kyverno/kyverno/\.github/workflows/release-publish\.yaml@refs/tags/v.+$'
+    issuer: https://token.actions.githubusercontent.com
+    signatures: ghcr.io/kyverno/signatures
+
+  - prefix: ghcr.io/postfinance/kubelet-csr-approver
+    signed: false
+
+  - prefix: ghcr.io/siderolabs/
+    identity: releasemgr-svc@talos-production.iam.gserviceaccount.com
+    issuer: https://accounts.google.com
+
+  - prefix: ghcr.io/squat/generic-device-plugin
+    signed: false
+
+  - prefix: ghcr.io/windsorcli/
+    identity: https://github.com/windsorcli/core/.github/workflows/image.yaml@refs/heads/main
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: nvcr.io/nvidia/
+    key: |
+      -----BEGIN PUBLIC KEY-----
+      MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnwIGDZDTo4DAeUL875OHGOUvXK57
+      veyY59f5+2gESsj31R7Zs0VqbTfhF3RG9HNiYCaO+Q2NMLKm4X3iCDqitg==
+      -----END PUBLIC KEY-----
+
+  - prefix: public.ecr.aws/eks/aws-load-balancer-controller
+    signed: false
+
+  - prefix: quay.io/cilium/
+    identityRegexp: '^https://github\.com/cilium/cilium/\.github/workflows/build-images-releases\.yaml@refs/tags/v.+$'
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: quay.io/cilium/certgen
+    signed: false
+
+  - prefix: quay.io/cilium/cilium-envoy
+    identityRegexp: '^https://github\.com/cilium/proxy/\.github/workflows/build-envoy-images-release-base\.yaml@refs/heads/v[0-9.]+$'
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: quay.io/cilium/hubble-ui
+    signed: false
+
+  - prefix: quay.io/cilium/hubble-ui-backend
+    signed: false
+
+  - prefix: quay.io/coreos/etcd
+    signed: false
+
+  - prefix: quay.io/enix/x509-certificate-exporter
+    identityRegexp: '^https://github\.com/enix/x509-certificate-exporter/\.github/workflows/release\.yaml@refs/tags/v.+$'
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: quay.io/frrouting/frr
+    signed: false
+
+  - prefix: quay.io/jetstack/
+    key: |
+      -----BEGIN PUBLIC KEY-----
+      MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAsZZKaaIRjOpzbiWYIDKO
+      yry9XGBqAfve1iOGmt5VO1jpjNoEseT6zewozHfWTM7osxayy2WjN8G+QV39MlT3
+      Vxo91/31g+Zcq8KcvxG+iB8GRaD9pNgLmghorv+eYDiPYMO/+fhsLImyG5WEoPct
+      MeCBD7umZ/A2t96U9DQxVDqQbTHlsNludno1p1wsgRnfUM3QHexNljDvJg5FcDMo
+      dCpVLpRNvbw0lbJVfybJ4siJ5o/MmXzy0QCJpw+yMIqvqMc8qgKJ1yooJtuTVF4t
+      4/luP+EG/oVIiSWCFeRMqYdbJ3R+CJi+4LN7vFNYQM1Q/NwOB52RteaR7wnqmcBz
+      qSYK32MM8xdPCQ5tioWwnPTRbPZuzsZsRmJsKBO9JUrBYdDntZX1xY5g4QNSufxi
+      QgJgJSU7E4VGMvagEzB1JzvOr6A/qNFCO1Z6JsA3jw3cJLV1rSHfxqfSXBACTLDf
+      6bOPWRILRKydTJA6uLKNKmo1/nFm3jvd5tHKOjy4VAQLJ/Vx9wBsAAiLa+06veun
+      Oz3AJ9sNh3wLp21RL11u9TuOKRBipE/TYsBYp8jpIyWPXDSV+JcD/TZqoT8y0Z6S
+      0damfUmspuK9DTQFL2crpeaqJSG9RA+OuPZLxGD1IMURTsPJB7kXhPtmceeirBnw
+      sVcRHHDitVt8oO/x4Wus1c0CAwEAAQ==
+      -----END PUBLIC KEY-----
+    digestAlgorithm: sha512
+
+  - prefix: quay.io/jetstack/trust-manager
+    identityRegexp: '^https://github\.com/cert-manager/trust-manager/\.github/workflows/release\.yaml@refs/tags/v.+$'
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: quay.io/jetstack/trust-pkg-debian-trixie
+    identity: https://github.com/cert-manager/trust-manager/.github/workflows/trust-package-release-debian-trixie.yaml@refs/heads/main
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: quay.io/keycloak/
+    signed: false
+
+  - prefix: quay.io/kiwigrid/k8s-sidecar
+    signed: false
+
+  - prefix: quay.io/kubevirt/
+    signed: false
+
+  - prefix: quay.io/metallb/
+    identityRegexp: '^https://github\.com/metallb/metallb/\.github/workflows/publish\.yaml@refs/tags/v.+$'
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: quay.io/oauth2-proxy/oauth2-proxy
+    signed: false
+
+  - prefix: quay.io/prometheus-operator/
+    identityRegexp: '^https://github\.com/prometheus-operator/prometheus-operator/\.github/workflows/publish\.yaml@refs/tags/v.+$'
+    issuer: https://token.actions.githubusercontent.com
+
+  - prefix: quay.io/prometheus/
+    signed: false
+
+  - prefix: quay.io/prometheuscommunity/postgres-exporter
+    signed: false
+
+  - prefix: reg.kyverno.io/kyverno/
+    identityRegexp: '^https://github\.com/kyverno/kyverno/\.github/workflows/release-publish\.yaml@refs/tags/v.+$'
+    issuer: https://token.actions.githubusercontent.com
+    signatures: ghcr.io/kyverno/signatures
+
+  - prefix: registry.k8s.io/
+    identity: krel-trust@k8s-releng-prod.iam.gserviceaccount.com
+    issuer: https://accounts.google.com
+
+  - prefix: xpkg.crossplane.io/crossplane-contrib/function-python
+    signed: false
+
+  - prefix: xpkg.crossplane.io/crossplane/crossplane
+    signed: false
+
+  - prefix: xpkg.upbound.io/crossplane-contrib/provider-sql
+    signed: false
+
+  - prefix: xpkg.upbound.io/upbound/
+    identity: https://github.com/upbound/upbound-official-build/.github/workflows/supplychain.yml@refs/heads/main
+    issuer: https://token.actions.githubusercontent.com
