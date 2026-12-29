@@ -48,15 +48,20 @@ config:
       name_suffix: "${(id ?? '') != '' ? '-' + id : ''}"
       resource_pool: "${vsphere.resource_pool ?? ''}"
       host_system: "${vsphere.host_system ?? ''}"
-      # Schematic with vmtoolsd-guest-agent, which reports guest IPs to vCenter and handles graceful shutdown.
-      # Recompute when the extension list changes:
-      #   curl -sX POST -H 'Content-Type: application/yaml' \
-      #     -d $'customization:\n  systemExtensions:\n    officialExtensions:\n      - siderolabs/vmtoolsd-guest-agent\n' \
-      #     https://factory.talos.dev/schematics
-      talos_schematic_id: "903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40"
       # vmware-amd64.ova reads the machine config from guestinfo.
-      image_url: "${'https://factory.talos.dev/image/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40/v' + talos.talos_version + '/vmware-amd64.ova'}"
+      image_url: "${'https://factory.talos.dev/image/' + talos_schematics.base + '/v' + talos.talos_version + '/vmware-amd64.ova'}"
       dhcp: ${network.dhcp == true}
+
+  # vmtoolsd-guest-agent reports guest IPs to vCenter and handles graceful shutdown.
+  - name: talos_base
+    value:
+      extensions:
+        - siderolabs/vmtoolsd-guest-agent
+
+  # Nodes install and upgrade from the vmware installer.
+  - name: talos_common
+    value:
+      talos_platform: vmware
 
   # One VM per control plane, with a static IP unless DHCP.
   - name: vsphere_controlplanes
@@ -106,7 +111,6 @@ config:
             ? terraform_output("compute", "controlplanes")
             : (vsphere_effective.dhcp ? [] : filter(cluster_node_entries.controlplanes, # != null)),
           fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint")))}
-      # Metal workers keep their install_image, overlay and platform.
       workers: >-
         ${concat(
           map(
@@ -115,7 +119,7 @@ config:
               : (vsphere_effective.dhcp ? []
                 : ((cluster.workers.count ?? 0) > 0 ? filter(cluster_node_entries.workers, # != null) : [])),
             fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint"))),
-          map(metal_workers.entries, fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint" || get(#, 0) == "install_image" || get(#, 0) == "overlay" || get(#, 0) == "platform"))))}
+          metal_workers.targets)}
 
   # dns.private_domain falls back to dns.domain, then <id>.local, since the gateway certificate requires a SAN.
   - name: dns
@@ -239,6 +243,8 @@ terraform:
       talos_version: ${talos.talos_version}
       volume_quota: "${talos_common.csi_local_volume_quota}"
       upgrade_nodes: ${len(talos_common.extensions ?? []) == 0}
+      platform: vmware
+      talos_schematic_id: ${talos_schematics.base}
       # Compute's control planes, else declared nodes unless DHCP.
       controlplanes: >-
         ${map(

@@ -36,6 +36,11 @@ tasks:
     cmds:
       - scripts/talos-images.sh --verify
 
+  talos:schematics:
+    desc: Register the Talos extension lists of the facets with the Image Factory
+    cmds:
+      - scripts/talos-schematics.sh
+
   pins:skew:check:
     desc: Verify no Talos or Kubernetes pin is more than one minor past the last minor tag (CI guard)
     cmds:

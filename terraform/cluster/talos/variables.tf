@@ -112,12 +112,12 @@ variable "vip_interface" {
 }
 
 variable "platform" {
-  description = "Talos platform of the nodes, which picks the Image Factory installer for a node without install_image or overlay."
+  description = "Talos platform of the nodes, which picks the Image Factory installer for a node without install_image."
   type        = string
   default     = "metal"
   validation {
-    condition     = contains(["metal", "nocloud"], var.platform)
-    error_message = "platform must be \"metal\" or \"nocloud\"."
+    condition     = contains(["metal", "nocloud", "vmware"], var.platform)
+    error_message = "platform must be \"metal\", \"nocloud\" or \"vmware\"."
   }
 }
 
@@ -128,7 +128,7 @@ variable "talos_schematic_id" {
 }
 
 variable "controlplanes" {
-  description = "A list of machine configuration details for control planes. endpoint defaults to node. platform replaces var.platform for the node."
+  description = "A list of machine configuration details for control planes. endpoint defaults to node. platform and schematic_id replace var.platform and var.talos_schematic_id for the node."
   type = list(object({
     hostname = optional(string)
     endpoint = optional(string)
@@ -154,12 +154,9 @@ variable "controlplanes" {
     extra_kernel_args = optional(list(string), [])
     install_image     = optional(string)
     platform          = optional(string)
-    overlay = optional(object({
-      name  = string
-      image = string
-    }))
-    config_patches = optional(string, "")
-    instance_id    = optional(string)
+    schematic_id      = optional(string)
+    config_patches    = optional(string, "")
+    instance_id       = optional(string)
   }))
   default = []
 
@@ -169,13 +166,13 @@ variable "controlplanes" {
   }
 
   validation {
-    condition     = alltrue([for n in var.controlplanes : n.platform == null || contains(["metal", "nocloud"], n.platform)])
-    error_message = "Each controlplane's platform must be \"metal\" or \"nocloud\"."
+    condition     = alltrue([for n in var.controlplanes : n.platform == null || contains(["metal", "nocloud", "vmware"], n.platform)])
+    error_message = "Each controlplane's platform must be \"metal\", \"nocloud\" or \"vmware\"."
   }
 }
 
 variable "workers" {
-  description = "A list of machine configuration details. endpoint defaults to node. platform replaces var.platform for the node."
+  description = "A list of machine configuration details. endpoint defaults to node. platform and schematic_id replace var.platform and var.talos_schematic_id for the node."
   type = list(object({
     hostname = optional(string)
     endpoint = optional(string)
@@ -201,12 +198,9 @@ variable "workers" {
     extra_kernel_args = optional(list(string), [])
     install_image     = optional(string)
     platform          = optional(string)
-    overlay = optional(object({
-      name  = string
-      image = string
-    }))
-    config_patches = optional(string, "")
-    instance_id    = optional(string)
+    schematic_id      = optional(string)
+    config_patches    = optional(string, "")
+    instance_id       = optional(string)
   }))
   default = []
 
@@ -216,8 +210,8 @@ variable "workers" {
   }
 
   validation {
-    condition     = alltrue([for n in var.workers : n.platform == null || contains(["metal", "nocloud"], n.platform)])
-    error_message = "Each worker's platform must be \"metal\" or \"nocloud\"."
+    condition     = alltrue([for n in var.workers : n.platform == null || contains(["metal", "nocloud", "vmware"], n.platform)])
+    error_message = "Each worker's platform must be \"metal\", \"nocloud\" or \"vmware\"."
   }
 }
 

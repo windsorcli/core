@@ -317,11 +317,9 @@ cases:
             - cni
           parallelism: 1
           inputs:
-            extensions:
-              - siderolabs/iscsi-tools
-              - siderolabs/util-linux-tools
-            base_extensions: []
-            platform: metal
+            image: factory.talos.dev/installer/613e1592b2da41ae5e265e8789429f22e121aab91cb4deb6bc3c0b6262961245:v1.14.7
+            controlplane_images:
+              "0": factory.talos.dev/installer/613e1592b2da41ae5e265e8789429f22e121aab91cb4deb6bc3c0b6262961245:v1.14.7
             powercycle_reboot: false
             controlplanes:
               - node: 10.5.0.10
@@ -364,7 +362,8 @@ cases:
             controlplanes:
               - node: 10.5.0.10
                 endpoint: 10.5.0.10:50000
-                install_image: factory.talos.dev/metal-installer/a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4:v1.14.7
+            controlplane_images:
+              "0": factory.talos.dev/metal-installer/a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4:v1.14.7
 
   # A pool's board gives its nodes the board's Image Factory overlay, for the cluster and extensions steps.
   - name: pool board sets the overlay on the pool's nodes
@@ -400,30 +399,24 @@ cases:
               - endpoint: 10.5.0.10:50000
                 node: 10.5.0.10
                 hostname: controlplane-1
-                overlay:
-                  name: rpi_5
-                  image: siderolabs/sbc-raspberrypi
+                schematic_id: a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4
             workers:
               - endpoint: 10.5.0.20:50000
                 node: 10.5.0.20
-                overlay:
-                  name: rpi_5
-                  image: siderolabs/sbc-raspberrypi
+                schematic_id: a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4
         - name: cluster-extensions
           path: cluster/talos/extensions
           inputs:
             controlplanes:
               - node: 10.5.0.10
                 endpoint: 10.5.0.10:50000
-                overlay:
-                  name: rpi_5
-                  image: siderolabs/sbc-raspberrypi
+            controlplane_images:
+              "0": factory.talos.dev/metal-installer/b00ac8400b2ad823d3d5e972136dd89c0d960d58e0ff2b12d5b8b87e9d53e670:v1.14.7
             workers:
               - node: 10.5.0.20
                 endpoint: 10.5.0.20:50000
-                overlay:
-                  name: rpi_5
-                  image: siderolabs/sbc-raspberrypi
+            worker_images:
+              "0": factory.talos.dev/metal-installer/b00ac8400b2ad823d3d5e972136dd89c0d960d58e0ff2b12d5b8b87e9d53e670:v1.14.7
 
   # A node's board wins over its pool's board; a node's install_image passes through for the cluster
   # step to prefer; a node in a pool without a board keeps the stock installer.
@@ -464,15 +457,11 @@ cases:
             workers:
               - endpoint: 10.5.0.20:50000
                 node: 10.5.0.20
-                overlay:
-                  name: rpi_generic
-                  image: siderolabs/sbc-raspberrypi
+                schematic_id: ee21ef4a5ef808a9b7484cc0dda0f25075021691c8c09a276591eedb638ea1f9
               - endpoint: 10.5.0.21:50000
                 node: 10.5.0.21
                 install_image: factory.talos.dev/metal-installer/376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba:v1.14.7
-                overlay:
-                  name: rpi_5
-                  image: siderolabs/sbc-raspberrypi
+                schematic_id: a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4
 
   # Pool config_patches reach the cluster step as YAML documents; a node's config_patches ride on the node.
   - name: pool and node config_patches reach cluster

@@ -111,6 +111,10 @@ jobs:
       - name: Verify Talos image table
         run: task talos:images:verify
 
+      # Fail if the Image Factory gives a Talos extension list another ID than the facets compute.
+      - name: Register Talos schematics
+        run: task talos:schematics
+
       # Fail if a Talos or Kubernetes pin is more than one minor past the pin in the last vX.Y.0 tag.
       - name: Validate Talos and Kubernetes pin skew
         if: github.event_name == 'pull_request' && github.base_ref == 'main'

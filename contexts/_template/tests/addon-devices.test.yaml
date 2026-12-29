@@ -125,9 +125,7 @@ cases:
         - name: cluster-extensions
           path: cluster/talos/extensions
           inputs:
-            extensions:
-              - siderolabs/i915
-              - siderolabs/xe
+            image: factory.talos.dev/installer/27f4b5e2f9c91bd3fdffbb00ce5819b4d3b085fe0140106a0d342d67c855c65a:v1.14.7
         - name: gitops
           dependsOn:
             - cluster-extensions
@@ -154,11 +152,7 @@ cases:
       terraform:
         - name: cluster-extensions
           inputs:
-            extensions:
-              - siderolabs/iscsi-tools
-              - siderolabs/util-linux-tools
-              - siderolabs/i915
-              - siderolabs/xe
+            image: factory.talos.dev/installer/d13ed765ea34dd855f098a5938a7f86322764c9b83f049e4686a4a027416311d:v1.14.7
 
   - name: each devices.serial name becomes a device with its globs
     values:
@@ -504,10 +498,8 @@ cases:
             workers:
               - node: 10.5.0.21
               - node: 10.5.0.22
-            worker_extensions:
-              - []
-              - - siderolabs/nvidia-open-gpu-kernel-modules-production
-                - siderolabs/nvidia-container-toolkit-production
+            worker_images:
+              "1": factory.talos.dev/installer/6698d6f136c5bb37ca8bb8482c9084305084da0a5ead1f4dcae760796f8ab3a2:v1.14.7
 
   - name: role devices apply to every worker and node devices win over the role
     values:
@@ -546,12 +538,9 @@ cases:
               - node: 10.5.0.21
               - node: 10.5.0.22
               - node: 10.5.0.23
-            worker_extensions:
-              - - siderolabs/i915
-                - siderolabs/xe
-              - - siderolabs/nvidia-open-gpu-kernel-modules-production
-                - siderolabs/nvidia-container-toolkit-production
-              - []
+            worker_images:
+              "0": factory.talos.dev/installer/27f4b5e2f9c91bd3fdffbb00ce5819b4d3b085fe0140106a0d342d67c855c65a:v1.14.7
+              "1": factory.talos.dev/installer/6698d6f136c5bb37ca8bb8482c9084305084da0a5ead1f4dcae760796f8ab3a2:v1.14.7
 
   # Only the Minisforum has a GPU; the Pi workers use an overlay and get no x86 extensions.
   - name: mixed cluster gives only the Minisforum the nvidia extensions
@@ -581,11 +570,8 @@ cases:
               - node: 10.5.0.31
               - node: 10.5.0.32
               - node: 10.5.0.41
-            worker_extensions:
-              - []
-              - []
-              - - siderolabs/nvidia-open-gpu-kernel-modules-production
-                - siderolabs/nvidia-container-toolkit-production
+            worker_images:
+              "2": factory.talos.dev/installer/6698d6f136c5bb37ca8bb8482c9084305084da0a5ead1f4dcae760796f8ab3a2:v1.14.7
 
   - name: cluster-wide gpu drivers skip board nodes
     values:
@@ -614,10 +600,8 @@ cases:
             workers:
               - node: 10.5.0.31
               - node: 10.5.0.41
-            worker_extensions:
-              - []
-              - - siderolabs/i915
-                - siderolabs/xe
+            worker_images:
+              "1": factory.talos.dev/installer/27f4b5e2f9c91bd3fdffbb00ce5819b4d3b085fe0140106a0d342d67c855c65a:v1.14.7
 
   - name: node devices without cluster devices.enabled fails composition
     values:
@@ -714,7 +698,6 @@ cases:
                       net.core.bpf_jit_harden: "1"
         - name: cluster-extensions
           inputs:
-            extensions: []
             controlplanes:
               - node: 10.5.0.10
               - node: 10.5.0.11
@@ -724,17 +707,9 @@ cases:
               - node: 10.5.0.21
               - node: 10.5.0.22
               - node: 192.168.3.29
-                platform: metal
-            controlplane_extensions:
-              - []
-              - []
-              - []
-            worker_extensions:
-              - []
-              - []
-              - []
-              - - siderolabs/nvidia-open-gpu-kernel-modules-production
-                - siderolabs/nvidia-container-toolkit-production
+            controlplane_images: {}
+            worker_images:
+              "3": factory.talos.dev/installer/6698d6f136c5bb37ca8bb8482c9084305084da0a5ead1f4dcae760796f8ab3a2:v1.14.7
 
   - name: devices without nvidia keeps the cilium patch and adds no nvidia modules
     values:
@@ -947,10 +922,8 @@ cases:
                       net.core.bpf_jit_harden: "1"
         - name: cluster-extensions
           inputs:
-            worker_extensions:
-              - []
-              - - siderolabs/nvidia-open-gpu-kernel-modules-production
-                - siderolabs/nvidia-container-toolkit-production
+            worker_images:
+              "1": factory.talos.dev/nocloud-installer/6698d6f136c5bb37ca8bb8482c9084305084da0a5ead1f4dcae760796f8ab3a2:v1.14.7
     exclude:
       config:
         talos_common:
@@ -1093,6 +1066,4 @@ cases:
       terraform:
         - name: cluster-extensions
           inputs:
-            extensions:
-              - siderolabs/i915
-              - siderolabs/xe
+            image: factory.talos.dev/installer/27f4b5e2f9c91bd3fdffbb00ce5819b4d3b085fe0140106a0d342d67c855c65a:v1.14.7

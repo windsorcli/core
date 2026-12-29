@@ -360,46 +360,30 @@ run "install_image_propagates" {
   }
 }
 
-# Verifies that a node's overlay installs from its schematic's metal installer and install_image wins over it
-run "overlay_selects_metal_installer" {
+# Verifies that a node's schematic_id replaces the stock schematic and install_image wins over it
+run "node_schematic_selects_installer" {
   command = plan
-
-  override_resource {
-    target          = talos_image_factory_schematic.overlay["rpi_5"]
-    override_during = plan
-    values = {
-      id = "rpi5abc"
-    }
-  }
-
-  override_resource {
-    target          = talos_image_factory_schematic.overlay["rpi_generic"]
-    override_during = plan
-    values = {
-      id = "rpigen"
-    }
-  }
 
   variables {
     talos_version = "1.14.7"
     controlplanes = [
       {
-        endpoint = "10.0.0.10:50000"
-        node     = "10.0.0.10"
-        overlay  = { name = "rpi_5", image = "siderolabs/sbc-raspberrypi" }
+        endpoint     = "10.0.0.10:50000"
+        node         = "10.0.0.10"
+        schematic_id = "rpi5abc"
       },
       {
         endpoint      = "10.0.0.11:50000"
         node          = "10.0.0.11"
-        overlay       = { name = "rpi_5", image = "siderolabs/sbc-raspberrypi" }
+        schematic_id  = "rpi5abc"
         install_image = "factory.talos.dev/metal-installer/custom:v1.14.7"
       }
     ]
     workers = [
       {
-        endpoint = "10.0.0.20:50000"
-        node     = "10.0.0.20"
-        overlay  = { name = "rpi_generic", image = "siderolabs/sbc-raspberrypi" }
+        endpoint     = "10.0.0.20:50000"
+        node         = "10.0.0.20"
+        schematic_id = "rpigen"
       },
       {
         endpoint = "10.0.0.21:50000"
@@ -409,28 +393,20 @@ run "overlay_selects_metal_installer" {
   }
 
   assert {
-    condition     = length(talos_image_factory_schematic.overlay) == 2
-    error_message = "Should create one schematic per distinct overlay"
-  }
-  assert {
-    condition     = yamldecode(talos_image_factory_schematic.overlay["rpi_5"].schematic).overlay == { name = "rpi_5", image = "siderolabs/sbc-raspberrypi" }
-    error_message = "The schematic should hold the node's overlay"
-  }
-  assert {
     condition     = module.controlplane_bootstrap.install_image == "factory.talos.dev/metal-installer/rpi5abc:v1.14.7"
-    error_message = "A node with an overlay should use the metal installer of its schematic"
+    error_message = "A node with schematic_id should use the metal installer of that schematic"
   }
   assert {
     condition     = module.controlplanes[0].install_image == "factory.talos.dev/metal-installer/custom:v1.14.7"
-    error_message = "install_image should win over the overlay"
+    error_message = "install_image should win over schematic_id"
   }
   assert {
     condition     = module.workers[0].install_image == "factory.talos.dev/metal-installer/rpigen:v1.14.7"
-    error_message = "Each overlay should use its own schematic"
+    error_message = "Each node should use its own schematic_id"
   }
   assert {
     condition     = module.workers[1].install_image == "factory.talos.dev/metal-installer/376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba:v1.14.7"
-    error_message = "A node without an overlay or install_image should use the stock installer"
+    error_message = "A node without schematic_id or install_image should use the stock installer"
   }
 }
 
@@ -815,7 +791,7 @@ run "upgrade_disabled" {
   }
 }
 
-# A node's own installer image, such as a board overlay or a mirror, is the upgrade target.
+# A node's own installer image, such as a mirror, is the upgrade target.
 run "upgrade_uses_node_install_image" {
   command = plan
 
@@ -896,17 +872,9 @@ run "endpoint_defaults_to_node" {
   }
 }
 
-# Verifies that each node installs from its platform's installer and an overlay wins over the platform
+# Verifies that each node installs from its platform's installer and schematic_id wins over talos_schematic_id
 run "platform_selects_installer" {
   command = plan
-
-  override_resource {
-    target          = talos_image_factory_schematic.overlay["rpi_generic"]
-    override_during = plan
-    values = {
-      id = "rpigen"
-    }
-  }
 
   variables {
     talos_version      = "1.14.6"
@@ -920,10 +888,10 @@ run "platform_selects_installer" {
     ]
     workers = [
       {
-        endpoint = "10.0.0.20:50000"
-        node     = "10.0.0.20"
-        platform = "metal"
-        overlay  = { name = "rpi_generic", image = "siderolabs/sbc-raspberrypi" }
+        endpoint     = "10.0.0.20:50000"
+        node         = "10.0.0.20"
+        platform     = "metal"
+        schematic_id = "rpigen"
       },
       {
         endpoint = "10.0.0.21:50000"
@@ -939,7 +907,7 @@ run "platform_selects_installer" {
   }
   assert {
     condition     = module.workers[0].install_image == "factory.talos.dev/metal-installer/rpigen:v1.14.6"
-    error_message = "A node with an overlay should use the metal installer of its overlay schematic"
+    error_message = "A node's schematic_id should replace var.talos_schematic_id"
   }
   assert {
     condition     = module.workers[1].install_image == "factory.talos.dev/metal-installer/abc:v1.14.6"
@@ -948,6 +916,28 @@ run "platform_selects_installer" {
   assert {
     condition     = terraform_data.upgrade_worker[1].triggers_replace[0] == "factory.talos.dev/metal-installer/abc:v1.14.6"
     error_message = "A node should upgrade to its platform's installer"
+  }
+}
+
+# Verifies that the vmware platform installs from its own installer
+run "vmware_platform_installer" {
+  command = plan
+
+  variables {
+    talos_version      = "1.14.7"
+    platform           = "vmware"
+    talos_schematic_id = "abc"
+    controlplanes = [
+      {
+        endpoint = "10.0.0.10:50000"
+        node     = "10.0.0.10"
+      }
+    ]
+  }
+
+  assert {
+    condition     = module.controlplane_bootstrap.install_image == "factory.talos.dev/vmware-installer/abc:v1.14.7"
+    error_message = "The vmware platform should use the vmware installer"
   }
 }
 

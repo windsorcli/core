@@ -82,6 +82,44 @@ config:
           map(sort(keys(storage.disk_pool_labels[pool])),
             pool + ':' + # + '=' + storage.disk_pool_labels[pool][#] + ' '))))}
 
+  # The installer image each node upgrades to.
+  - name: talos_installer_images
+    when: len(talos_common.extensions ?? []) > 0
+    value:
+      # The installer name per Talos platform.
+      installers:
+        metal: installer
+        nocloud: nocloud-installer
+        vmware: vmware-installer
+      # The image with talos_base.extensions and talos_common.module_extensions, or empty with no module_extensions.
+      shared: >-
+        ${len(talos_common.module_extensions) > 0
+          ? "factory.talos.dev/" + get(talos_installer_images.installers, talos_common.talos_platform ?? 'metal') + "/"
+            + sha256("customization:\n" + talos_schematics.kernel_args + "    systemExtensions:\n        officialExtensions:\n"
+              + join(map(uniq(concat(talos_base.extensions ?? [], talos_common.module_extensions)), "            - " + # + "\n")))
+            + ":v" + talos.talos_version
+          : ""}
+      # The image per role and position in talos_node_devices.<role>_names. A node's install_image wins.
+      nodes: >-
+        ${fromPairs(map(["controlplane", "worker"],
+          let role = #;
+          let pool = get(cluster, role + "s") ?? {};
+          [role, fromPairs(filter(map(get(talos_node_devices, role + "_names"),
+            let n = get(pool.nodes ?? {}, #) ?? {};
+            let guest = platform != 'metal' && !(role == 'worker' && # in cluster_metal_workers.names);
+            let board = guest ? '' : (n.board ?? pool.board ?? '');
+            let install_image = guest ? '' : (n.install_image ?? (platform == 'metal' ? '' : (pool.install_image ?? '')));
+            let gpu = talos_node_devices.scoped ? (get(get(talos_node_devices, role + "s"), #index) ?? []) : [];
+            let modules = concat(guest ? (talos_base.extensions ?? []) : [], talos_common.module_extensions);
+            let extensions = len(gpu) > 0 ? sort(uniq(concat(modules, gpu))) : (len(talos_common.module_extensions) > 0 ? uniq(modules) : []);
+            [string(#index), install_image != '' ? install_image
+              : (len(extensions) == 0 ? ""
+                : "factory.talos.dev/" + (board != '' ? 'metal-installer' : get(talos_installer_images.installers, guest ? (talos_common.talos_platform ?? 'metal') : 'metal')) + "/"
+                  + sha256((board != '' ? "overlay:\n    image: " + metal_overlays[board] + "\n    name: " + board + "\n" : "")
+                    + "customization:\n" + (guest ? talos_schematics.kernel_args : "") + "    systemExtensions:\n        officialExtensions:\n"
+                    + join(map(extensions, "            - " + # + "\n")))
+                  + ":v" + talos.talos_version)]), get(#, 1) != ''))]))}
+
 # Terraform
 # =============================================================================
 # Talos extensions for the storage driver and devices.gpu.drivers.
@@ -100,11 +138,9 @@ terraform:
       talos_version: ${talos.talos_version}
       controlplanes: ${talos_node_targets.controlplanes ?? []}
       workers: ${talos_node_targets.workers ?? []}
-      controlplane_extensions: "${talos_node_devices.scoped ? talos_node_devices.controlplanes : []}"
-      worker_extensions: "${talos_node_devices.scoped ? talos_node_devices.workers : []}"
-      extensions: ${talos_common.module_extensions ?? []}
-      base_extensions: ${talos_common.base_extensions ?? []}
-      platform: "${talos_common.talos_platform ?? 'metal'}"
+      image: ${talos_installer_images.shared}
+      controlplane_images: ${talos_installer_images.nodes.controlplane}
+      worker_images: ${talos_installer_images.nodes.worker}
       powercycle_reboot: ${platform == 'incus'}
 
   # Flux waits on the extensions, so CSI DaemonSets find their kernel modules.

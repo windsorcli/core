@@ -427,6 +427,27 @@ config:
             modules:
               - name: nvme_tcp
 
+  # Image Factory schematic IDs. An ID is the SHA-256 of the schematic YAML that the service returns.
+  - name: talos_schematics
+    value:
+      # The schematic with no extensions.
+      stock: >-
+        ${sha256("customization: {}\n")}
+      # The schematic with only a board overlay, per board.
+      overlays: >-
+        ${fromPairs(map(toPairs(metal_overlays),
+          [get(#, 0), sha256("overlay:\n    image: " + get(#, 1) + "\n    name: " + get(#, 0) + "\ncustomization: {}\n")]))}
+      # The extraKernelArgs lines for talos_base.kernel_args.
+      kernel_args: >-
+        ${len(talos_base.kernel_args ?? []) > 0
+          ? "    extraKernelArgs:\n" + join(map(talos_base.kernel_args, "        - " + # + "\n")) : ""}
+      # The schematic with talos_base.extensions and kernel_args, for boot images and first installs.
+      base: >-
+        ${len(talos_base.extensions ?? []) > 0
+          ? sha256("customization:\n" + talos_schematics.kernel_args + "    systemExtensions:\n        officialExtensions:\n"
+            + join(map(talos_base.extensions, "            - " + # + "\n")))
+          : talos_schematics.stock}
+
   # Talos Image Factory extensions per GPU driver, and the machine patch the NVIDIA extensions need.
   - name: talos_devices
     value:
@@ -555,13 +576,17 @@ config:
           fromPairs(concat(
             filter(toPairs(n), get(#, 0) not in ["hostname", "board", "disks", "config_patches", "labels", "taints", "storage", "local_storage", "storage_devices", "platform", "install_image", "disk_selector", "wipe_disk", "extra_kernel_args", "devices", "hugepages", "cpu_manager"]),
             [["platform", "metal"]],
-            board != '' ? [["overlay", {name: board, image: metal_overlays[board]}]] : [],
+            [["schematic_id", board != '' ? get(talos_schematics.overlays, board) : talos_schematics.stock]],
             install_image != '' ? [["install_image", install_image]] : [],
             [["disks", n.disks ?? []]],
             len(disk_selector) > 0 ? [["disk_selector", disk_selector]] : [],
             wipe_disk != nil ? [["wipe_disk", wipe_disk]] : [],
             len(extra_kernel_args) > 0 ? [["extra_kernel_args", extra_kernel_args]] : [],
             len(patches) > 0 ? [["config_patches", join(patches, '\n---\n')]] : [])))}
+      # Each metal worker's node and endpoint.
+      targets: >-
+        ${map(cluster_metal_workers.names,
+          fromPairs(filter(toPairs(get(cluster.workers.nodes, #)), get(#, 0) in ["node", "endpoint"])))}
       # Per-position patches for each VM worker: the Mayastor node patch, the local volume patch, then the NVIDIA node patch.
       vm_extra: >-
         ${map(1..int(cluster_node_counts.workers),

@@ -161,36 +161,15 @@ locals {
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
-# Image Factory Overlays
+# Installer Images
 #-----------------------------------------------------------------------------------------------------------------------
-# One schematic per distinct board overlay, such as rpi_5 for a Raspberry Pi 5. A node with an overlay installs
-# from that schematic's metal installer unless it sets install_image.
 
 locals {
-  overlays = { for o in [for n in concat(var.controlplanes, var.workers) : n.overlay if n.overlay != null] : o.name => o... }
-}
-
-resource "talos_image_factory_schematic" "overlay" {
-  for_each = local.overlays
-
-  schematic = yamlencode({
-    overlay = {
-      name  = each.value[0].name
-      image = each.value[0].image
-    }
-  })
-}
-
-locals {
-  controlplane_install_images = [for n in var.controlplanes :
-    n.install_image != null ? n.install_image :
-    n.overlay != null ? "factory.talos.dev/metal-installer/${talos_image_factory_schematic.overlay[n.overlay.name].id}:v${var.talos_version}" :
-    "factory.talos.dev/${local.platform_installers[coalesce(n.platform, var.platform)]}/${local.schematic_id}:v${var.talos_version}"
+  controlplane_install_images = [for n in var.controlplanes : n.install_image != null ? n.install_image :
+    "factory.talos.dev/${local.platform_installers[coalesce(n.platform, var.platform)]}/${coalesce(n.schematic_id, local.schematic_id)}:v${var.talos_version}"
   ]
-  worker_install_images = [for n in var.workers :
-    n.install_image != null ? n.install_image :
-    n.overlay != null ? "factory.talos.dev/metal-installer/${talos_image_factory_schematic.overlay[n.overlay.name].id}:v${var.talos_version}" :
-    "factory.talos.dev/${local.platform_installers[coalesce(n.platform, var.platform)]}/${local.schematic_id}:v${var.talos_version}"
+  worker_install_images = [for n in var.workers : n.install_image != null ? n.install_image :
+    "factory.talos.dev/${local.platform_installers[coalesce(n.platform, var.platform)]}/${coalesce(n.schematic_id, local.schematic_id)}:v${var.talos_version}"
   ]
 }
 
@@ -285,13 +264,13 @@ module "workers" {
 #-----------------------------------------------------------------------------------------------------------------------
 # In-place Talos Upgrade
 #-----------------------------------------------------------------------------------------------------------------------
-# Upgrades a node to its installer image (install_image, board overlay, else its platform's installer) unless it already
+# Upgrades a node to its installer image (install_image, else its platform's installer) unless it already
 # runs var.talos_version.
 # Order: bootstrap control plane, other control planes, workers. The step MUST run with parallelism 1 so nodes in a group upgrade one at a time.
 
 locals {
   schematic_id        = coalesce(var.talos_schematic_id, "376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba")
-  platform_installers = { metal = "metal-installer", nocloud = "nocloud-installer" }
+  platform_installers = { metal = "metal-installer", nocloud = "nocloud-installer", vmware = "vmware-installer" }
   upgrade_flags       = "${var.powercycle_reboot ? " --reboot-mode powercycle" : ""}${var.upgrade_offline_timeout != "" ? " --offline-timeout ${var.upgrade_offline_timeout}" : ""}"
 }
 

@@ -46,13 +46,8 @@ config:
       name_suffix: "${(id ?? '') != '' ? '-' + id : ''}"
       vhd_dir: "${(hyperv.base_dir ?? 'C:/hyperv') + '/vhds'}"
       images_dir: "${(hyperv.base_dir ?? 'C:/hyperv') + '/images'}"
-      # nocloud schematic with hyperv-guest-agent, whose hv_kvp_daemon reports the guest IP for DHCP.
-      # Recompute: curl -X POST -H 'Content-Type: application/yaml' \
-      #   -d $'customization:\n  extraKernelArgs:\n    - talos.platform=nocloud\n  systemExtensions:\n    officialExtensions:\n      - siderolabs/hyperv-guest-agent\n' \
-      #   https://factory.talos.dev/schematics
-      talos_schematic_id: "a1f179c391c4f2dafe593c0a3d3fe95ce74e526c6e2e3120d46f230a2d24907b"
       image_destination: "${(hyperv.base_dir ?? 'C:/hyperv') + '/images/talos-' + talos.talos_version + '-metal-amd64' + ((id ?? '') != '' ? '-' + id : '') + '.iso'}"
-      image_url: "${'https://factory.talos.dev/image/a1f179c391c4f2dafe593c0a3d3fe95ce74e526c6e2e3120d46f230a2d24907b/v' + talos.talos_version + '/metal-amd64.iso'}"
+      image_url: "${'https://factory.talos.dev/image/' + talos_schematics.base + '/v' + talos.talos_version + '/metal-amd64.iso'}"
       dhcp: ${network.dhcp == true && hyperv_effective.nat != true}
       # The machine config is baked into the seed unless the VM uses DHCP without cluster.endpoint.
       bake_machineconfig: ${(cluster.endpoint ?? '') != '' || network.dhcp != true || hyperv_effective.nat == true}
@@ -274,13 +269,21 @@ config:
           ]))
         )}
 
-  # The installer image from the same schematic, so hv_kvp_daemon survives the boot from disk.
+  # hv_kvp_daemon in hyperv-guest-agent reports the guest IP for DHCP.
+  - name: talos_base
+    value:
+      extensions:
+        - siderolabs/hyperv-guest-agent
+      kernel_args:
+        - talos.platform=nocloud
+
+  # Nodes install from the image of talos_schematics.base.
   - name: talos_common
     value:
       common_patch:
         machine:
           install:
-            image: "${'factory.talos.dev/installer/' + hyperv_effective.talos_schematic_id + ':v' + talos.talos_version}"
+            image: "${'factory.talos.dev/installer/' + talos_schematics.base + ':v' + talos.talos_version}"
 
   # In NAT mode, the bench IP is added to the Talos and apiserver certSANs.
   - name: talos_common
@@ -327,7 +330,6 @@ config:
             : (hyperv_effective.nat == true ? hyperv_controlplanes.for_cluster
               : (hyperv_effective.dhcp ? [] : filter(cluster_node_entries.controlplanes, # != null))),
           fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint")))}
-      # Metal workers keep their install_image, overlay and platform.
       workers: >-
         ${concat(
           map(
@@ -337,7 +339,7 @@ config:
                 : (hyperv_effective.dhcp ? []
                   : ((cluster.workers.count ?? 0) > 0 ? filter(cluster_node_entries.workers, # != null) : []))),
             fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint"))),
-          map(metal_workers.entries, fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint" || get(#, 0) == "install_image" || get(#, 0) == "overlay" || get(#, 0) == "platform"))))}
+          metal_workers.targets)}
 
 # Terraform
 # =============================================================================
@@ -409,6 +411,7 @@ terraform:
       talos_version: ${talos.talos_version}
       volume_quota: "${talos_common.csi_local_volume_quota}"
       upgrade_nodes: ${len(talos_common.extensions ?? []) == 0}
+      talos_schematic_id: ${talos_schematics.base}
       # The bench IP endpoints in NAT mode. Otherwise compute's nodes, else declared nodes unless DHCP.
       controlplanes: >-
         ${map(

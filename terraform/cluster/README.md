@@ -181,7 +181,7 @@ worth reconsidering for anything multi-tenant.
 - [azure-aks](azure-aks/) — Managed Kubernetes control plane on Azure.
 - [gcp-gke](gcp-gke/) — Managed Kubernetes control plane on GCP.
 - [talos](talos/) — Self-hosted Kubernetes control plane via the Talos API.
-- [talos/extensions](talos/extensions/) — Talos image build with system extensions.
+- [talos/extensions](talos/extensions/) — In-place upgrade of Talos nodes to an installer image with system extensions.
 <!-- END_TERRAFORM_MODULES -->
 
 ## See also

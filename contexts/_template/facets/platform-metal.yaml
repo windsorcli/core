@@ -35,7 +35,7 @@ config:
             let gpu = get(talos_node_devices.controlplanes, #index) ?? [];
             let patches = concat('siderolabs/nvidia-container-toolkit-production' in gpu ? [talos_devices.nvidia_node_patch] : [], get(talos_node_devices.controlplane_tuning, #index) ?? [], get(#, 'config_patches') ?? []);
             concat(
-              board != '' ? [["overlay", {name: board, image: metal_overlays[board]}]] : [],
+              board != '' ? [["schematic_id", get(talos_schematics.overlays, board)]] : [],
               len(disks) > 0 ? [["disks", disks]] : [],
               len(patches) > 0 ? [["config_patches", join(map(patches, string(#)), '\n---\n')]] : []))))}
       workers: >-
@@ -48,18 +48,18 @@ config:
                 let gpu = get(talos_node_devices.workers, #index) ?? [];
                 let patches = concat('siderolabs/nvidia-container-toolkit-production' in gpu ? [talos_devices.nvidia_node_patch] : [], get(talos_node_devices.worker_tuning, #index) ?? [], get(#, 'config_patches') ?? []);
                 concat(
-                  board != '' ? [["overlay", {name: board, image: metal_overlays[board]}]] : [],
+                  board != '' ? [["schematic_id", get(talos_schematics.overlays, board)]] : [],
                   len(disks) > 0 ? [["disks", disks]] : [],
                   len(patches) > 0 ? [["config_patches", join(map(patches, string(#)), '\n---\n')]] : []))))
           : []}
 
-  # Each node reduced to its node, endpoint, install_image and overlay fields.
+  # Each node reduced to its node and endpoint fields.
   - name: talos_node_targets
     value:
       controlplanes: >-
-        ${map(metal_nodes.controlplanes, fromPairs(filter(toPairs(#), get(#, 0) in ["node", "endpoint", "install_image", "overlay"])))}
+        ${map(metal_nodes.controlplanes, fromPairs(filter(toPairs(#), get(#, 0) in ["node", "endpoint"])))}
       workers: >-
-        ${map(metal_nodes.workers, fromPairs(filter(toPairs(#), get(#, 0) in ["node", "endpoint", "install_image", "overlay"])))}
+        ${map(metal_nodes.workers, fromPairs(filter(toPairs(#), get(#, 0) in ["node", "endpoint"])))}
 
 # Terraform
 # =============================================================================

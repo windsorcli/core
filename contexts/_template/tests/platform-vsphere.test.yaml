@@ -1164,3 +1164,52 @@ cases:
               - node: 10.10.0.20
               - node: 10.10.0.41
                 platform: metal
+
+  # VM nodes upgrade to the vmware installer with the guest agent; the metal worker takes the metal installer.
+  - name: vsphere longhorn extensions keep the guest agent on the vmware installer
+    values:
+      platform: vsphere
+      gateway:
+        enabled: false
+      network: *default-network
+      storage:
+        driver: longhorn
+        local_base_path: /var/mnt/longhorn
+      cluster:
+        driver: talos
+        controlplanes:
+          count: 1
+          nodes:
+            controlplane-1:
+              endpoint: 10.10.0.10:50000
+              node: 10.10.0.10
+              hostname: controlplane-1
+        workers:
+          volumes:
+            - /var/mnt/longhorn
+          nodes:
+            worker-1: {endpoint: "10.10.0.20:50000", node: 10.10.0.20}
+            minisforum-1: {platform: metal, endpoint: "10.10.0.41:50000", node: 10.10.0.41}
+      vsphere: *default-vsphere
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.10.0.10:50000", node: 10.10.0.10, hostname: controlplane-1}
+        workers:
+          - {endpoint: "10.10.0.20:50000", node: 10.10.0.20}
+    expect:
+      terraform:
+        - name: cluster-extensions
+          path: cluster/talos/extensions
+          inputs:
+            image: factory.talos.dev/vmware-installer/5afc16237a4f036e48405336ff262286ef6d5eaebe2af668cbd6665bceeb4dc5:v1.14.7
+            controlplanes:
+              - node: 10.10.0.10
+            controlplane_images:
+              "0": factory.talos.dev/vmware-installer/5afc16237a4f036e48405336ff262286ef6d5eaebe2af668cbd6665bceeb4dc5:v1.14.7
+            workers:
+              - node: 10.10.0.20
+              - node: 10.10.0.41
+            worker_images:
+              "0": factory.talos.dev/vmware-installer/5afc16237a4f036e48405336ff262286ef6d5eaebe2af668cbd6665bceeb4dc5:v1.14.7
+              "1": factory.talos.dev/installer/613e1592b2da41ae5e265e8789429f22e121aab91cb4deb6bc3c0b6262961245:v1.14.7

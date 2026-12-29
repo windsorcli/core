@@ -33,8 +33,6 @@ config:
       nic_model: "${nutanix.nic_model ?? 'VIRTIO'}"
       image_url: ${nutanix.image_url ?? null}
       name_suffix: "${(id ?? '') != '' ? '-' + id : ''}"
-      # Stock Image Factory schematic, with no extensions.
-      talos_schematic_id: "376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba"
 
   # One VM per control plane.
   - name: nutanix_controlplanes
@@ -61,7 +59,7 @@ config:
       common_patch:
         machine:
           install:
-            image: "${'factory.talos.dev/installer/' + nutanix_effective.talos_schematic_id + ':v' + talos.talos_version}"
+            image: "${'factory.talos.dev/installer/' + talos_schematics.base + ':v' + talos.talos_version}"
 
   # https://<first compute control plane host>:6443, or empty before compute has outputs.
   - name: cluster_endpoint_fallback
@@ -83,7 +81,6 @@ config:
             ? terraform_output("compute", "controlplanes")
             : [],
           fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint")))}
-      # Metal workers keep their install_image, overlay and platform.
       workers: >-
         ${concat(
           map(
@@ -91,7 +88,7 @@ config:
               ? terraform_output("compute", "workers")
               : [],
             fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint"))),
-          map(metal_workers.entries, fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint" || get(#, 0) == "install_image" || get(#, 0) == "overlay" || get(#, 0) == "platform"))))}
+          metal_workers.targets)}
 
   # dns.private_domain falls back to dns.domain, then <id>.local.
   - name: dns
@@ -158,7 +155,7 @@ terraform:
       volume_quota: "${talos_common.csi_local_volume_quota}"
       upgrade_nodes: ${len(talos_common.extensions ?? []) == 0}
       platform: metal
-      talos_schematic_id: ${nutanix_effective.talos_schematic_id}
+      talos_schematic_id: ${talos_schematics.base}
       # Compute's control planes.
       controlplanes: >-
         ${map(

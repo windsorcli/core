@@ -592,12 +592,7 @@ cases:
         - name: cluster-extensions
           path: cluster/talos/extensions
           inputs:
-            extensions:
-              - siderolabs/iscsi-tools
-              - siderolabs/util-linux-tools
-            base_extensions:
-              - siderolabs/qemu-guest-agent
-            platform: nocloud
+            image: factory.talos.dev/nocloud-installer/53513e54bb39202f35694412577a6bc53d484744d35a126e5d42ef34785c0d83:v1.14.7
             powercycle_reboot: false
 
   # DHCP with flannel: no static ipv4, and the API URL comes from compute's agent-reported address.

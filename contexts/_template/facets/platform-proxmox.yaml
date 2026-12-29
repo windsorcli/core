@@ -50,15 +50,13 @@ config:
       manage_image_datastore: ${proxmox.manage_image_datastore ?? false}
       vm_id_start: ${proxmox.vm_id_start ?? null}
       name_suffix: "${(id ?? '') != '' ? '-' + id : ''}"
-      # Image Factory schematic with siderolabs/qemu-guest-agent only.
-      talos_schematic_id: "ce4c980550dd2ab1b17bbf2b08801c7eb59418eafe8f279833297925d67c7515"
       dhcp: ${network.dhcp == true}
 
   # Talos nocloud qcow2 from the Image Factory, named by version, schematic and arch.
   - name: proxmox_image
     value:
-      url: "${'https://factory.talos.dev/image/' + proxmox_effective.talos_schematic_id + '/v' + talos.talos_version + '/nocloud-' + proxmox_effective.arch + '.qcow2'}"
-      file_name: "${'talos-v' + talos.talos_version + '-' + proxmox_effective.talos_schematic_id[0:8] + '-' + proxmox_effective.arch + proxmox_effective.name_suffix + '.qcow2'}"
+      url: "${'https://factory.talos.dev/image/' + talos_schematics.base + '/v' + talos.talos_version + '/nocloud-' + proxmox_effective.arch + '.qcow2'}"
+      file_name: "${'talos-v' + talos.talos_version + '-' + talos_schematics.base[0:8] + '-' + proxmox_effective.arch + proxmox_effective.name_suffix + '.qcow2'}"
 
   # One VM per control plane, on its placement, else round-robin over proxmox.nodes.
   # Static IPs unless DHCP. VM IDs start at vm_id_start.
@@ -87,11 +85,15 @@ config:
           ["passthrough", (cluster.workers.nodes ?? {})["worker-" + string(#)]?.passthrough ?? []]
         ]))}
 
-  # Installs and upgrades use the nocloud installer for the qemu-guest-agent schematic.
+  # qemu-guest-agent reports guest IPs to Proxmox and handles graceful shutdown.
+  - name: talos_base
+    value:
+      extensions:
+        - siderolabs/qemu-guest-agent
+
+  # Installs and upgrades use the nocloud installer.
   - name: talos_common
     value:
-      base_extensions:
-        - siderolabs/qemu-guest-agent
       talos_platform: nocloud
 
   # Static addressing defaults to the .1 gateway and public nameservers.
@@ -123,7 +125,6 @@ config:
             ? terraform_output("compute", "controlplanes")
             : (proxmox_effective.dhcp ? [] : filter(cluster_node_entries.controlplanes, # != null)),
           fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint")))}
-      # Metal workers keep their install_image, overlay and platform.
       workers: >-
         ${concat(
           map(
@@ -132,7 +133,7 @@ config:
               : (proxmox_effective.dhcp ? []
                 : ((cluster.workers.count ?? 0) > 0 ? filter(cluster_node_entries.workers, # != null) : [])),
             fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint"))),
-          map(metal_workers.entries, fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint" || get(#, 0) == "install_image" || get(#, 0) == "overlay" || get(#, 0) == "platform"))))}
+          metal_workers.targets)}
 
   # dns.private_domain falls back to dns.domain, then <id>.local.
   - name: dns
@@ -236,7 +237,7 @@ terraform:
       volume_quota: "${talos_common.csi_local_volume_quota}"
       upgrade_nodes: ${len(talos_common.extensions ?? []) == 0}
       platform: nocloud
-      talos_schematic_id: ${proxmox_effective.talos_schematic_id}
+      talos_schematic_id: ${talos_schematics.base}
       # Compute's control planes, else declared nodes unless DHCP.
       controlplanes: >-
         ${map(
