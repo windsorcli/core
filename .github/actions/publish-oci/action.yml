@@ -119,6 +119,17 @@ runs:
         SBOM: ${{ runner.temp }}/blueprint.spdx.json
       run: '"$GITHUB_ACTION_PATH/publish.sh" sign'
 
+    # actions/attest reads registry credentials only from ~/.docker/config.json.
+    - name: Log in for the provenance action
+      if: inputs.sign == 'true' && env.DOCKER_CONFIG != ''
+      shell: bash
+      env:
+        REGISTRY: ${{ inputs.registry }}
+        USERNAME: ${{ inputs.username }}
+        TOKEN: ${{ inputs.token }}
+      run: |
+        docker --config "$HOME/.docker" login "$REGISTRY" --username "$USERNAME" --password-stdin <<<"$TOKEN"
+
     - name: Attest the provenance
       id: provenance
       if: inputs.sign == 'true'
@@ -127,12 +138,21 @@ runs:
         subject-name: ${{ inputs.image }}
         subject-digest: ${{ steps.push.outputs.digest }}
         push-to-registry: true
+        create-storage-record: false
+
+    - name: Log out after the provenance action
+      if: always() && steps.provenance.outcome != 'skipped' && env.DOCKER_CONFIG != ''
+      shell: bash
+      env:
+        REGISTRY: ${{ inputs.registry }}
+      run: |
+        [ "$DOCKER_CONFIG" = "$HOME/.docker" ] || docker --config "$HOME/.docker" logout "$REGISTRY"
 
     - name: Explain a provenance failure
       if: failure() && steps.provenance.outcome == 'failure'
       shell: bash
       run: |
-        echo "::error::Cannot attest the provenance. Check that the calling job has 'attestations: write' in its permissions. No tag was pushed."
+        echo "::error::Cannot attest the provenance, so no tag was pushed. If the error above names a permission, add 'attestations: write' to the permissions of the calling job."
 
     - name: Verify the signature and the attestations
       if: inputs.sign == 'true'
