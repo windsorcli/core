@@ -43,8 +43,6 @@ jobs:
       SCRIPT: ${{ inputs.script }}
       CANDIDATE: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork != true }}
       RELEASE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-      IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/image.yaml@refs/heads/main
-      ISSUER: https://token.actions.githubusercontent.com
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -122,46 +120,13 @@ jobs:
           fi
           echo "Pushed ${REF}@${pushed}"
 
-      - name: Install cosign
-        if: env.RELEASE == 'true'
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-
       # Signs with the GitHub OIDC identity of this workflow on main.
-      - name: Sign the image
-        id: sign
+      - name: Sign the image and attest the SBOMs
         if: env.RELEASE == 'true'
-        env:
-          PINNED: ${{ steps.image.outputs.digest }}
-        run: |
-          if cosign verify --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER" "${REPO}@${PINNED}" >/dev/null 2>&1; then
-            echo "${REPO}@${PINNED} is signed. Skipping the signature."
-            exit 0
-          fi
-          cosign sign --yes "${REPO}@${PINNED}"
-          echo "signed=true" >> "$GITHUB_OUTPUT"
-
-      - name: Install syft
-        id: syft
-        if: steps.sign.outputs.signed == 'true' && inputs.builder == 'docker'
-        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-
-      # Attests the index SBOM on the index and each arch SBOM on its manifest. syft writes an arch SBOM that the build did not.
-      - name: Attest the SBOMs
-        if: steps.sign.outputs.signed == 'true'
-        env:
-          PINNED: ${{ steps.image.outputs.digest }}
-          SYFT: ${{ steps.syft.outputs.cmd }}
-        run: |
-          skopeo inspect --raw "docker://${REPO}@${PINNED}" > remote-index.json
-          if [ -f out/sbom/index.spdx.json ]; then
-            cosign attest --yes --type spdxjson --predicate out/sbom/index.spdx.json "${REPO}@${PINNED}"
-          fi
-          mkdir -p out/sbom
-          for arch in amd64 arm64; do
-            manifest=$(jq -r --arg a "$arch" '.manifests[] | select(.platform.architecture == $a) | .digest' remote-index.json)
-            sbom="out/sbom/${arch}.spdx.json"
-            if [ ! -f "$sbom" ]; then
-              "$SYFT" scan "registry:${REPO}@${manifest}" -o "spdx-json=${sbom}"
-            fi
-            cosign attest --yes --type spdxjson --predicate "$sbom" "${REPO}@${manifest}"
-          done
+        uses: ./.github/actions/sign-image
+        with:
+          image: ${{ env.REPO }}
+          digest: ${{ steps.image.outputs.digest }}
+          identity: https://github.com/${{ github.repository }}/.github/workflows/image.yaml@refs/heads/main
+          sbom-dir: out/sbom
+          index-sbom: ${{ inputs.builder != 'docker' }}

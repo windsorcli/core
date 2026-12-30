@@ -153,6 +153,12 @@
       "enabled": false
     },
     {
+      "description": "Hold Cilium on release/v0.9.x, since a chart version change there makes Flux roll Cilium back",
+      "matchBaseBranches": ["release/v0.9.x"],
+      "matchPackageNames": ["quay.io/cilium/**"],
+      "enabled": false
+    },
+    {
       "description": "Review Flux Mirror bumps by hand, since PR checks skip the registry leg that runs it",
       "matchPackageNames": ["fluxcd/flux-mirror"],
       "automerge": false
