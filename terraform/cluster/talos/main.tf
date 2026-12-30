@@ -180,9 +180,9 @@ locals {
   registry_config_dir    = "/var/lib/windsor/registry/config"
   registry_controlplanes = var.registry_enabled ? var.controlplanes : []
 
-  # Certificate names of each control plane: loopback, the node's own addresses, and the cluster endpoint host.
+  # Certificate names of each control plane: loopback and the node's own addresses.
   registry_hosts = [for i, cp in local.registry_controlplanes : distinct(compact([
-    "127.0.0.1", cp.node, regex("^(?:[a-z]+://)?([^:/]+)", local.controlplanes[i].endpoint)[0], local.cluster_endpoint_host,
+    "127.0.0.1", cp.node, regex("^(?:[a-z]+://)?([^:/]+)", local.controlplanes[i].endpoint)[0],
   ]))]
 
   registry_zot_config = jsonencode({

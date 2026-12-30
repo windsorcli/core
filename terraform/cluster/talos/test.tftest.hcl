@@ -1133,7 +1133,7 @@ run "registry_on_each_controlplane" {
   override_resource {
     target          = tls_private_key.registry
     override_during = plan
-    values          = { private_key_pem = "invented-serving-key\n" }
+    values          = { private_key_pem = "leaf\n" }
   }
   override_resource {
     target          = tls_cert_request.registry
@@ -1170,14 +1170,14 @@ run "registry_on_each_controlplane" {
     error_message = "Each certificate should name loopback and its own node's addresses"
   }
   assert {
-    condition     = tls_cert_request.registry[0].dns_names == tolist(["api.example.com"])
-    error_message = "Each certificate should name the cluster endpoint host"
+    condition     = length(tls_cert_request.registry[0].dns_names) == 0
+    error_message = "No certificate should name the cluster endpoint host"
   }
   assert {
     condition = { for f in yamldecode(local.controlplane_config_patches[0][0]).machine.files : f.path => f.content if !endswith(f.path, ".json") } == {
-      "/var/lib/windsor/registry/config/htpasswd" = "windsor:invented-hash\n"
+      "/var/lib/windsor/registry/config/htpasswd" = "windsor:${random_password.registry[0].bcrypt_hash}\n"
       "/var/lib/windsor/registry/config/tls.crt"  = "invented-serving-cert\ninvented-ca-cert\n"
-      "/var/lib/windsor/registry/config/tls.key"  = "invented-serving-key\n"
+      "/var/lib/windsor/registry/config/tls.key"  = tls_private_key.registry[0].private_key_pem
     }
     error_message = "A control plane should get the password hash, the certificate chain, and the serving key"
   }
@@ -1216,7 +1216,7 @@ run "registry_on_each_controlplane" {
     error_message = "A worker with a pre-rendered configuration should trust the registries and keep its own patches last"
   }
   assert {
-    condition     = output.registry_password == "invented-password"
+    condition     = output.registry_password == random_password.registry[0].result
     error_message = "registry_password should be the generated password"
   }
 }
