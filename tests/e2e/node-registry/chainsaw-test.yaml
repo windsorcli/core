@@ -1,0 +1,131 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: node-registry
+  labels:
+    facet: node-registry
+spec:
+  # trust-manager adds the private-ca ConfigMap to a namespace with this label.
+  namespaceTemplate:
+    metadata:
+      labels:
+        use-custom-ca: 'true'
+  bindings:
+    # Port 5000 of the first control plane.
+    - name: nodes
+      value: (x_k8s_list($client, 'v1', 'Node', '').items[?contains(keys(metadata.labels), 'node-role.kubernetes.io/control-plane')])
+    - name: registry
+      value: (join('', [$nodes[0].status.addresses[?type == 'InternalIP'].address | [0], ':5000']))
+  catch:
+    - describe:
+        apiVersion: v1
+        kind: Pod
+    - podLogs:
+        namespace: kube-system
+        selector: app.kubernetes.io/name=node-registry
+        tail: 50
+  steps:
+    - name: registry-ready
+      try:
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                namespace: kube-system
+                labels:
+                  app.kubernetes.io/name: node-registry
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: private-ca
+              (contains(data."trust-bundle.pem", 'BEGIN CERTIFICATE')): true
+    - name: push-with-password-passes
+      try:
+        - command:
+            workDir: ../../../terraform/cluster/talos
+            entrypoint: windsor
+            args: [exec, --, terraform, output, -raw, registry_password]
+            skipLogOutput: true
+            outputs:
+              - name: password
+                value: ($stdout)
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: push-login
+              stringData:
+                config.json: (join('', ['{"auths":{"', $registry, '":{"username":"windsor","password":"', $password, '"}}}']))
+        - apply:
+            bindings:
+              - name: job
+                value: push
+            file: push-job.yaml
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: push
+              status:
+                succeeded: 1
+    - name: push-without-password-fails
+      try:
+        - apply:
+            bindings:
+              - name: job
+                value: push-anonymous
+            file: push-job.yaml
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                labels:
+                  batch.kubernetes.io/job-name: push-anonymous
+              status:
+                phase: Failed
+                (containerStatuses[0].state.terminated.message.contains(@, 'UNAUTHORIZED')): true
+    # The kubelet pulls from the registry of its own node.
+    - name: pull-on-control-plane-passes
+      try:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                name: pull
+              spec:
+                automountServiceAccountToken: false
+                nodeSelector:
+                  node-role.kubernetes.io/control-plane: ''
+                tolerations:
+                  - operator: Exists
+                securityContext:
+                  runAsNonRoot: true
+                  runAsUser: 65532
+                  seccompProfile:
+                    type: RuntimeDefault
+                containers:
+                  - name: pause
+                    image: 127.0.0.1:5000/e2e/push:test
+                    imagePullPolicy: Always
+                    securityContext:
+                      allowPrivilegeEscalation: false
+                      capabilities:
+                        drop: [ALL]
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                name: pull
+              status:
+                phase: Running

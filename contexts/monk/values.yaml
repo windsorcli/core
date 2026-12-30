@@ -5,6 +5,8 @@ cluster:
   controlplanes:
     cpu: 4
     memory: 8
+  registry:
+    enabled: true
 gitops:
   concurrency: 2
 identity:

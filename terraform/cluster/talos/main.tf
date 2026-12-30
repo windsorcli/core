@@ -10,6 +10,14 @@ terraform {
       source  = "hashicorp/local"
       version = "2.9.1"
     }
+    random = {
+      source  = "hashicorp/random"
+      version = "3.9.1"
+    }
+    tls = {
+      source  = "hashicorp/tls"
+      version = "4.4.2"
+    }
   }
 }
 
@@ -140,24 +148,168 @@ locals {
   controlplane_config_patches = [for i, cp in var.controlplanes : [for p in compact(concat(
     [var.common_config_patches, local.vip_patch, local.controlplane_extra_mounts_patch],
     local.controlplane_block_docs[i],
+    local.controlplane_registry_patches[i],
     [var.controlplane_config_patches, cp.config_patches],
   )) : p if p != "null"]]
   worker_config_patches = [for i, w in var.workers : [for p in compact(concat(
     [var.common_config_patches, local.worker_extra_mounts_patch],
     local.worker_block_docs[i],
+    local.worker_registry_patches,
     [var.worker_config_patches, w.config_patches],
   )) : p if p != "null"]]
 
-  # A node whose hostname has an entry in var.machine_configurations applies it with only its own config_patches.
+  # A node whose hostname has an entry in var.machine_configurations applies it with only the registry patches and its
+  # own config_patches.
   prerendered_hosts        = nonsensitive(toset(keys(var.machine_configurations)))
   controlplane_prerendered = [for cp in var.controlplanes : cp.hostname != null && contains(local.prerendered_hosts, cp.hostname)]
   worker_prerendered       = [for w in var.workers : w.hostname != null && contains(local.prerendered_hosts, w.hostname)]
   controlplane_apply_patches = [for i, cp in var.controlplanes :
-    local.controlplane_prerendered[i] ? compact([cp.config_patches]) : local.controlplane_config_patches[i]
+    local.controlplane_prerendered[i] ? compact(concat(local.controlplane_registry_patches[i], [cp.config_patches])) : local.controlplane_config_patches[i]
   ]
   worker_apply_patches = [for i, w in var.workers :
-    local.worker_prerendered[i] ? compact([w.config_patches]) : local.worker_config_patches[i]
+    local.worker_prerendered[i] ? compact(concat(local.worker_registry_patches, [w.config_patches])) : local.worker_config_patches[i]
   ]
+}
+
+#-----------------------------------------------------------------------------------------------------------------------
+# Node Registry
+#-----------------------------------------------------------------------------------------------------------------------
+# A Zot registry on port 5000 of each control plane, as a static pod. A pull needs no login, and a push needs the password.
+
+locals {
+  registry_config_dir    = "/var/lib/windsor/registry/config"
+  registry_controlplanes = var.registry_enabled ? var.controlplanes : []
+
+  # Certificate names of each control plane: loopback, the node's own addresses, and the cluster endpoint host.
+  registry_hosts = [for i, cp in local.registry_controlplanes : distinct(compact([
+    "127.0.0.1", cp.node, regex("^(?:[a-z]+://)?([^:/]+)", local.controlplanes[i].endpoint)[0], local.cluster_endpoint_host,
+  ]))]
+
+  registry_zot_config = jsonencode({
+    distSpecVersion = "1.1.1"
+    storage = {
+      rootDirectory = "/var/lib/registry"
+      gc            = true
+      retention     = { policies = [{ repositories = ["**"], deleteReferrers = false, deleteUntagged = false }] }
+    }
+    http = {
+      address = "0.0.0.0"
+      port    = "5000"
+      compat  = ["docker2s2"]
+      tls     = { cert = "/etc/zot/tls.crt", key = "/etc/zot/tls.key" }
+      auth    = { htpasswd = { path = "/etc/zot/htpasswd" }, failDelay = 5 }
+      accessControl = {
+        repositories = {
+          "**" = {
+            anonymousPolicy = ["read"]
+            policies        = [{ users = ["windsor"], actions = ["read", "create", "update", "delete"] }]
+          }
+        }
+      }
+    }
+    log = { level = "info" }
+  })
+
+  registry_pod = {
+    apiVersion = "v1"
+    kind       = "Pod"
+    metadata   = { name = "node-registry", namespace = "kube-system", labels = { "app.kubernetes.io/name" = "node-registry" } }
+    spec = {
+      hostNetwork       = true
+      priority          = 2000001000
+      priorityClassName = "system-node-critical"
+      securityContext   = { seccompProfile = { type = "RuntimeDefault" } }
+      containers = [{
+        name           = "zot"
+        image          = var.registry_image
+        ports          = [{ name = "https", containerPort = 5000, hostPort = 5000 }]
+        livenessProbe  = { httpGet = { path = "/livez", port = 5000, scheme = "HTTPS" }, initialDelaySeconds = 10 }
+        readinessProbe = { httpGet = { path = "/readyz", port = 5000, scheme = "HTTPS" } }
+        resources      = { requests = { cpu = "10m", memory = "64Mi" } }
+        securityContext = {
+          allowPrivilegeEscalation = false
+          capabilities             = { drop = ["ALL"] }
+          readOnlyRootFilesystem   = true
+        }
+        volumeMounts = [
+          { name = "config", mountPath = "/etc/zot", readOnly = true },
+          { name = "data", mountPath = "/var/lib/registry" },
+        ]
+      }]
+      volumes = [
+        { name = "config", hostPath = { path = local.registry_config_dir, type = "Directory" } },
+        { name = "data", hostPath = { path = "/var/lib/windsor/registry/data", type = "DirectoryOrCreate" } },
+      ]
+    }
+  }
+
+  registry_machine_patches = [for i, cp in local.registry_controlplanes : yamlencode({
+    machine = {
+      files = [for name, content in {
+        "config.json" = local.registry_zot_config
+        "htpasswd"    = "windsor:${random_password.registry[0].bcrypt_hash}\n"
+        "tls.crt"     = "${trimspace(tls_locally_signed_cert.registry[i].cert_pem)}\n${trimspace(var.registry_ca_cert)}\n"
+        "tls.key"     = tls_private_key.registry[i].private_key_pem
+      } : { op = "create", path = "${local.registry_config_dir}/${name}", permissions = 384, content = content }]
+      pods = [local.registry_pod]
+    }
+  })]
+
+  # RegistryTLSConfig documents: every node trusts the registry of each control plane, and a control plane also at loopback.
+  registry_trust_hosts = var.registry_enabled ? distinct(local.controlplane_hosts) : []
+  registry_trust_docs = { for h in distinct(concat(["127.0.0.1"], local.registry_trust_hosts)) : h => yamlencode({
+    apiVersion = "v1alpha1", kind = "RegistryTLSConfig", name = "${h}:5000", ca = var.registry_ca_cert
+  }) }
+
+  controlplane_registry_patches = [for i, cp in var.controlplanes :
+    var.registry_enabled ? concat([local.registry_machine_patches[i]], values(local.registry_trust_docs)) : []
+  ]
+  worker_registry_patches = [for h in local.registry_trust_hosts : local.registry_trust_docs[h]]
+}
+
+# The random_password is the push password of the windsor user. Only its bcrypt hash reaches the nodes.
+resource "random_password" "registry" {
+  count   = var.registry_enabled ? 1 : 0
+  length  = 32
+  special = false
+
+  lifecycle {
+    precondition {
+      condition     = !local.skip_machine_config_apply
+      error_message = "registry_enabled needs this module to apply the machine configuration, so skip_machine_config_apply must be false."
+    }
+  }
+}
+
+# The tls_private_key is the serving key of each control plane's registry.
+resource "tls_private_key" "registry" {
+  count       = length(local.registry_controlplanes)
+  algorithm   = "ECDSA"
+  ecdsa_curve = "P256"
+}
+
+# The tls_cert_request names the addresses that clients use for each control plane's registry.
+resource "tls_cert_request" "registry" {
+  count           = length(local.registry_controlplanes)
+  private_key_pem = tls_private_key.registry[count.index].private_key_pem
+  ip_addresses    = [for h in local.registry_hosts[count.index] : h if can(cidrhost("${h}/32", 0))]
+  dns_names       = [for h in local.registry_hosts[count.index] : h if !can(cidrhost("${h}/32", 0))]
+
+  subject {
+    common_name = "node-registry"
+  }
+}
+
+# The tls_locally_signed_cert is the serving certificate, signed by var.registry_ca_key.
+# It renews in the last of its ten years, which restarts the node.
+resource "tls_locally_signed_cert" "registry" {
+  count                 = length(local.registry_controlplanes)
+  cert_request_pem      = tls_cert_request.registry[count.index].cert_request_pem
+  ca_private_key_pem    = var.registry_ca_key
+  ca_cert_pem           = var.registry_ca_cert
+  validity_period_hours = 87600
+  early_renewal_hours   = 8760
+  allowed_uses          = ["digital_signature", "server_auth"]
 }
 
 #-----------------------------------------------------------------------------------------------------------------------

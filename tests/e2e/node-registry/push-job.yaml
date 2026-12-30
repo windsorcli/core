@@ -1,0 +1,54 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ($job)
+  namespace: ($namespace)
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 240
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: crane
+          # artifact: type=image name=gcr.io/go-containerregistry/crane
+          image: gcr.io/go-containerregistry/crane:v0.22.1@sha256:1f968817b95790bed063f71175aa6b8ff879fa17064020415f3e18bb6e6a36e1
+          args:
+            - copy
+            # artifact: type=image name=registry.k8s.io/pause
+            - registry.k8s.io/pause:3.10.2
+            - (join('', [$registry, '/e2e/', $job, ':test']))
+          # The pod status holds the error of a failed push.
+          terminationMessagePolicy: FallbackToLogsOnError
+          env:
+            - name: SSL_CERT_DIR
+              value: /ca
+            - name: DOCKER_CONFIG
+              value: /login
+          volumeMounts:
+            - name: ca
+              mountPath: /ca
+              readOnly: true
+            - name: login
+              mountPath: /login
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+      volumes:
+        - name: ca
+          configMap:
+            name: private-ca
+        # The push-anonymous Job has no Secret.
+        - name: login
+          secret:
+            secretName: (join('-', [$job, 'login']))
+            optional: true
