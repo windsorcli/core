@@ -557,7 +557,7 @@ config:
             tuning,
             map(n.config_patches ?? [], string(#)));
           fromPairs(concat(
-            filter(toPairs(n), get(#, 0) not in ["hostname", "board", "disks", "config_patches", "labels", "taints", "storage", "local_storage", "storage_devices", "platform", "install_image", "disk_selector", "wipe_disk", "extra_kernel_args", "devices", "hugepages", "cpu_manager"]),
+            filter(toPairs(n), get(#, 0) not in ["arch", "hostname", "board", "disks", "config_patches", "labels", "taints", "storage", "local_storage", "storage_devices", "platform", "install_image", "disk_selector", "wipe_disk", "extra_kernel_args", "devices", "hugepages", "cpu_manager"]),
             [["platform", "metal"]],
             board != '' ? [["overlay", {name: board, image: metal_overlays[board]}]] : [],
             install_image != '' ? [["install_image", install_image]] : [],
