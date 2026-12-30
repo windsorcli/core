@@ -520,6 +520,7 @@ cases:
     values:
       platform: metal
       workstation:
+        runtime: colima
         arch: arm64
       gateway:
         enabled: false
@@ -574,6 +575,7 @@ cases:
     values:
       platform: incus
       workstation:
+        runtime: colima
         arch: arm64
       gateway:
         enabled: false
@@ -654,6 +656,7 @@ cases:
     values:
       platform: incus
       workstation:
+        runtime: colima
         arch: arm64
       gateway:
         enabled: false
@@ -684,6 +687,183 @@ cases:
               - openebs/mayastor
             substitutions:
               mayastor_arch: arm64
+
+  - name: mayastor on a remote cluster ignores workstation.arch
+    values:
+      platform: incus
+      workstation:
+        arch: arm64
+      gateway:
+        enabled: false
+      network: *default-network
+      storage:
+        driver: mayastor
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+    expect:
+      flux:
+        - name: csi
+          install:
+            components:
+              - openebs
+              - openebs/mayastor
+            substitutions:
+              mayastor_arch: amd64
+              mayastor_io_engine_tag: v2.12.2@sha256:0161a3e6f902bc3766eb651abe11ed28b826e8bdcd8be063f73e8173462dc561
+
+  - name: mayastor on a remote cluster with arm64 workers selects arm64
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      storage:
+        driver: mayastor
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          arch: arm64
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+    expect:
+      flux:
+        - name: csi
+          install:
+            components:
+              - openebs
+              - openebs/mayastor
+            substitutions:
+              mayastor_arch: arm64
+              mayastor_io_engine_tag: develop@sha256:289d4793355b9d27502b124a41e1d40e86bf322d9351d908a716fe321ba3e8ec
+
+  - name: mayastor follows a node arch over the pool arch
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      storage:
+        driver: mayastor
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          arch: amd64
+          nodes:
+            worker-1: {arch: arm64, endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+    expect:
+      flux:
+        - name: csi
+          install:
+            components:
+              - openebs
+              - openebs/mayastor
+            substitutions:
+              mayastor_arch: arm64
+
+  - name: mayastor ignores the arch of workers without storage
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      storage:
+        driver: mayastor
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+            worker-2: {arch: arm64, storage: false, endpoint: "10.5.0.22:50000", node: 10.5.0.22, platform: metal}
+    expect:
+      flux:
+        - name: csi
+          install:
+            components:
+              - openebs
+              - openebs/mayastor
+            substitutions:
+              mayastor_arch: amd64
+
+  - name: mayastor storage workers of both arches fail composition
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      storage:
+        driver: mayastor
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+            worker-2: {arch: arm64, endpoint: "10.5.0.22:50000", node: 10.5.0.22}
+    expectError: true
+
+  - name: mayastor on metal board workers selects arm64
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      storage:
+        driver: mayastor
+      cluster:
+        <<: *default-cluster
+        workers:
+          nodes:
+            pi-1: {board: rpi_5, endpoint: "10.5.0.31:50000", node: 10.5.0.31}
+    expect:
+      flux:
+        - name: csi
+          install:
+            components:
+              - openebs
+              - openebs/mayastor
+            substitutions:
+              mayastor_arch: arm64
+
+  - name: mayastor on metal workers of both arches keeps the amd64 pin
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      storage:
+        driver: mayastor
+      cluster:
+        <<: *default-cluster
+        workers:
+          nodes:
+            pi-1: {board: rpi_5, endpoint: "10.5.0.31:50000", node: 10.5.0.31}
+            worker-1: {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+    expect:
+      flux:
+        - name: csi
+          install:
+            components:
+              - openebs
+              - openebs/mayastor
+            substitutions:
+              mayastor_arch: amd64
 
   - name: mayastor image tags default to the release pins
     values:

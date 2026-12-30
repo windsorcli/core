@@ -391,11 +391,43 @@ cases:
     values:
       platform: docker
       workstation:
+        runtime: colima
         arch: arm64
       gateway:
         enabled: false
       network: *default-network
       cluster: *default-cluster
+      virtualization:
+        enabled: true
+        kubevirt:
+          emulation: true
+        vms:
+          win11:
+            <<: *default-vm
+    expect:
+      flux:
+        - name: virtualization
+          resources:
+            - components:
+                - kubevirt
+                - kubevirt/vms
+                - kubevirt/prometheus
+                - cdi
+              substitutions:
+                kubevirt_vms: '[{"bootKey": false,"cdromBus": "scsi","cdroms": [],"cores": 4,"dedicated": false,"diskSize": "64Gi","diskSource": {},"hostDevices": [],"hugepages": "","memory": "8Gi","name": "win11","namespace": "vms","node": "controlplane-1","ports": [],"preference": "","runStrategy": "Always","serviceAnnotations": {},"storageClass": "","sysprepSecret": ""}]'
+
+  - name: a vm on a remote arm64 metal cluster gets the scsi cdrom bus
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          arch: arm64
+          nodes:
+            controlplane-1: {endpoint: "10.5.0.10:50000", node: 10.5.0.10}
       virtualization:
         enabled: true
         kubevirt:

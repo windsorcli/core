@@ -31,9 +31,9 @@ config:
         # artifact: type=image name=docker.io/openebs/mayastor-operator-diskpool depType=group:mayastor
         operator_diskpool: v2.12.2@sha256:7cd50e41324c58b39154ed401b5495d98c4debda6e234637b1b75b7ae8c4fd57
 
-  # arm64 workstations use the develop tags.
+  # arm64 storage nodes use the develop tags.
   - name: mayastor_images
-    when: talos_common.storage_driver == 'mayastor' && (workstation.arch ?? 'amd64') == 'arm64'
+    when: talos_common.storage_driver == 'mayastor' && mayastor_node_arch.value == 'arm64'
     value:
       tags:
         # artifact: type=image name=docker.io/openebs/mayastor-agent-core depType=group:mayastor-develop-digests
@@ -174,7 +174,7 @@ flux:
         - "${local_volume.opt_out ? 'openebs/topology' : ''}"
         - "${local_volume.opt_out ? 'openebs/mayastor-etcd-class' : ''}"
       substitutions:
-        mayastor_arch: "${(workstation.arch ?? 'amd64') == 'arm64' ? 'arm64' : 'amd64'}"
+        mayastor_arch: "${mayastor_node_arch.value}"
         # pa on incus, a nested guest without IOMMU passthrough. va elsewhere, SPDK's default.
         mayastor_iova_mode: "${platform == 'incus' ? 'pa' : 'va'}"
         # 1 reactor core at or below the worker threshold, 2 once workers are double it or more.
