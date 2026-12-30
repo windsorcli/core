@@ -78,7 +78,7 @@ With `upgrade.strategy.name: RetryOnFailure`, Flux does not roll back a failed u
 
 Every chart source sets `interval: 10m`, and every chart MUST be pullable from `charts.registry`. `task charts:check` enforces the rules below in CI.
 
-A chart published as OCI uses an `oci-repository.yaml` holding one OCIRepository per chart, named after its HelmRelease. The URL defaults to the vendor and switches to `charts.registry` through the `chart_registry` substitution. The HelmRelease references it with `chartRef`:
+A chart published as OCI uses an `oci-repository.yaml` holding one OCIRepository per chart, named after its HelmRelease. The URL defaults to the vendor and switches to the chart registry through the `chart_registry` substitution. The chart registry is `charts.registry`, or the `endpoint` of the `*` entry in `registries` when `charts.registry` is unset. An empty `charts.registry` selects the vendors. The HelmRelease references it with `chartRef`:
 
 ```yaml
 apiVersion: source.toolkit.fluxcd.io/v1
@@ -93,6 +93,8 @@ spec:
     # renovate: datasource=docker depName=ghcr.io/kyverno/charts/kyverno package=ghcr.io/kyverno/charts/kyverno
     tag: 3.10.0
   insecure: ${chart_registry_insecure:=false}
+  secretRef: ${chart_registry_login_ref:=null}
+  certSecretRef: ${chart_registry_ca_ref:=null}
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
@@ -101,6 +103,10 @@ spec:
 A chart published only over HTTP keeps a `helm-repository.yaml` HelmRepository, named after its HelmRelease and used by no other release, and `spec.chart` in its HelmRelease. Next to it, a `chart-registry/` component replaces the HelmRepository with an OCIRepository at `${chart_registry:-}/<chart name>` and switches the HelmRelease to `chartRef`. Its `ref.tag` MUST match the HelmRelease's `spec.chart.spec.version`, under the same renovate annotation. Facets add the component after the base component when `chart_registry != ''`.
 
 A chart lives in `charts.registry` at `<chart name>:<chart version>`, the reference `helm push` writes, so every pinned version MUST be the chart's `Chart.yaml` version. The reference has no other path segments, so chart names MUST be unique across everything core installs. To fill a registry for one context, run `windsor show artifacts --charts-to <registry> -o flux-mirror | flux mirror sync -`. Every OCIRepository MUST set `insecure: ${chart_registry_insecure:=false}`, which is true only when the chart registry is a workstation registry or uses the `http://` scheme.
+
+When the charts come from the `*` entry in `registries`, Flux logs in with the `username` and `password` of that entry. A URL in `charts.registry` gets no login. Flux trusts the roots in `pki.trusted_cas` for an HTTPS chart registry. The CLI creates the Secrets `chart-registry-login` and `chart-registry-ca` in each namespace that holds an OCIRepository. Every OCIRepository MUST set `secretRef: ${chart_registry_login_ref:=null}` and `certSecretRef: ${chart_registry_ca_ref:=null}`. An add-on that puts an OCIRepository in a new namespace MUST add the namespace to `contexts/_template/facets/option-chart-registry.yaml`.
+
+Terraform installs the Cilium and Flux charts, and its Helm provider reads neither the login nor `pki.trusted_cas`. When the `*` entry needs one of them, Terraform pulls these charts from the vendor. For a registry that needs only the private CA, set `charts.registry` to its URL and add the CA to the roots of the machine that runs `windsor`. Terraform then pulls from that registry.
 
 To test the chart registry on a Colima workstation context, set `charts.registry` to `<name>.<dns domain>:5000/windsor`. The workstation then runs a local registry called `<name>` and the chart sources pull from it over plain HTTP. Run `windsor up` once without `charts.registry`. Then set `charts.registry` and run `windsor apply terraform workstation` to create the registry. Flux Mirror pushes over plain HTTP only to localhost or a private IP, so copy the charts into it with `windsor show artifacts --charts-to <registry IP>:5000/windsor -o flux-mirror | flux mirror sync -`, and run `windsor up` again. Terraform pulls the Cilium and Flux charts from the vendor, because its Helm provider cannot pull over plain HTTP.
 

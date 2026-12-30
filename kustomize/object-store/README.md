@@ -404,7 +404,7 @@ PodMonitor for the volume server, filer, and S3 gateway, and a NetworkPolicy tha
 
 ### `seaweedfs/chart-registry`
 
-_Enabled when `charts.registry` is set._
+_Enabled when `charts.registry` is set, or is unset and the `*` entry in `registries` has an `endpoint`._
 
 Pulls the chart from that OCI registry.
 

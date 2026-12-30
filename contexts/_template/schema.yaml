@@ -1252,7 +1252,7 @@ properties:
           sensitive: true
           description: Password or token for the mirror at endpoint. Set via a secret() reference, together with username.
       additionalProperties: false
-    description: Registry config keyed by registry host (e.g. gcr.io, ghcr.io), or * for every registry without its own entry. An entry with endpoint is a cluster mirror, and nodes pull its images only from that mirror. An entry with only hostname is a workstation pull-through cache.
+    description: Registry config keyed by registry host (e.g. gcr.io, ghcr.io), or * for every registry without its own entry. An entry with endpoint is a cluster mirror, and nodes pull its images only from that mirror. The endpoint of * also serves the Helm charts when charts.registry is unset. An entry with only hostname is a workstation pull-through cache.
 
   # Cluster topology preset — selects between a single-node cluster, a
   # multi-node cluster without HA guarantees, and a fully HA cluster
@@ -1809,7 +1809,7 @@ properties:
         type: array
         items:
           type: string
-        description: PEM-encoded root certificates added to the cluster trust bundle, the API server's OIDC CA file, and the system roots of Talos nodes. Reboot running nodes after a change.
+        description: PEM-encoded root certificates added to the cluster trust bundle, the API server's OIDC CA file, the system roots of Talos nodes, and the Flux sources of a private chart registry. Reboot running nodes after a change.
       private_ca:
         type: object
         deprecated: true
@@ -1913,7 +1913,7 @@ properties:
       registry:
         type: string
         pattern: '^$|^((oci|http)://)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9._-]+)*/?$'
-        description: OCI registry, with optional oci:// or http:// scheme, port, and path, that all Helm charts pull from (e.g. registry.example.com/windsor serves oci://registry.example.com/windsor/kyverno). The http:// scheme names a plain-HTTP registry. Unset or empty pulls each chart from its vendor.
+        description: OCI registry, with optional oci:// or http:// scheme, port, and path, that all Helm charts pull from (e.g. registry.example.com/windsor serves oci://registry.example.com/windsor/kyverno). The http:// scheme names a plain-HTTP registry. Unset, charts pull from the endpoint of the * entry in registries, with its login, or from their vendors when there is no * entry. Empty pulls each chart from its vendor.
     additionalProperties: false
 
   # Gateway configuration

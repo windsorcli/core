@@ -5,6 +5,33 @@ for everything else are generated from merged PRs.
 
 ## Unreleased
 
+### Charts come from the `*` entry in `registries`
+
+This applies to contexts that set an `endpoint` in the `*` entry of
+`registries` and leave `charts.registry` unset. Flux now pulls every Helm chart
+from that endpoint, with the `username` and `password` of the entry. Before,
+the charts came from their vendors. Fill the registry before you upgrade:
+
+```sh
+windsor show artifacts --charts-to harbor.example.com/windsor -o flux-mirror | flux mirror sync -
+```
+
+If the registry holds only images, or is a pull-through cache, keep the charts
+at their vendors:
+
+```yaml
+charts:
+  registry: ""
+```
+
+With a private chart registry, the Kyverno policy `require-chart-registry`
+rejects each `HelmRepository` and chart `OCIRepository` that has a URL outside
+that registry, including the ones you add yourself.
+
+Terraform still installs the Cilium and Flux charts from their vendors when the
+`*` entry has a login, when `pki.trusted_cas` is set, or when the endpoint uses
+`http://`.
+
 ### Set the storage class of existing volumes on HA clusters
 
 With `topology: ha` and a `replicated` StorageClass, an unset
