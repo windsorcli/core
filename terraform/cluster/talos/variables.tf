@@ -31,13 +31,7 @@ variable "talos_version" {
 }
 
 # Pre-generated cluster identity from an upstream module.
-# When BOTH are null (default — incus/metal/docker/aws/azure callers): cluster/talos
-# generates secrets locally via talos_machine_secrets and applies per-node configs
-# over the maintenance-mode Talos API. When BOTH are supplied (hyperv path): the
-# secrets came from compute/hyperv, which also signs and wraps per-node configs
-# into CIDATA seed ISOs. cluster/talos then skips
-# talos_machine_configuration_apply because the configs are already on the nodes
-# via CIDATA, and goes straight to talos_machine_bootstrap + health checks.
+# When both are null, cluster/talos generates the secrets with talos_machine_secrets.
 variable "machine_secrets" {
   description = "Pre-generated Talos machine_secrets (output of an upstream cluster/talos-secrets module). When null (default), cluster/talos generates its own. Must be supplied together with client_configuration."
   type        = any
@@ -57,7 +51,7 @@ variable "machine_configurations" {
 }
 
 variable "skip_machine_config_apply" {
-  description = "Skip talos_machine_configuration_apply because the machineconfig reached the nodes out of band (hyperv CIDATA). Null (default) infers it from machine_secrets being supplied."
+  description = "Skip talos_machine_configuration_apply because the machineconfig reached the nodes out of band. Null (default) infers it from machine_secrets being supplied."
   type        = bool
   default     = null
 }

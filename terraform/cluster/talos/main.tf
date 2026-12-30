@@ -18,8 +18,8 @@ terraform {
 #-----------------------------------------------------------------------------------------------------------------------
 # Cluster identity (CA, etcd CA, k8s CA, bootstrap token, encryption secret).
 # Generated locally when no upstream secrets are supplied — the default for
-# incus/metal/docker/aws/azure paths. On the hyperv CIDATA path, compute/hyperv
-# generates and exports them; they flow back here via
+# incus/metal/docker/aws/azure paths. compute/hyperv and compute/vsphere
+# generate and export them; they flow back here via
 # var.machine_secrets / var.client_configuration and the count-gated resource
 # below stays at zero. local.machine_secrets / local.client_configuration pick
 # whichever source is active.
@@ -51,7 +51,7 @@ moved {
 # Endpoint precondition. terraform_data is the standard "vehicle for preconditions"
 # pattern used elsewhere in this repo (e.g. compute/incus). Hosted on a separate
 # resource rather than the talos_machine_secrets lifecycle so it still fires when
-# the secrets resource is count-gated off (hyperv path with upstream secrets).
+# the secrets resource is count-gated off by upstream secrets.
 resource "terraform_data" "endpoint_check" {
   lifecycle {
     precondition {
@@ -94,8 +94,7 @@ locals {
   vip_patch             = local.vip != "" ? yamlencode({ machine = { network = { interfaces = [merge(var.vip_interface, { vip = { ip = local.vip } })] } } }) : ""
 
 
-  # Callers that deliver the machineconfig out of band (hyperv CIDATA) skip the
-  # apply, which would otherwise wipe the per-node static IP back to DHCP.
+  # Supplied machine_secrets skip the apply unless skip_machine_config_apply is set.
   skip_machine_config_apply = var.skip_machine_config_apply != null ? var.skip_machine_config_apply : var.machine_secrets != null
 
   # extraMounts from raw volume strings (path or host:dest; path = part after ":" if present).

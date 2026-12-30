@@ -70,8 +70,7 @@ cases:
             - cluster
           destroy: false
 
-  # Pool config_patches bake into compute and reach the cluster step.
-  - name: pool config_patches bake into compute and reach cluster
+  - name: pool config_patches reach cluster
     values:
       platform: hyperv
       gateway:
@@ -98,8 +97,8 @@ cases:
     terraformOutputs: *default-terraform-outputs
     expect:
       terraform:
-        - name: compute
-          path: compute/hyperv
+        - name: cluster
+          path: cluster/talos
           inputs:
             controlplane_config_patches: |-
               cluster:
@@ -148,45 +147,8 @@ cases:
               machine:
                 sysctls:
                   vm.swappiness: "10"
-        - name: cluster
-          path: cluster/talos
-          inputs:
-            controlplane_config_patches: |-
-              cluster:
-                apiServer:
-                  resources:
-                    requests:
-                      cpu: 100m
-                      memory: 128Mi
-                controllerManager:
-                  extraArgs:
-                    leader-elect: "false"
-                  resources:
-                    requests:
-                      cpu: 50m
-                      memory: 64Mi
-                etcd:
-                  extraArgs:
-                    auto-compaction-mode: revision
-                    auto-compaction-retention: "1000"
-                    max-snapshots: "3"
-                    max-wals: "3"
-                scheduler:
-                  extraArgs:
-                    leader-elect: "false"
-                  resources:
-                    requests:
-                      cpu: 50m
-                      memory: 64Mi
-              machine:
-                nodeLabels:
-                  windsorcli.dev/local-storage: "true"
-              ---
-              machine:
-                sysctls:
-                  vm.swappiness: "1"
 
-  - name: cluster.vip bakes the VIP into the control planes
+  - name: cluster.vip gives cluster the VIP interface
     values:
       platform: hyperv
       gateway:
@@ -211,13 +173,15 @@ cases:
         workers: []
     expect:
       terraform:
-        - name: compute
-          path: compute/hyperv
+        - name: cluster
+          path: cluster/talos
           inputs:
             cluster_endpoint: https://10.5.0.5:6443
-            controlplane_vip: true
+            vip_interface:
+              deviceSelector:
+                physical: true
 
-  - name: registries mirror bakes into compute and reaches cluster
+  - name: registries mirror reaches cluster
     values:
       platform: hyperv
       gateway:
@@ -322,8 +286,6 @@ cases:
           path: compute/hyperv
           inputs:
             network_cidr: 10.5.0.0/16
-            cluster_endpoint: https://10.5.0.10:6443
-            controlplane_vip: false
 
   # Gateway NodePorts are in the baseline for each gateway that exists.
   - name: NodePort with a private domain forwards the internal gateway ports
@@ -728,7 +690,6 @@ cases:
           path: compute/hyperv
           inputs:
             switch_type: NAT
-            controlplane_vip: false
             instances:
               - name: controlplane-1
                 ipv4: 10.20.0.10
@@ -747,6 +708,8 @@ cases:
                 node: 10.20.0.10
                 endpoint: 192.168.3.77:40000
             workers: []
+            vip_interface: null
+            skip_machine_config_apply: false
 
   # NodePort multi-VM: 1 cp + 1 worker. Each VM gets a distinct bench-side
   # Talos API forward (40000 → cp-1, 40100 → worker-1) routed via per-port
@@ -811,6 +774,71 @@ cases:
               - hostname: worker-1
                 node: 10.20.0.20
                 endpoint: 192.168.3.77:40100
+
+  # Compute reports each VM's NAT address. The runner reaches it on the bench forward of the same node.
+  - name: NodePort applies to compute's nodes through the bench forwards
+    values:
+      platform: hyperv
+      gateway:
+        service_type: NodePort
+      network: *default-network
+      cluster:
+        driver: talos
+        endpoint: https://192.0.2.77:6443
+        controlplanes:
+          count: 2
+        workers:
+          count: 1
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - endpoint: 10.20.0.11:50000
+            node: 10.20.0.11
+            hostname: controlplane-2
+            instance_id: vm-2
+            config_patches: "machine: {type: cp-2}"
+          - endpoint: 10.20.0.10:50000
+            node: 10.20.0.10
+            hostname: controlplane-1
+            instance_id: vm-1
+            config_patches: "machine: {type: cp-1}"
+        workers:
+          - endpoint: 10.20.0.20:50000
+            node: 10.20.0.20
+            hostname: worker-1
+            instance_id: vm-3
+            config_patches: "machine: {type: worker-1}"
+        machine_secrets:
+          cluster:
+            id: existing
+        client_configuration:
+          ca_certificate: existing
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            cluster_endpoint: https://192.0.2.77:6443
+            skip_machine_config_apply: false
+            machine_secrets:
+              cluster:
+                id: existing
+            client_configuration:
+              ca_certificate: existing
+            controlplanes:
+              - node: 10.20.0.11
+                endpoint: 192.0.2.77:40001
+                instance_id: vm-2
+                config_patches: "machine: {type: cp-2}"
+              - node: 10.20.0.10
+                endpoint: 192.0.2.77:40000
+                instance_id: vm-1
+                config_patches: "machine: {type: cp-1}"
+            workers:
+              - node: 10.20.0.20
+                endpoint: 192.0.2.77:40100
+                instance_id: vm-3
+                config_patches: "machine: {type: worker-1}"
 
   # Custom network.cidr_block: when the operator pins a non-default cluster
   # network (collision with another routed range on the bench), every derived
@@ -1121,6 +1149,8 @@ cases:
           - endpoint: 10.41.0.30:50000
             node: 10.41.0.30
             hostname: controlplane
+            instance_id: vm-1
+            config_patches: "machine: {network: {nameservers: [1.1.1.1]}}"
         workers:
           - endpoint: 10.41.0.40:50000
             node: 10.41.0.40
@@ -1139,7 +1169,6 @@ cases:
         - name: compute
           path: compute/hyperv
           inputs:
-            cluster_endpoint: https://10.41.0.30:6443
             instances:
               - name: controlplane
                 role: controlplane
@@ -1149,6 +1178,22 @@ cases:
                 role: worker
                 count: 1
                 ipv4: 10.41.0.40
+        - name: cluster
+          path: cluster/talos
+          dependsOn:
+            - compute
+            - pki
+          inputs:
+            cluster_endpoint: https://10.41.0.30:6443
+            skip_machine_config_apply: false
+            controlplanes:
+              - node: 10.41.0.30
+                endpoint: 10.41.0.30:50000
+                instance_id: vm-1
+                config_patches: "machine: {network: {nameservers: [1.1.1.1]}}"
+            workers:
+              - node: 10.41.0.40
+                endpoint: 10.41.0.40:50000
 
   # Without DHCP, a pool with no declared addresses fails composition.
   - name: nodes omitted without dhcp fails composition
@@ -1274,7 +1319,6 @@ cases:
         - name: compute
           path: compute/hyperv
           inputs:
-            cluster_endpoint: https://talos.plant.local:6443
             network_dhcp: true
             instances:
               - name: controlplane
@@ -1289,7 +1333,7 @@ cases:
           path: cluster/talos
           inputs:
             cluster_endpoint: https://talos.plant.local:6443
-            skip_machine_config_apply: true
+            skip_machine_config_apply: false
 
   # DHCP ignores declared node IPs for guest addressing.
   - name: dhcp ignores declared node IPs
@@ -1338,9 +1382,8 @@ cases:
                 count: 1
                 ipv4: null
 
-  # DHCP without cluster.endpoint: cluster-config leaves cluster_endpoint empty
-  # so CIDATA is network-only; cluster derives https://<first-cp>:6443 from
-  # compute's controlplanes output after integration services report the lease.
+  # Cluster derives https://<first-cp>:6443 from compute's controlplanes output
+  # after integration services report the lease.
   - name: dhcp without cluster.endpoint derives API URL from compute output
     values:
       platform: hyperv
@@ -1516,9 +1559,7 @@ cases:
               k8s_service_host: localhost
               k8s_service_port: "7445"
 
-  # Compute bakes the machineconfig, so it receives every patch input the
-  # cluster step would otherwise apply.
-  - name: compute receives role patches volumes and disks for the baked machineconfig
+  - name: cluster receives role patches volumes and node disks
     values:
       platform: hyperv
       gateway:
@@ -1561,8 +1602,8 @@ cases:
           -----END CERTIFICATE-----
     expect:
       terraform:
-        - name: compute
-          path: compute/hyperv
+        - name: cluster
+          path: cluster/talos
           inputs:
             controlplane_config_patches: "cluster:\n  apiServer:\n    extraArgs:\n      oidc-ca-file: /etc/kubernetes/oidc-ca.crt\n      oidc-client-id: kubernetes\n      oidc-groups-claim: groups\n      oidc-issuer-url: https://keycloak.example.com/realms/windsor\n      oidc-username-claim: sub\n    extraVolumes:\n    - hostPath: /var/kubernetes/oidc-ca.crt\n      mountPath: /etc/kubernetes/oidc-ca.crt\n      readonly: true\n  controllerManager:\n    extraArgs:\n      leader-elect: \"false\"\n  etcd:\n    extraArgs:\n      auto-compaction-mode: revision\n      auto-compaction-retention: \"1000\"\n      max-snapshots: \"3\"\n      max-wals: \"3\"\n  scheduler:\n    extraArgs:\n      leader-elect: \"false\"\n---\nmachine:\n  files:\n  - op: create\n    path: /var/kubernetes/oidc-ca.crt\n    permissions: 420\n    content: |\n      \n        -----BEGIN CERTIFICATE-----\n        FAKECERT\n        -----END CERTIFICATE-----"
             worker_config_patches: |-
@@ -1585,29 +1626,14 @@ cases:
             worker_volumes:
               - /var/local
               - /var/mnt/local
-            controlplane_disks: []
-            worker_disks:
-              - name: data
-                device: /dev/sdb
-        - name: cluster
-          path: cluster/talos
-          inputs:
-            controlplane_config_patches: "cluster:\n  apiServer:\n    extraArgs:\n      oidc-ca-file: /etc/kubernetes/oidc-ca.crt\n      oidc-client-id: kubernetes\n      oidc-groups-claim: groups\n      oidc-issuer-url: https://keycloak.example.com/realms/windsor\n      oidc-username-claim: sub\n    extraVolumes:\n    - hostPath: /var/kubernetes/oidc-ca.crt\n      mountPath: /etc/kubernetes/oidc-ca.crt\n      readonly: true\n  controllerManager:\n    extraArgs:\n      leader-elect: \"false\"\n  etcd:\n    extraArgs:\n      auto-compaction-mode: revision\n      auto-compaction-retention: \"1000\"\n      max-snapshots: \"3\"\n      max-wals: \"3\"\n  scheduler:\n    extraArgs:\n      leader-elect: \"false\"\n---\nmachine:\n  files:\n  - op: create\n    path: /var/kubernetes/oidc-ca.crt\n    permissions: 420\n    content: |\n      \n        -----BEGIN CERTIFICATE-----\n        FAKECERT\n        -----END CERTIFICATE-----"
-            worker_config_patches: |-
-              machine:
-                kernel:
-                  modules:
-                  - name: nvme_tcp
-                kubelet:
-                  extraConfig:
-                    kubeReserved:
-                      cpu: 80m
-                      memory: 1843Mi
-                nodeLabels:
-                  openebs.io/engine: mayastor
-                  windsorcli.dev/local-storage: "true"
-                sysctls:
-                  vm.nr_hugepages: "1024"
+            controlplanes:
+              - node: 10.20.0.10
+                disks: []
+            workers:
+              - node: 10.20.0.20
+                disks:
+                  - name: data
+                    device: /dev/sdb
 
   # A metal worker is excluded from the VM pool and appended to the cluster step.
   - name: hyperv metal worker joins beside VM workers

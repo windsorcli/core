@@ -9,9 +9,17 @@ fully Terraform-driven through the Talos provider — no operator-side
 then `talos_machine_configuration_apply` pushes machine configs,
 `talos_machine_bootstrap` initiates etcd election on the first control
 plane, and `talos_cluster_kubeconfig` retrieves the kubeconfig once the
-cluster is healthy. The `config/` submodule stamps per-node CIDATA
-seeds; `extensions/` builds the Talos image with the required system
-extensions baked in.
+cluster is healthy. `extensions/` builds the Talos image with the
+required system extensions.
+
+## Supplied secrets
+
+The module generates the cluster secrets unless the caller sets
+`machine_secrets` and `client_configuration`. `compute/hyperv` and
+`compute/vsphere` keep the secrets in their own state and supply them.
+Supplied secrets skip the config apply unless
+`skip_machine_config_apply` is `false`. A node that already holds a
+config takes the rendered one through the Talos API.
 
 ## Metal workers
 
@@ -113,7 +121,7 @@ cluster:
 | <a name="input_machine_secrets"></a> [machine\_secrets](#input\_machine\_secrets) | Pre-generated Talos machine\_secrets (output of an upstream cluster/talos-secrets module). When null (default), cluster/talos generates its own. Must be supplied together with client\_configuration. | `any` | `null` | no |
 | <a name="input_platform"></a> [platform](#input\_platform) | Talos platform of the nodes, which picks the Image Factory installer for a node without install\_image or overlay. | `string` | `"metal"` | no |
 | <a name="input_powercycle_reboot"></a> [powercycle\_reboot](#input\_powercycle\_reboot) | Use a full ACPI power-cycle reboot instead of kexec during the node upgrade. | `bool` | `false` | no |
-| <a name="input_skip_machine_config_apply"></a> [skip\_machine\_config\_apply](#input\_skip\_machine\_config\_apply) | Skip talos\_machine\_configuration\_apply because the machineconfig reached the nodes out of band (hyperv CIDATA). Null (default) infers it from machine\_secrets being supplied. | `bool` | `null` | no |
+| <a name="input_skip_machine_config_apply"></a> [skip\_machine\_config\_apply](#input\_skip\_machine\_config\_apply) | Skip talos\_machine\_configuration\_apply because the machineconfig reached the nodes out of band. Null (default) infers it from machine\_secrets being supplied. | `bool` | `null` | no |
 | <a name="input_talos_node_image"></a> [talos\_node\_image](#input\_talos\_node\_image) | Literal Talos node image reference used to pin the image for mirror hydration. | `string` | `"ghcr.io/siderolabs/talos:v1.14.7"` | no |
 | <a name="input_talos_schematic_id"></a> [talos\_schematic\_id](#input\_talos\_schematic\_id) | Image Factory schematic ID of the platform installer. Null uses the stock schematic with no extensions. | `string` | `null` | no |
 | <a name="input_talos_version"></a> [talos\_version](#input\_talos\_version) | The talos version to deploy. Must match the node image tag (e.g. 1.12.1 for ghcr.io/siderolabs/talos:v1.12.1). | `string` | `"1.14.8"` | no |

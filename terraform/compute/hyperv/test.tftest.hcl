@@ -23,11 +23,6 @@ mock_provider "time" {
 
 mock_provider "talos" {
   mock_resource "talos_machine_secrets" {}
-  mock_data "talos_machine_configuration" {
-    defaults = {
-      machine_configuration = "version: v1alpha1\nmachine:\n  type: controlplane\n  # mocked machineconfig\n"
-    }
-  }
 }
 
 # Verifies the module creates a virtual switch with the default Internal type
@@ -626,19 +621,16 @@ run "secure_boot_template_for_windows" {
   }
 }
 
-# CIDATA ISO built internally from machineconfigs: verifies both the OS ISO and
-# the auto-generated CIDATA ISO attach as two DVDs at slots 1 and 2.
-run "cidata_iso_built_from_machineconfigs" {
+# The OS ISO and the generated CIDATA ISO attach as two DVDs at slots 1 and 2.
+run "cidata_iso_holds_static_address" {
   command = plan
 
   variables {
-    context_id       = "test"
-    cluster_name     = "talos"
-    cluster_endpoint = "https://10.5.0.10:6443"
-    talos_version    = "1.12.6"
-    destination_dir  = "C:/hyperv/images"
-    network_gateway  = "10.5.0.1"
-    network_cidr     = "10.5.0.0/16"
+    context_id      = "test"
+    talos_version   = "1.12.6"
+    destination_dir = "C:/hyperv/images"
+    network_gateway = "10.5.0.1"
+    network_cidr    = "10.5.0.0/16"
     images = {
       talos-iso = {
         destination_path = "C:/hyperv/iso/metal-amd64.iso"
@@ -685,6 +677,16 @@ run "cidata_iso_built_from_machineconfigs" {
     condition     = startswith(data.hyperv_iso_volume.cidata["controlplane"].files["network-config"], "version: 2\nethernets:\n  eth0:\n    addresses:\n      - 10.5.0.10/16\n")
     error_message = "Static CIDATA network-config should key the address on link eth0"
   }
+
+  assert {
+    condition     = toset(keys(data.hyperv_iso_volume.cidata["controlplane"].files)) == toset(["meta-data", "network-config"])
+    error_message = "CIDATA should hold only meta-data and network-config"
+  }
+
+  assert {
+    condition     = yamldecode(data.hyperv_iso_volume.cidata["controlplane"].files["meta-data"])["local-hostname"] == "controlplane"
+    error_message = "CIDATA meta-data should name the node"
+  }
 }
 
 # CIDATA without OS ISO: confirms the CIDATA ISO still lands at slot 2 when
@@ -693,13 +695,11 @@ run "cidata_iso_without_os_iso" {
   command = plan
 
   variables {
-    context_id       = "test"
-    cluster_name     = "talos"
-    cluster_endpoint = "https://10.5.0.10:6443"
-    talos_version    = "1.12.6"
-    destination_dir  = "C:/hyperv/images"
-    network_gateway  = "10.5.0.1"
-    network_cidr     = "10.5.0.0/16"
+    context_id      = "test"
+    talos_version   = "1.12.6"
+    destination_dir = "C:/hyperv/images"
+    network_gateway = "10.5.0.1"
+    network_cidr    = "10.5.0.0/16"
     instances = [
       {
         name        = "controlplane"
@@ -724,153 +724,6 @@ run "cidata_iso_without_os_iso" {
     condition     = hyperv_vm.instances["controlplane"].dvd_drive[0].controller_location == 2
     error_message = "CIDATA-only still pins at slot 2; slot 1 stays empty"
   }
-}
-
-# DHCP: CIDATA network-config requests dhcp4; the machineconfig still bakes
-# when cluster_endpoint is set, since the identity is known ahead of the lease.
-run "dhcp_with_endpoint_bakes_dhcp4" {
-  command = plan
-
-  variables {
-    context_id       = "test"
-    cluster_name     = "talos"
-    cluster_endpoint = "https://talos.plant.local:6443"
-    talos_version    = "1.12.6"
-    destination_dir  = "C:/hyperv/images"
-    network_dhcp     = true
-    instances = [
-      {
-        name  = "controlplane"
-        role  = "controlplane"
-        count = 1
-      },
-    ]
-  }
-
-  assert {
-    condition     = strcontains(data.hyperv_iso_volume.cidata["controlplane"].files["network-config"], "dhcp4: true")
-    error_message = "DHCP CIDATA network-config should set dhcp4: true"
-  }
-
-  assert {
-    condition     = strcontains(data.hyperv_iso_volume.cidata["controlplane"].files["network-config"], "ethernets:\n  eth0:\n    dhcp4: true")
-    error_message = "DHCP CIDATA network-config should key dhcp4 on link eth0"
-  }
-
-  assert {
-    condition     = contains(keys(data.hyperv_iso_volume.cidata["controlplane"].files), "user-data")
-    error_message = "cluster_endpoint set should still bake user-data machineconfig"
-  }
-
-  assert {
-    condition     = length(data.talos_machine_configuration.controlplane) == 1
-    error_message = "One controlplane machineconfig expected when baking"
-  }
-}
-
-# Empty cluster_endpoint skips the machineconfig bake; CIDATA is network-only
-# until cluster/talos can apply the config once a DHCP lease exists.
-run "dhcp_without_endpoint_skips_machineconfig" {
-  command = plan
-
-  variables {
-    context_id      = "test"
-    talos_version   = "1.12.6"
-    destination_dir = "C:/hyperv/images"
-    network_dhcp    = true
-    instances = [
-      {
-        name  = "controlplane"
-        role  = "controlplane"
-        count = 1
-      },
-    ]
-  }
-
-  assert {
-    condition     = talos_machine_secrets.this[0].talos_version == "v1.12.6"
-    error_message = "Cluster identity must exist even when the machineconfig is not baked"
-  }
-
-  assert {
-    condition     = length(data.talos_machine_configuration.controlplane) == 0
-    error_message = "Empty cluster_endpoint should skip machineconfig data sources"
-  }
-
-  assert {
-    condition     = !contains(keys(data.hyperv_iso_volume.cidata["controlplane"].files), "user-data")
-    error_message = "CIDATA should omit user-data when the machineconfig is not baked"
-  }
-
-  assert {
-    condition     = strcontains(data.hyperv_iso_volume.cidata["controlplane"].files["network-config"], "dhcp4: true")
-    error_message = "DHCP CIDATA network-config should set dhcp4: true without a bake"
-  }
-}
-
-# An endpoint IP no control plane uses bakes into the control planes as the shared VIP
-run "controlplane_vip_baked" {
-  command = plan
-
-  variables {
-    context_id       = "test"
-    cluster_name     = "talos"
-    cluster_endpoint = "https://10.5.0.5:6443"
-    controlplane_vip = true
-    talos_version    = "1.12.6"
-    destination_dir  = "C:/hyperv/images"
-    network_gateway  = "10.5.0.1"
-    network_cidr     = "10.5.0.0/16"
-    instances = [
-      {
-        name  = "controlplane"
-        role  = "controlplane"
-        count = 1
-        ipv4  = "10.5.0.10"
-      },
-    ]
-  }
-
-  assert {
-    condition     = local.vip == "10.5.0.5"
-    error_message = "VIP should be the cluster_endpoint host"
-  }
-
-  assert {
-    condition     = contains(data.talos_machine_configuration.controlplane["controlplane"].config_patches, local.vip_patch)
-    error_message = "Control-plane machineconfig should carry the VIP patch"
-  }
-
-  assert {
-    condition     = yamldecode(local.vip_patch).machine.network.interfaces[0].vip.ip == "10.5.0.5"
-    error_message = "VIP patch should set the interface vip"
-  }
-}
-
-# controlplane_vip with an endpoint that is a control-plane IP fails the plan
-run "controlplane_vip_rejects_node_ip" {
-  command = plan
-
-  variables {
-    context_id       = "test"
-    cluster_name     = "talos"
-    cluster_endpoint = "https://10.5.0.10:6443"
-    controlplane_vip = true
-    talos_version    = "1.12.6"
-    destination_dir  = "C:/hyperv/images"
-    network_gateway  = "10.5.0.1"
-    network_cidr     = "10.5.0.0/16"
-    instances = [
-      {
-        name  = "controlplane"
-        role  = "controlplane"
-        count = 1
-        ipv4  = "10.5.0.10"
-      },
-    ]
-  }
-
-  expect_failures = [data.talos_machine_configuration.controlplane]
 }
 
 # Overlap validation: extra_port_forwards must not reuse an external port
@@ -936,18 +789,54 @@ run "generation_one" {
   }
 }
 
-# Verifies that common_config_patches may hold several YAML documents
-run "common_config_patches_accepts_several_documents" {
+# DHCP CIDATA requests dhcp4 on eth0 and holds no machine config.
+run "cidata_iso_requests_dhcp4" {
   command = plan
 
   variables {
-    context_id       = "test"
-    cluster_name     = "talos"
-    cluster_endpoint = "https://10.5.0.10:6443"
-    talos_version    = "1.12.6"
-    destination_dir  = "C:/hyperv/images"
-    network_gateway  = "10.5.0.1"
-    network_cidr     = "10.5.0.0/16"
+    context_id      = "test"
+    talos_version   = "1.12.6"
+    destination_dir = "C:/hyperv/images"
+    network_dhcp    = true
+    instances = [
+      {
+        name  = "controlplane"
+        role  = "controlplane"
+        count = 1
+      },
+    ]
+  }
+
+  assert {
+    condition     = strcontains(data.hyperv_iso_volume.cidata["controlplane"].files["network-config"], "ethernets:\n  eth0:\n    dhcp4: true")
+    error_message = "DHCP CIDATA network-config should key dhcp4 on link eth0"
+  }
+
+  assert {
+    condition     = toset(keys(data.hyperv_iso_volume.cidata["controlplane"].files)) == toset(["meta-data", "network-config"])
+    error_message = "CIDATA should hold only meta-data and network-config"
+  }
+
+  assert {
+    condition = yamldecode(local.node_network_patches["controlplane"]) == {
+      machine = { network = { interfaces = [{ deviceSelector = { physical = true }, dhcp = true }], nameservers = ["1.1.1.1", "8.8.8.8"] } }
+    }
+    error_message = "The DHCP patch should request DHCP on the physical interface"
+  }
+}
+
+# An existing node keeps its cluster identity, VM name, disk path, and seed path.
+run "existing_cluster_addresses_unchanged" {
+  command = plan
+
+  variables {
+    context_id      = "test"
+    name_suffix     = "-test"
+    talos_version   = "1.12.6"
+    destination_dir = "C:/hyperv/images"
+    vhd_dir         = "C:/hyperv/vhds"
+    network_gateway = "10.5.0.1"
+    network_cidr    = "10.5.0.0/16"
     instances = [
       {
         name  = "controlplane"
@@ -955,117 +844,76 @@ run "common_config_patches_accepts_several_documents" {
         count = 1
         ipv4  = "10.5.0.10"
       },
-      {
-        name  = "worker"
-        role  = "worker"
-        count = 1
-        ipv4  = "10.5.0.20"
-      },
     ]
-    common_config_patches = "machine: {}\n---\napiVersion: v1alpha1\nkind: RegistryAuthConfig\nname: registry.example.com\nusername: robot\npassword: secret\n"
+  }
+
+  assert {
+    condition     = talos_machine_secrets.this[0].talos_version == "v1.12.6"
+    error_message = "The cluster identity should stay at talos_machine_secrets.this[0]"
+  }
+
+  assert {
+    condition     = hyperv_vm.instances["controlplane"].name == "controlplane-test"
+    error_message = "The VM name should not change"
+  }
+
+  assert {
+    condition     = hyperv_vhd.instance_root["controlplane"].path == "C:/hyperv/vhds\\controlplane-test.vhdx"
+    error_message = "The root disk path should not change"
+  }
+
+  assert {
+    condition     = hyperv_vm.instances["controlplane"].dvd_drive[0].iso_path == "C:/hyperv/images/controlplane-test-cidata.iso"
+    error_message = "The seed path in the VM's DVD drive should not change"
+  }
+
+  assert {
+    condition     = hyperv_image_file.cidata["controlplane"].replace_while_mounted && hyperv_image_file.cidata["controlplane"].force_destroy
+    error_message = "A new seed should replace the mounted one"
   }
 }
 
-# Role config patches bake last into each role's machineconfig, so they win over the common and network patches
-run "role_config_patches_bake_last" {
-  command = plan
+# Each cluster node carries its address in config_patches, and a non-cluster VM carries none.
+run "outputs_carry_network_patches" {
+  command = apply
 
   variables {
-    context_id                  = "test"
-    cluster_name                = "talos"
-    cluster_endpoint            = "https://10.5.0.10:6443"
-    talos_version               = "1.12.6"
-    destination_dir             = "C:/hyperv/images"
-    network_gateway             = "10.5.0.1"
-    network_cidr                = "10.5.0.0/16"
-    common_config_patches       = "machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n"
-    controlplane_config_patches = "machine:\n  sysctls:\n    vm.swappiness: \"1\"\n"
-    worker_config_patches       = "machine:\n  sysctls:\n    vm.swappiness: \"10\"\n"
+    context_id      = "test"
+    talos_version   = "1.12.6"
+    destination_dir = "C:/hyperv/images"
+    network_gateway = "10.5.0.1"
+    network_cidr    = "10.5.0.0/16"
     instances = [
       { name = "controlplane", role = "controlplane", count = 1, ipv4 = "10.5.0.10" },
-      { name = "worker", role = "worker", count = 1, ipv4 = "10.5.0.20" },
+      { name = "worker", role = "worker", count = 2, ipv4 = "10.5.0.20" },
+      { name = "windows", role = "bastion", count = 1, ipv4 = "10.5.0.30" },
     ]
   }
 
   assert {
-    condition     = data.talos_machine_configuration.controlplane["controlplane"].config_patches[0] == var.common_config_patches && data.talos_machine_configuration.controlplane["controlplane"].config_patches[length(data.talos_machine_configuration.controlplane["controlplane"].config_patches) - 1] == var.controlplane_config_patches
-    error_message = "The control-plane role patches should bake last"
-  }
-  assert {
-    condition     = data.talos_machine_configuration.worker["worker"].config_patches[0] == var.common_config_patches && data.talos_machine_configuration.worker["worker"].config_patches[length(data.talos_machine_configuration.worker["worker"].config_patches) - 1] == var.worker_config_patches
-    error_message = "The worker role patches should bake last"
-  }
-}
-
-# A malformed role patch fails the plan at compute, where it bakes
-run "role_config_patches_reject_malformed_document" {
-  command = plan
-
-  variables {
-    context_id                  = "test"
-    cluster_name                = "talos"
-    cluster_endpoint            = "https://10.5.0.10:6443"
-    talos_version               = "1.12.6"
-    destination_dir             = "C:/hyperv/images"
-    network_gateway             = "10.5.0.1"
-    network_cidr                = "10.5.0.0/16"
-    controlplane_config_patches = "machine: {}\n---\nmachine: [unclosed"
-    worker_config_patches       = "machine: [unclosed"
-    instances = [
-      { name = "controlplane", role = "controlplane", count = 1, ipv4 = "10.5.0.10" },
-    ]
-  }
-
-  expect_failures = [
-    var.controlplane_config_patches,
-    var.worker_config_patches,
-  ]
-}
-
-# Verifies that volumes and disks bake as kubelet extraMounts and UserVolumeConfig documents per role
-run "volumes_and_disks_baked" {
-  command = plan
-
-  variables {
-    context_id           = "test"
-    cluster_name         = "talos"
-    cluster_endpoint     = "https://10.5.0.10:6443"
-    talos_version        = "1.12.6"
-    destination_dir      = "C:/hyperv/images"
-    network_gateway      = "10.5.0.1"
-    network_cidr         = "10.5.0.0/16"
-    controlplane_volumes = ["/var/mnt/cp"]
-    worker_volumes       = ["/data:/var/local"]
-    controlplane_disks   = [{ name = "cp-data", size = 20 }]
-    worker_disks         = [{ name = "raw", device = "/dev/sdb" }, { selector = "disk.serial == 'abc'" }]
-    instances = [
-      { name = "controlplane", role = "controlplane", count = 1, ipv4 = "10.5.0.10" },
-      { name = "worker", role = "worker", count = 1, ipv4 = "10.5.0.20" },
-    ]
+    condition = yamldecode(output.controlplanes[0].config_patches) == {
+      machine = {
+        network = {
+          interfaces = [{
+            deviceSelector = { physical = true }
+            dhcp           = false
+            addresses      = ["10.5.0.10/16"]
+            routes         = [{ network = "0.0.0.0/0", gateway = "10.5.0.1" }]
+          }]
+          nameservers = ["1.1.1.1", "8.8.8.8"]
+        }
+      }
+    }
+    error_message = "The control plane patch should set its static address"
   }
 
   assert {
-    condition     = contains(data.talos_machine_configuration.controlplane["controlplane"].config_patches, yamlencode({ machine = { kubelet = { extraMounts = [{ source = "/var/mnt/cp", destination = "/var/mnt/cp", type = "bind", options = ["rbind", "rw"] }] } } }))
-    error_message = "Control-plane volumes should bake as kubelet extraMounts"
+    condition     = [for w in output.workers : yamldecode(w.config_patches).machine.network.interfaces[0].addresses[0]] == ["10.5.0.20/16", "10.5.0.21/16"]
+    error_message = "Each worker patch should set its own static address"
   }
 
   assert {
-    condition     = contains(data.talos_machine_configuration.worker["worker"].config_patches, yamlencode({ machine = { kubelet = { extraMounts = [{ source = "/var/local", destination = "/var/local", type = "bind", options = ["rbind", "rw"] }] } } }))
-    error_message = "Worker volumes should bake as kubelet extraMounts on the destination path"
-  }
-
-  assert {
-    condition     = length([for p in data.talos_machine_configuration.controlplane["controlplane"].config_patches : p if try(yamldecode(p).kind, "") == "UserVolumeConfig" && try(yamldecode(p).provisioning.diskSelector.match, "") == "!system_disk && disk.size == 20u * GB"]) == 1
-    error_message = "Control-plane size-only disk should bake as a size-matched UserVolumeConfig"
-  }
-
-  assert {
-    condition     = [for p in data.talos_machine_configuration.worker["worker"].config_patches : yamldecode(p).name if try(yamldecode(p).kind, "") == "UserVolumeConfig"] == ["raw", "disk-1"]
-    error_message = "Worker disks should bake one UserVolumeConfig each"
-  }
-
-  assert {
-    condition     = length([for p in data.talos_machine_configuration.worker["worker"].config_patches : p if try(yamldecode(p).volumeType, "") == "disk"]) == 1
-    error_message = "Worker device disk should bake as a raw block volume"
+    condition     = local.node_network_patches["windows"] == ""
+    error_message = "A VM outside the cluster should have no patch"
   }
 }

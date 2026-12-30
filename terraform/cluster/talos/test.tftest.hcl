@@ -1014,6 +1014,112 @@ run "machine_configurations_replace_rendered_config_per_node" {
   }
 }
 
+# Verifies that nodes which already hold a config take the full render, signed by the supplied secrets
+run "supplied_secrets_apply_rendered_config" {
+  command = plan
+
+  override_data {
+    target = data.talos_client_configuration.this
+    values = { talos_config = "dummy" }
+  }
+  override_data {
+    target = module.controlplane_bootstrap.data.talos_machine_configuration.this
+    values = { machine_configuration = "version: v1alpha1\n" }
+  }
+  override_data {
+    target = module.workers[0].data.talos_machine_configuration.this
+    values = { machine_configuration = "version: v1alpha1\n" }
+  }
+
+  variables {
+    skip_machine_config_apply = false
+    machine_secrets = {
+      certs = {
+        etcd               = { cert = "dummy", key = "dummy" }
+        k8s                = { cert = "dummy", key = "dummy" }
+        k8s_aggregator     = { cert = "dummy", key = "dummy" }
+        k8s_serviceaccount = { key = "dummy" }
+        os                 = { cert = "dummy", key = "dummy" }
+      }
+      cluster    = { id = "dummy", secret = "dummy" }
+      secrets    = { bootstrap_token = "dummy", secretbox_encryption_secret = "dummy" }
+      trustdinfo = { token = "dummy" }
+    }
+    client_configuration = {
+      ca_certificate     = "dummy"
+      client_certificate = "dummy"
+      client_key         = "dummy"
+    }
+    common_config_patches = "machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n"
+    controlplanes = [
+      {
+        hostname       = "cp1"
+        node           = "10.0.0.10"
+        endpoint       = "192.0.2.77:40000"
+        config_patches = "machine:\n  network:\n    nameservers:\n      - 10.0.0.1\n"
+      }
+    ]
+    workers = [
+      {
+        hostname       = "w1"
+        node           = "10.0.0.20"
+        endpoint       = "192.0.2.77:40100"
+        config_patches = "machine:\n  network:\n    nameservers:\n      - 10.0.0.1\n"
+      }
+    ]
+  }
+
+  assert {
+    condition     = length(talos_machine_secrets.this) == 0
+    error_message = "Supplied machine_secrets should leave talos_machine_secrets uncreated"
+  }
+  assert {
+    condition     = nonsensitive(local.machine_secrets.cluster.id == "dummy" && local.client_configuration.client_key == "dummy")
+    error_message = "The nodes should be configured with the supplied secrets"
+  }
+  assert {
+    condition     = nonsensitive(local.skip_machine_config_apply) == false
+    error_message = "skip_machine_config_apply = false should apply the config beside supplied secrets"
+  }
+  assert {
+    condition     = join("|", local.controlplane_apply_patches[0]) == join("|", [var.common_config_patches, var.controlplanes[0].config_patches])
+    error_message = "A control plane should take the common patches, then its own network patch"
+  }
+  assert {
+    condition     = join("|", local.worker_apply_patches[0]) == join("|", [var.common_config_patches, var.workers[0].config_patches])
+    error_message = "A worker should take the common patches, then its own network patch"
+  }
+  assert {
+    condition     = module.controlplane_bootstrap.endpoint == "192.0.2.77:40000" && module.controlplane_bootstrap.node == "10.0.0.10"
+    error_message = "The config apply should dial the forwarded endpoint for the node address"
+  }
+}
+
+# Verifies that supplied secrets skip the config apply when skip_machine_config_apply is unset
+run "supplied_secrets_skip_apply_by_default" {
+  command = plan
+
+  override_data {
+    target = data.talos_client_configuration.this
+    values = { talos_config = "dummy" }
+  }
+  override_data {
+    target = module.controlplane_bootstrap.data.talos_machine_configuration.this
+    values = { machine_configuration = "version: v1alpha1\n" }
+  }
+
+  variables {
+    machine_secrets      = { cluster = { id = "dummy", secret = "dummy" }, secrets = { bootstrap_token = "dummy", secretbox_encryption_secret = "dummy" }, trustdinfo = { token = "dummy" }, certs = { etcd = { cert = "dummy", key = "dummy" }, k8s = { cert = "dummy", key = "dummy" }, k8s_aggregator = { cert = "dummy", key = "dummy" }, k8s_serviceaccount = { key = "dummy" }, os = { cert = "dummy", key = "dummy" } } }
+    client_configuration = { ca_certificate = "dummy", client_certificate = "dummy", client_key = "dummy" }
+    controlplanes        = [{ node = "10.0.0.10" }]
+  }
+
+  assert {
+    condition     = nonsensitive(local.skip_machine_config_apply) == true
+    error_message = "Supplied machine_secrets should skip the config apply when skip_machine_config_apply is null"
+  }
+}
+
 # Verifies that a machine_configurations key with no matching node hostname is rejected
 run "machine_configurations_rejects_unmatched_hostname" {
   command = plan

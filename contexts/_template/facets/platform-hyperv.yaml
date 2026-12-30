@@ -54,8 +54,6 @@ config:
       image_destination: "${(hyperv.base_dir ?? 'C:/hyperv') + '/images/talos-' + talos.talos_version + '-metal-amd64' + ((id ?? '') != '' ? '-' + id : '') + '.iso'}"
       image_url: "${'https://factory.talos.dev/image/a1f179c391c4f2dafe593c0a3d3fe95ce74e526c6e2e3120d46f230a2d24907b/v' + talos.talos_version + '/metal-amd64.iso'}"
       dhcp: ${network.dhcp == true && hyperv_effective.nat != true}
-      # The machine config is baked into the seed unless the VM uses DHCP without cluster.endpoint.
-      bake_machineconfig: ${(cluster.endpoint ?? '') != '' || network.dhcp != true || hyperv_effective.nat == true}
 
   # Static addressing defaults to the .1 gateway and public nameservers.
   # Each cidr_block read repeats ?? '10.5.0.0/16', since the base default isn't visible to these expressions.
@@ -345,12 +343,10 @@ terraform:
 
   # Each VM has a dynamic VHDX, metal-amd64.iso on DVD slot 1, and its CIDATA seed on slot 2.
   # Boot is HDD-first, so a fresh disk falls through to the ISO.
-  # The module generates machine secrets and per-node machineconfigs.
+  # The seed holds each node's hostname and address. The module generates the machine secrets.
   # Connects to Hyper-V through the HYPERV_* environment variables.
   - name: compute
     path: compute/hyperv
-    dependsOn:
-      - pki
     parallelism: 1
     inputs:
       network_name: "${hyperv_effective.nat == true ? '' : (hyperv.switch_name ?? '')}"
@@ -371,19 +367,7 @@ terraform:
       port_forward_external_ip: "0.0.0.0"
       port_forward_name_prefix: "windsor-${id ?? 'hyperv'}"
       network_cidr: ${network.cidr_block ?? '10.5.0.0/16'}
-      cluster_name: talos
-      # cluster.endpoint, else the first control plane: .10 in NAT mode, its static IP otherwise.
-      # Empty with DHCP.
-      cluster_endpoint: "${(cluster.endpoint ?? '') != '' ? cluster.endpoint : (hyperv_effective.dhcp ? '' : ('https://' + (hyperv_effective.nat == true ? cidrhost(network.cidr_block ?? '10.5.0.0/16', 10) : hyperv_controlplanes.nodes[0].ipv4) + ':6443'))}"
-      controlplane_vip: ${cluster.vip == true}
       talos_version: ${talos.talos_version}
-      common_config_patches: ${talos_common.common_config_patches}
-      controlplane_config_patches: ${talos_common.controlplane_config_patches}
-      worker_config_patches: ${talos_common.worker_config_patches}
-      controlplane_volumes: ${talos_common.controlplane_volumes ?? []}
-      worker_volumes: ${talos_common.worker_volumes ?? []}
-      controlplane_disks: ${talos_common.controlplane_disks}
-      worker_disks: ${talos_common.worker_disks}
       destination_dir: "${hyperv_effective.images_dir}"
       network_gateway: ${network.gateway}
       network_nameservers: ${network.nameservers}
@@ -402,41 +386,50 @@ terraform:
     path: cluster/talos
     dependsOn:
       - compute
+      - pki
     parallelism: 1
     inputs:
       cluster_endpoint: "${(cluster.endpoint ?? '') != '' ? cluster.endpoint : cluster_endpoint_fallback.endpoint}"
+      vip_interface: "${cluster.vip == true ? {deviceSelector: {physical: true}} : null}"
       cluster_name: talos
       talos_version: ${talos.talos_version}
       volume_quota: "${talos_common.csi_local_volume_quota}"
       upgrade_nodes: ${len(talos_common.extensions ?? []) == 0}
-      # The bench IP endpoints in NAT mode. Otherwise compute's nodes, else declared nodes unless DHCP.
+      # Compute's nodes, else the NAT endpoints, else declared nodes unless DHCP.
+      # Each node takes the pool's disks, its device patch, and in NAT mode its bench IP endpoint.
       controlplanes: >-
         ${map(
-          hyperv_effective.nat == true ? hyperv_controlplanes.for_cluster
-            : (len(terraform_output("compute", "controlplanes") ?? []) > 0 ? terraform_output("compute", "controlplanes")
+          len(terraform_output("compute", "controlplanes") ?? []) > 0 ? terraform_output("compute", "controlplanes")
+            : (hyperv_effective.nat == true ? hyperv_controlplanes.for_cluster
               : (hyperv_effective.dhcp ? [] : filter(cluster_node_entries.controlplanes, # != null))),
           let n = #; let x = #index < len(talos_node_devices.controlplane_patches) ? talos_node_devices.controlplane_patches[#index] : '';
-          x == '' ? n : fromPairs(concat(filter(toPairs(n), get(#, 0) != 'config_patches'),
-            [['config_patches', join(filter([get(n, 'config_patches') ?? '', x], # != ''), '\n---\n')]])))}
-      # The VM workers, then the metal workers.
+          let nat = hyperv_effective.nat == true ? filter(hyperv_controlplanes.for_cluster, get(#, "node") == get(n, "node")) : [];
+          fromPairs(concat(toPairs(n),
+            [["disks", talos_common.controlplane_disks]],
+            [["config_patches", join(filter([get(n, "config_patches") ?? '', x], # != ''), '\n---\n')]],
+            map(nat, ["endpoint", get(#, "endpoint")]))))}
+      # The VM workers, built like the control planes, then the metal workers.
       workers: >-
         ${concat(
           map(
-            hyperv_effective.nat == true ? hyperv_workers.for_cluster
-              : (len(terraform_output("compute", "workers") ?? []) > 0 ? terraform_output("compute", "workers")
+            len(terraform_output("compute", "workers") ?? []) > 0 ? terraform_output("compute", "workers")
+              : (hyperv_effective.nat == true ? hyperv_workers.for_cluster
                 : (hyperv_effective.dhcp ? [] : ((cluster.workers.count ?? 0) > 0 ? filter(cluster_node_entries.workers, # != null) : []))),
             let n = #; let x = #index < len(metal_workers.vm_extra) ? metal_workers.vm_extra[#index] : '';
-            x == '' ? n : fromPairs(concat(filter(toPairs(n), get(#, 0) != 'config_patches'),
-              [['config_patches', join(filter([get(n, 'config_patches') ?? '', x], # != ''), '\n---\n')]]))),
+            let nat = hyperv_effective.nat == true ? filter(hyperv_workers.for_cluster, get(#, "node") == get(n, "node")) : [];
+            fromPairs(concat(toPairs(n),
+              [["disks", talos_common.worker_disks]],
+              [["config_patches", join(filter([get(n, "config_patches") ?? '', x], # != ''), '\n---\n')]],
+              map(nat, ["endpoint", get(#, "endpoint")])))),
           metal_workers.entries)}
       common_config_patches: ${talos_common.common_config_patches}
       controlplane_config_patches: ${talos_common.controlplane_config_patches}
       worker_config_patches: ${talos_common.worker_config_patches}
       controlplane_volumes: ${talos_common.controlplane_volumes ?? []}
       worker_volumes: ${talos_common.worker_volumes ?? []}
+      # The cluster identity in compute's state.
       machine_secrets: ${terraform_output("compute", "machine_secrets")}
-      # True when compute baked the machine config into the seed.
-      skip_machine_config_apply: ${hyperv_effective.bake_machineconfig}
+      skip_machine_config_apply: false
       client_configuration: ${terraform_output("compute", "client_configuration")}
 
   - name: gitops
