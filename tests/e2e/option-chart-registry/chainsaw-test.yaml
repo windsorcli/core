@@ -257,8 +257,8 @@ spec:
                 postBuild:
                   substitute:
                     chart_registry: (join('', ['oci://', $registry, '/cloudnative-pg/charts']))
-                    chart_registry_login_ref: '{"name":"chart-registry-login"}'
-                    chart_registry_ca_ref: '{"name":"chart-registry-ca"}'
+                    chart_registry_service_account: chart-registry
+                    chart_registry_ca_secret: chart-registry-ca
         - assert:
             resource:
               apiVersion: source.toolkit.fluxcd.io/v1
@@ -266,8 +266,7 @@ spec:
               metadata:
                 name: cloudnativepg
               spec:
-                secretRef:
-                  name: chart-registry-login
+                serviceAccountName: chart-registry
                 certSecretRef:
                   name: chart-registry-ca
               status:

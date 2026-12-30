@@ -109,15 +109,18 @@ done
 secret_namespaces=$(yq '.config[] | select(.name == "chart_registry_secrets") | .value' "$FACET")
 # shellcheck disable=SC2016
 while IFS= read -r file; do
-  IFS='|' read -r ns insecure login ca < <(yq -N 'select(.kind == "OCIRepository") |
-    [.metadata.namespace, .spec.insecure, .spec.secretRef, .spec.certSecretRef] | join("|")' "$file")
+  IFS='|' read -r ns insecure account ca < <(yq -N 'select(.kind == "OCIRepository") |
+    [.metadata.namespace, .spec.insecure, .spec.serviceAccountName, .spec.certSecretRef.name] | join("|")' "$file")
   [ "$insecure" = '${chart_registry_insecure:=false}' ] ||
     fail "$file: spec.insecure must be \${chart_registry_insecure:=false}"
-  [ "$login" = '${chart_registry_login_ref:=null}' ] ||
-    fail "$file: spec.secretRef must be \${chart_registry_login_ref:=null}"
-  [ "$ca" = '${chart_registry_ca_ref:=null}' ] ||
-    fail "$file: spec.certSecretRef must be \${chart_registry_ca_ref:=null}"
+  [ "$account" = '${chart_registry_service_account:=default}' ] ||
+    fail "$file: spec.serviceAccountName must be \${chart_registry_service_account:=default}"
+  [ "$ca" = "\${chart_registry_ca_secret:=''}" ] ||
+    fail "$file: spec.certSecretRef.name must be \${chart_registry_ca_secret:=''}"
   [[ "$secret_namespaces" == *"'$ns'"* ]] || fail "$file: $FACET must list $ns in chart_registry_secrets"
+  system=${file#"$KUSTOMIZE_DIR"/}
+  grep -qs "namespace: $ns\$" "$KUSTOMIZE_DIR/${system%%/*}/install/service-account.yaml" ||
+    fail "$file: $KUSTOMIZE_DIR/${system%%/*}/install/service-account.yaml must have the chart-registry ServiceAccount in $ns"
 done < <(find "$KUSTOMIZE_DIR" -name oci-repository.yaml | sort)
 
 while IFS= read -r file; do

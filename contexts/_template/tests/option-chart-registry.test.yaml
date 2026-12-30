@@ -49,8 +49,8 @@ cases:
       substitutions:
         chart_registry: oci://harbor.example.com:8443/windsor
         chart_registry_insecure: "false"
-        chart_registry_login_ref: '{"name":"chart-registry-login"}'
-        chart_registry_ca_ref: '{"name":"chart-registry-ca"}'
+        chart_registry_service_account: chart-registry
+        chart_registry_ca_secret: chart-registry-ca
       terraform:
         - name: cni
           inputs:
@@ -101,8 +101,8 @@ cases:
     expect:
       substitutions:
         chart_registry: oci://charts.example.com/windsor
-        chart_registry_login_ref: ""
-        chart_registry_ca_ref: ""
+        chart_registry_service_account: ""
+        chart_registry_ca_secret: ""
       terraform:
         - name: gitops
           inputs:
@@ -123,8 +123,8 @@ cases:
         registry: charts.example.com/windsor
     expect:
       substitutions:
-        chart_registry_login_ref: ""
-        chart_registry_ca_ref: '{"name":"chart-registry-ca"}'
+        chart_registry_service_account: ""
+        chart_registry_ca_secret: chart-registry-ca
       terraform:
         - name: gitops
           inputs:
@@ -147,8 +147,8 @@ cases:
     expect:
       substitutions:
         chart_registry: ""
-        chart_registry_login_ref: ""
-        chart_registry_ca_ref: ""
+        chart_registry_service_account: ""
+        chart_registry_ca_secret: ""
       terraform:
         - name: gitops
           inputs:
@@ -173,8 +173,8 @@ cases:
     expect:
       substitutions:
         chart_registry: ""
-        chart_registry_login_ref: ""
-        chart_registry_ca_ref: ""
+        chart_registry_service_account: ""
+        chart_registry_ca_secret: ""
 
   # Terraform pulls from the * endpoint when it needs no login and no private CA.
   - name: a * endpoint loses its https scheme and v2 path prefix
@@ -189,8 +189,8 @@ cases:
       substitutions:
         chart_registry: oci://harbor.example.com/windsor
         chart_registry_insecure: "false"
-        chart_registry_login_ref: ""
-        chart_registry_ca_ref: ""
+        chart_registry_service_account: ""
+        chart_registry_ca_secret: ""
       terraform:
         - name: gitops
           inputs:
@@ -211,8 +211,8 @@ cases:
       substitutions:
         chart_registry: oci://harbor.example.com:5000
         chart_registry_insecure: "true"
-        chart_registry_login_ref: '{"name":"chart-registry-login"}'
-        chart_registry_ca_ref: ""
+        chart_registry_service_account: chart-registry
+        chart_registry_ca_secret: ""
       terraform:
         - name: gitops
           inputs:
@@ -227,7 +227,7 @@ cases:
     expect:
       substitutions:
         chart_registry: oci://harbor.example.com:8443/windsor
-        chart_registry_login_ref: '{"name":"chart-registry-login"}'
+        chart_registry_service_account: chart-registry
 
   - name: a * entry with a username and no password is rejected
     values:

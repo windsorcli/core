@@ -556,9 +556,11 @@ substitutions:
 
   chart_registry_insecure: "${chart_registry_insecure}"
 
-  # secretRef and certSecretRef of each OCIRepository. Empty means no login and the public roots alone.
-  chart_registry_login_ref: "${chart_registry_auth.login ? toJSON({'name': 'chart-registry-login'}) : ''}"
-  chart_registry_ca_ref: "${chart_registry_auth.ca != '' ? toJSON({'name': 'chart-registry-ca'}) : ''}"
+  # ServiceAccount whose image pull Secret logs Flux in. Empty means no login.
+  chart_registry_service_account: "${chart_registry_auth.login ? 'chart-registry' : ''}"
+
+  # Secret with the pki.trusted_cas bundle. Empty means the public roots alone.
+  chart_registry_ca_secret: "${chart_registry_auth.ca != '' ? 'chart-registry-ca' : ''}"
 
 # CRDs
 # =============================================================================
