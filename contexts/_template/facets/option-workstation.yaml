@@ -66,9 +66,9 @@ config:
   - name: workstation_chart_registry
     value:
       key: >-
-        ${(split(split(trimPrefix(trimPrefix(charts.registry ?? '', 'oci://'), 'http://'), '/')[0], ':')[0] endsWith ('.' + ((dns.domain ?? '') != '' ? dns.domain : dns.private_domain)))
-          && !(trimSuffix(split(split(trimPrefix(trimPrefix(charts.registry ?? '', 'oci://'), 'http://'), '/')[0], ':')[0], '.' + ((dns.domain ?? '') != '' ? dns.domain : dns.private_domain)) contains '.')
-          ? trimSuffix(split(split(trimPrefix(trimPrefix(charts.registry ?? '', 'oci://'), 'http://'), '/')[0], ':')[0], '.' + ((dns.domain ?? '') != '' ? dns.domain : dns.private_domain))
+        ${(chart_registry_host endsWith ('.' + ((dns.domain ?? '') != '' ? dns.domain : dns.private_domain)))
+          && !(trimSuffix(chart_registry_host, '.' + ((dns.domain ?? '') != '' ? dns.domain : dns.private_domain)) contains '.')
+          ? trimSuffix(chart_registry_host, '.' + ((dns.domain ?? '') != '' ? dns.domain : dns.private_domain))
           : ''}
 
   # Talos registry mirrors for each workstation registry with a remote and hostname, keyed by local else upstream.

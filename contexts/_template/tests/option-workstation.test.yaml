@@ -1208,6 +1208,32 @@ cases:
           inputs:
             chart_repository: null
 
+  # A scheme, no port, and a trailing slash name the same workstation registry.
+  - name: workstation hosts an http chart registry without a port
+    values:
+      platform: docker
+      workstation:
+        runtime: colima
+      dns: *default-dns
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      charts:
+        registry: http://charts.test.local/windsor/
+    terraformOutputs: *default-terraform-outputs
+    expect:
+      config:
+        chart_registry_host: charts.test.local
+        workstation_chart_registry:
+          key: charts
+        chart_registry_insecure: true
+        terraform_chart_registry: ""
+      terraform:
+        - name: gitops
+          inputs:
+            chart_repository: null
+
   # A chart registry outside the workstation domain adds no local registry.
   - name: workstation leaves an external chart registry alone
     values:

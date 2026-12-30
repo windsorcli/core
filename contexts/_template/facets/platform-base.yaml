@@ -512,6 +512,10 @@ config:
   - name: chart_registry
     value: "${(charts.registry ?? '') != '' ? 'oci://' + trimSuffix(trimPrefix(trimPrefix(charts.registry, 'oci://'), 'http://'), '/') : ''}"
 
+  # Host of chart_registry without its port, empty when unset.
+  - name: chart_registry_host
+    value: "${split(split(trimPrefix(chart_registry, 'oci://'), '/')[0], ':')[0]}"
+
   # True for an http:// registry or the workstation registry, which serves plain HTTP.
   - name: chart_registry_insecure
     value: "${(charts.registry ?? '') startsWith 'http://' || (workstation_chart_registry.key ?? '') != ''}"
@@ -519,6 +523,10 @@ config:
   # Terraform uses the vendor chart URLs when the registry is insecure.
   - name: terraform_chart_registry
     value: "${chart_registry_insecure ? '' : chart_registry}"
+
+  # chart_repository input of the Terraform stacks that install charts, null when unused.
+  - name: terraform_chart_repository
+    value: "${terraform_chart_registry != '' ? terraform_chart_registry : null}"
 
 # Substitutions
 # =============================================================================
@@ -552,7 +560,7 @@ terraform:
     inputs:
       mode: ${gitops.mode ?? 'push'}
       replicas: "${topology == 'ha' ? 2 : 1}"
-      chart_repository: "${terraform_chart_registry != '' ? terraform_chart_registry : null}"
+      chart_repository: "${terraform_chart_repository}"
       ssh_private_key: "${gitops.git.ssh_private_key ?? ''}"
       ssh_public_key: "${gitops.git.ssh_public_key ?? ''}"
       git_username: "${gitops.git.username ?? ''}"
