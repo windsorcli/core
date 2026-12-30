@@ -8,6 +8,7 @@
 set -euo pipefail
 
 KUSTOMIZE_DIR="kustomize"
+FACET="contexts/_template/facets/option-chart-registry.yaml"
 
 errors=0
 fail() {
@@ -105,10 +106,18 @@ for entry in "cni/cilium cilium cilium_version" \
   fi
 done
 
+secret_namespaces=$(yq '.config[] | select(.name == "chart_registry_secrets") | .value' "$FACET")
 # shellcheck disable=SC2016
 while IFS= read -r file; do
-  [ "$(yq 'select(.kind == "OCIRepository") | .spec.insecure' "$file")" = '${chart_registry_insecure:=false}' ] ||
+  IFS='|' read -r ns insecure login ca < <(yq -N 'select(.kind == "OCIRepository") |
+    [.metadata.namespace, .spec.insecure, .spec.secretRef, .spec.certSecretRef] | join("|")' "$file")
+  [ "$insecure" = '${chart_registry_insecure:=false}' ] ||
     fail "$file: spec.insecure must be \${chart_registry_insecure:=false}"
+  [ "$login" = '${chart_registry_login_ref:=null}' ] ||
+    fail "$file: spec.secretRef must be \${chart_registry_login_ref:=null}"
+  [ "$ca" = '${chart_registry_ca_ref:=null}' ] ||
+    fail "$file: spec.certSecretRef must be \${chart_registry_ca_ref:=null}"
+  [[ "$secret_namespaces" == *"'$ns'"* ]] || fail "$file: $FACET must list $ns in chart_registry_secrets"
 done < <(find "$KUSTOMIZE_DIR" -name oci-repository.yaml | sort)
 
 while IFS= read -r file; do

@@ -1,0 +1,261 @@
+# option-chart-registry.yaml facet tests
+# Tests which registry serves the charts, and the login and private CA of the Flux chart sources
+
+# Common configurations
+x-defaults:
+  network: &default-network
+    cidr_block: 10.5.0.0/16
+    loadbalancer_mode: arp
+    loadbalancer_ips:
+      start: "10.5.1.20"
+      end: "10.5.1.100"
+
+  cluster: &default-cluster
+    driver: talos
+    controlplanes:
+      nodes:
+        controlplane-1:
+          endpoint: 10.5.0.10:50000
+          node: 10.5.0.10
+          hostname: controlplane-1
+    workers:
+      volumes:
+        - /var/mnt/local
+
+  pki: &trusted-pki
+    trusted_cas:
+      - ROOTA
+      - ROOTB
+
+  registries: &private-registry
+    '*':
+      endpoint: harbor.example.com:8443/windsor
+      username: puller
+      password: invented
+
+cases:
+  - name: the * entry in registries serves the charts with its login and the trusted CAs
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      pki: *trusted-pki
+      registries: *private-registry
+    expect:
+      config:
+        chart_registry_auth:
+          login: true
+          ca: "ROOTA\nROOTB"
+      substitutions:
+        chart_registry: oci://harbor.example.com:8443/windsor
+        chart_registry_insecure: "false"
+        chart_registry_login_ref: '{"name":"chart-registry-login"}'
+        chart_registry_ca_ref: '{"name":"chart-registry-ca"}'
+      terraform:
+        - name: cni
+          inputs:
+            chart_repository: null
+        - name: gitops
+          inputs:
+            chart_repository: null
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-login:
+              namespaces: [system-policy]
+              data:
+                docker-server: ${split(trimPrefix(chart_registry, 'oci://'), '/')[0]}
+                docker-username: ${registries["*"].username}
+                docker-password: ${registries["*"].password}
+            chart-registry-ca:
+              namespaces: [system-policy]
+              data:
+                ca.crt: ${chart_registry_auth.ca}
+          resources:
+            - components:
+                - kyverno/resource-limits-requests
+                - kyverno/require-image-digest
+                - kyverno/external-dns-ttl
+                - kyverno/chart-registry
+                - kyverno
+        - name: pki
+          secrets:
+            chart-registry-login:
+              namespaces: [system-pki, system-pki-trust]
+            chart-registry-ca:
+              namespaces: [system-pki, system-pki-trust]
+    exclude:
+      kustomize:
+        - name: vpn-install
+        - name: devices-install
+        - name: object-store-install
+
+  - name: a URL in charts.registry replaces the * endpoint and leaves out its login
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      registries: *private-registry
+      charts:
+        registry: charts.example.com/windsor
+    expect:
+      substitutions:
+        chart_registry: oci://charts.example.com/windsor
+        chart_registry_login_ref: ""
+        chart_registry_ca_ref: ""
+      terraform:
+        - name: gitops
+          inputs:
+            chart_repository: oci://charts.example.com/windsor
+    exclude:
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-login: {}
+
+  - name: a URL in charts.registry uses the trusted CAs
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      pki: *trusted-pki
+      charts:
+        registry: charts.example.com/windsor
+    expect:
+      substitutions:
+        chart_registry_login_ref: ""
+        chart_registry_ca_ref: '{"name":"chart-registry-ca"}'
+      terraform:
+        - name: gitops
+          inputs:
+            chart_repository: oci://charts.example.com/windsor
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-ca:
+              namespaces: [system-policy]
+
+  - name: an empty charts.registry takes the charts from the vendors
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      pki: *trusted-pki
+      registries: *private-registry
+      charts:
+        registry: ""
+    expect:
+      substitutions:
+        chart_registry: ""
+        chart_registry_login_ref: ""
+        chart_registry_ca_ref: ""
+      terraform:
+        - name: gitops
+          inputs:
+            chart_repository: null
+    exclude:
+      flux:
+        - name: policy
+          secrets:
+            chart-registry-login: {}
+
+  - name: registries without a * entry leaves the charts at the vendors
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      pki: *trusted-pki
+      registries:
+        ghcr.io:
+          endpoint: harbor.example.com:8443/ghcr
+          username: puller
+          password: invented
+    expect:
+      substitutions:
+        chart_registry: ""
+        chart_registry_login_ref: ""
+        chart_registry_ca_ref: ""
+
+  # Terraform pulls from the * endpoint when it needs no login and no private CA.
+  - name: a * endpoint loses its https scheme and v2 path prefix
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      registries:
+        '*':
+          endpoint: https://harbor.example.com/v2/windsor
+    expect:
+      substitutions:
+        chart_registry: oci://harbor.example.com/windsor
+        chart_registry_insecure: "false"
+        chart_registry_login_ref: ""
+        chart_registry_ca_ref: ""
+      terraform:
+        - name: gitops
+          inputs:
+            chart_repository: oci://harbor.example.com/windsor
+
+  - name: a plain-HTTP * endpoint keeps its login and takes no CA
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      pki: *trusted-pki
+      registries:
+        '*':
+          endpoint: http://harbor.example.com:5000
+          username: puller
+          password: invented
+    expect:
+      substitutions:
+        chart_registry: oci://harbor.example.com:5000
+        chart_registry_insecure: "true"
+        chart_registry_login_ref: '{"name":"chart-registry-login"}'
+        chart_registry_ca_ref: ""
+      terraform:
+        - name: gitops
+          inputs:
+            chart_repository: null
+
+  - name: the * entry serves the charts of a managed cluster
+    values:
+      platform: aws
+      aws:
+        region: us-west-2
+      registries: *private-registry
+    expect:
+      substitutions:
+        chart_registry: oci://harbor.example.com:8443/windsor
+        chart_registry_login_ref: '{"name":"chart-registry-login"}'
+
+  - name: a * entry with a username and no password is rejected
+    values:
+      platform: aws
+      aws:
+        region: us-west-2
+      registries:
+        '*':
+          endpoint: harbor.example.com:8443/windsor
+          username: puller
+    expectError: true
+
+  # A * endpoint under the workstation domain names a registry that the workstation does not run.
+  - name: the workstation adds no local registry for a * endpoint
+    values:
+      platform: docker
+      workstation:
+        enabled: true
+        runtime: colima
+      dns:
+        domain: test.local
+      registries:
+        '*':
+          endpoint: harbor.test.local:5000/windsor
+    expect:
+      config:
+        workstation_chart_registry:
+          key: ""
+      substitutions:
+        chart_registry: oci://harbor.test.local:5000/windsor
+        chart_registry_insecure: "false"

@@ -12,6 +12,8 @@ spec:
     # artifact: type=chart name=filebeat repo=https://helm.elastic.co
     tag: 8.5.1
   insecure: ${chart_registry_insecure:=false}
+  secretRef: ${chart_registry_login_ref:=null}
+  certSecretRef: ${chart_registry_ca_ref:=null}
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
