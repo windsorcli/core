@@ -188,7 +188,7 @@ terraform:
       - cluster
     inputs:
       cluster_endpoint: ${cluster.endpoint ?? terraform_output("cluster", "cluster_endpoint") ?? ""}
-      chart_repository: "${terraform_chart_registry != '' ? terraform_chart_registry : null}"
+      chart_repository: "${terraform_chart_repository}"
 
   - name: compute
     path: compute/aws-ec2

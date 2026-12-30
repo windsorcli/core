@@ -26,7 +26,7 @@ terraform:
       cgroup_auto_mount: false
       # Matches the Flux HelmRelease's operator_replicas, so re-applies don't flap.
       operator_replicas: "${topology == 'single-node' ? 1 : 2}"
-      chart_repository: "${terraform_chart_registry != '' ? terraform_chart_registry : null}"
+      chart_repository: "${terraform_chart_repository}"
 
   - name: gitops
     when: "talos_provisioned"
