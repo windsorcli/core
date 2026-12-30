@@ -236,9 +236,10 @@ locals {
           { name = "data", mountPath = "/var/lib/registry" },
         ]
       }]
+      # A hostPath type fails, because the kubelet container does not mount /var/lib/windsor.
       volumes = [
-        { name = "config", hostPath = { path = local.registry_config_dir, type = "Directory" } },
-        { name = "data", hostPath = { path = "/var/lib/windsor/registry/data", type = "DirectoryOrCreate" } },
+        { name = "config", hostPath = { path = local.registry_config_dir } },
+        { name = "data", hostPath = { path = "/var/lib/windsor/registry/data" } },
       ]
     }
   }

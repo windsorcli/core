@@ -47,10 +47,14 @@ spec:
               (contains(data."trust-bundle.pem", 'BEGIN CERTIFICATE')): true
     - name: push-with-password-passes
       try:
+        # windsor exec sets up the Terraform backend of the folder it runs in.
         - command:
-            workDir: ../../../terraform/cluster/talos
-            entrypoint: windsor
-            args: [exec, --, terraform, output, -raw, registry_password]
+            env:
+              - name: CONTEXT
+                value: (env('WINDSOR_CONTEXT'))
+            timeout: 1m
+            entrypoint: env
+            args: [-C, ../../../.windsor/contexts/$CONTEXT/terraform/cluster, windsor, exec, --, terraform, output, -raw, registry_password]
             skipLogOutput: true
             outputs:
               - name: password
@@ -104,6 +108,7 @@ spec:
                 name: pull
               spec:
                 automountServiceAccountToken: false
+                restartPolicy: Never
                 nodeSelector:
                   node-role.kubernetes.io/control-plane: ''
                 tolerations:
@@ -114,8 +119,9 @@ spec:
                   seccompProfile:
                     type: RuntimeDefault
                 containers:
-                  - name: pause
+                  - name: crane
                     image: 127.0.0.1:5000/e2e/push:test
+                    args: [version]
                     imagePullPolicy: Always
                     securityContext:
                       allowPrivilegeEscalation: false
@@ -128,4 +134,4 @@ spec:
               metadata:
                 name: pull
               status:
-                phase: Running
+                phase: Succeeded
