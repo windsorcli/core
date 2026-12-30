@@ -60,10 +60,24 @@ kustomize component (the capabilities patch) hasn't been applied yet.
 The terraform module only installs the base release; Talos-specific
 patches live in `kustomize/cni/cilium/talos/`.
 
-If `windsor apply` flaps Cilium replica counts, the
-Terraform-installed release and the Flux-adopted HelmRelease are
-computing `operator_replicas` from different sources. Both have to
-derive from `topology`.
+The module sets the chart version and values only when it creates the
+release. To change them on a running cluster, change the HelmRelease in
+`kustomize/cni/`.
+
+If `terraform plan` fails with `Unable to locate chart`, the release
+records a chart version with a digest suffix, such as
+`1.20.5+873a782bf106`. Blueprint v0.9.0 causes this. Upgrade the
+cluster to v0.9.2 first.
+
+A change to any other argument of the release, such as
+`chart_repository`, still makes Terraform update it. That update sends
+the values in Terraform state, so on a cluster that Flux has upgraded,
+the agents run the earlier images until Flux reconciles
+`HelmRelease/cilium`.
+
+An apply on a release in the `failed` state has the same effect and
+exits with `Provider produced inconsistent result after apply`. Fix
+`HelmRelease/cilium` before you run `windsor apply`.
 
 Leaving `cluster.cni.driver` unset (or `flannel`) skips this module
 entirely. Flannel is the Talos built-in and needs no bootstrap.

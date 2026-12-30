@@ -103,7 +103,9 @@ If `HelmRelease/cilium` reports `no matches for kind
 CiliumLoadBalancerIPPool`, the Cilium chart installs those CRDs and
 reconciling Flux too early can race the install. Re-reconcile.
 
-If `windsor apply` flaps Cilium replica counts, the Terraform
+Terraform sets the Cilium chart version and values only when it creates
+the release, and Flux makes every later change. If the operator replica
+count changes right after a new cluster starts, the Terraform
 `operator_replicas` and the Flux substitution disagree. Both have to
 derive from `topology`.
 
