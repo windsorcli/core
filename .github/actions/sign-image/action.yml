@@ -1,0 +1,67 @@
+# =============================================================================
+# sign-image composite action
+# =============================================================================
+# Signs an image index with cosign, attests its SPDX SBOMs, and fails unless all of them verify.
+# A rerun writes only what is missing. The job MUST be logged in to the registry.
+#
+# Permissions of the calling job:
+#   packages: write
+#   id-token: write
+name: Sign image
+description: Sign an amd64 and arm64 image index and attest its SBOMs.
+
+inputs:
+  image:
+    description: Image path without tag, e.g. ghcr.io/windsorcli/utils.
+    required: true
+  digest:
+    description: Digest of the image index, e.g. sha256:<hex>.
+    required: true
+  identity:
+    description: Certificate identity of the signature. A reusable workflow MUST set its own file and ref.
+    required: false
+    default: ${{ github.server_url }}/${{ github.workflow_ref }}
+  sbom-dir:
+    description: Directory with index.spdx.json, amd64.spdx.json, or arm64.spdx.json. syft writes a missing SBOM.
+    required: false
+    default: ''
+  index-sbom:
+    description: Set to "false" to attest an SBOM to each architecture manifest only.
+    required: false
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Install cosign
+      uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      with:
+        # MUST be v3.1.6 or later: an older `cosign verify` accepts an attestation as a signature.
+        # renovate: datasource=github-releases depName=cosign package=sigstore/cosign
+        cosign-release: v3.1.7
+
+    - name: Install syft
+      id: syft
+      uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+
+    - name: Sign the image and attest the SBOMs
+      shell: bash
+      env:
+        REPO: ${{ inputs.image }}
+        PINNED: ${{ inputs.digest }}
+        IDENTITY: ${{ inputs.identity }}
+        ISSUER: https://token.actions.githubusercontent.com
+        SBOM_DIR: ${{ inputs.sbom-dir }}
+        SBOM_INDEX: ${{ inputs.index-sbom }}
+        SYFT: ${{ steps.syft.outputs.cmd }}
+      run: '"$GITHUB_ACTION_PATH/sign-image.sh" sign'
+
+    - name: Verify the signature and the attestations
+      shell: bash
+      env:
+        REPO: ${{ inputs.image }}
+        PINNED: ${{ inputs.digest }}
+        IDENTITY: ${{ inputs.identity }}
+        ISSUER: https://token.actions.githubusercontent.com
+        SBOM_INDEX: ${{ inputs.index-sbom }}
+      run: '"$GITHUB_ACTION_PATH/sign-image.sh" verify'
