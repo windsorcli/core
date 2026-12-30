@@ -62,7 +62,7 @@ cluster:
 
 Any machine that reaches port 5000 can pull without a login. A push needs the user `windsor` and the `registry_password` output of this module. The nodes hold only the bcrypt hash of the password.
 
-The registry configuration is in `machine.files`, so Talos restarts a control plane when it changes. Turning the setting on or off for a running cluster restarts each control plane, one at a time. The cluster API is unavailable during the restart of a single control plane. Workers do not restart. Turning the setting off leaves the data on the disk.
+The registry configuration is in `machine.files`, so Talos restarts a control plane when it changes. Turning the setting on or off for a running cluster restarts every control plane. The first one restarts alone, but the others can restart at the same time. A cluster with three control planes can then lose etcd quorum, and the cluster API is unavailable until one of them is back. With a single control plane, the API is unavailable during its restart. Change the setting in a maintenance window. Workers do not restart. Turning the setting off leaves the data on the disk.
 
 The setting is not supported on Hyper-V, where the machine configuration reaches a node before this module runs.
 
