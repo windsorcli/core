@@ -83,12 +83,9 @@ requires:
         && len(#.storage_devices ?? cluster.workers.storage_devices ?? []) == 0)
     message: With storage.driver mayastor, each metal worker needs storage_devices, or storage false.
   - when: >-
-      storage_effective.driver == 'mayastor' && (workstation.arch ?? 'amd64') != 'arm64'
-      && platform in ['incus', 'proxmox', 'nutanix', 'vsphere', 'hyperv']
-      && any(values(cluster.workers.nodes ?? {}),
-        (#.platform ?? cluster.workers.platform ?? '') == 'metal' && (#.board ?? cluster.workers.board ?? '') != ''
-        && (#.storage ?? cluster.workers.storage ?? true) != false)
-    message: With storage.driver mayastor, each metal worker with a board needs storage false.
+      storage_effective.driver == 'mayastor' && platform in ['incus', 'proxmox', 'nutanix', 'vsphere', 'hyperv']
+      && any(node_arch.storage_workers, # != mayastor_node_arch.value)
+    message: With storage.driver mayastor, workers of both amd64 and arm64 cannot hold storage; set storage false on one arch.
   - when: >-
       platform in ['incus', 'proxmox', 'nutanix', 'vsphere', 'hyperv']
       && any(values(cluster.workers.nodes ?? {}),
@@ -144,6 +141,52 @@ config:
           ? map(sortBy(filter(toPairs(cluster.workers.nodes ?? {}), (get(#, 1).platform ?? cluster.workers.platform ?? '') == 'metal'),
               repeat('0', 63 - len(get(#, 0))) + get(#, 0)), get(#, 0))
           : []}
+
+  # Arch of a node with no arch or board. workstation.arch counts only with workstation.runtime.
+  - name: node_arch_default
+    value:
+      value: >-
+        ${platform == 'proxmox' ? (proxmox.arch ?? 'amd64')
+          : ((platform == 'docker' || platform == 'incus') && (workstation.runtime ?? '') != '' ? (workstation.arch ?? 'amd64') : 'amd64')}
+
+  # A node's arch wins over its board, which wins over the pool's arch.
+  - name: node_arch
+    value:
+      controlplanes: >-
+        ${sort(len(cluster.controlplanes.nodes ?? {}) == 0
+          ? [cluster.controlplanes.arch ?? (platform == 'metal' && (cluster.controlplanes.board ?? '') != '' ? 'arm64' : node_arch_default.value)]
+          : map(values(cluster.controlplanes.nodes),
+              #.arch ?? (platform == 'metal' && (#.board ?? cluster.controlplanes.board ?? '') != '' ? 'arm64' : (cluster.controlplanes.arch ?? node_arch_default.value))))}
+      # Arch of a VM position with no nodes entry.
+      controlplane_pool: >-
+        ${cluster.controlplanes.arch ?? (platform == 'metal' && (cluster.controlplanes.board ?? '') != '' ? 'arm64' : node_arch_default.value)}
+      worker_pool: >-
+        ${cluster.workers.arch ?? (platform == 'metal' && (cluster.workers.board ?? '') != '' ? 'arm64' : node_arch_default.value)}
+      # Arch of each nodes entry, by key and by hostname.
+      named: >-
+        ${fromPairs(concat(
+          map(toPairs(cluster.controlplanes.nodes ?? {}), let n = get(#, 1);
+            [get(#, 0), n.arch ?? (platform == 'metal' && (n.board ?? cluster.controlplanes.board ?? '') != '' ? 'arm64' : (cluster.controlplanes.arch ?? node_arch_default.value))]),
+          map(toPairs(cluster.workers.nodes ?? {}), let n = get(#, 1);
+            [get(#, 0), n.arch ?? ((n.platform ?? cluster.workers.platform ?? platform) == 'metal' && (n.board ?? cluster.workers.board ?? '') != '' ? 'arm64' : (cluster.workers.arch ?? node_arch_default.value))]),
+          map(toPairs(cluster.controlplanes.nodes ?? {}), let n = get(#, 1);
+            [n.hostname ?? get(#, 0), n.arch ?? (platform == 'metal' && (n.board ?? cluster.controlplanes.board ?? '') != '' ? 'arm64' : (cluster.controlplanes.arch ?? node_arch_default.value))]),
+          map(toPairs(cluster.workers.nodes ?? {}), let n = get(#, 1);
+            [n.hostname ?? get(#, 0), n.arch ?? ((n.platform ?? cluster.workers.platform ?? platform) == 'metal' && (n.board ?? cluster.workers.board ?? '') != '' ? 'arm64' : (cluster.workers.arch ?? node_arch_default.value))])))}
+      # Workers that hold Mayastor storage.
+      storage_workers: >-
+        ${sort(concat(
+          map(filter(values(cluster.workers.nodes ?? {}), (#.storage ?? cluster.workers.storage ?? true) != false),
+            #.arch ?? ((#.platform ?? cluster.workers.platform ?? platform) == 'metal' && (#.board ?? cluster.workers.board ?? '') != '' ? 'arm64' : (cluster.workers.arch ?? node_arch_default.value))),
+          cluster_node_counts.workers > len(cluster.workers.nodes ?? {}) - len(cluster_metal_workers.names) && (cluster.workers.storage ?? true) != false
+            ? [cluster.workers.arch ?? (platform == 'metal' && (cluster.workers.board ?? '') != '' ? 'arm64' : node_arch_default.value)]
+            : []))}
+
+  # arm64 only when every storage node is arm64. Control planes count with no storage workers.
+  - name: mayastor_node_arch
+    value:
+      value: >-
+        ${all(len(node_arch.storage_workers) > 0 ? node_arch.storage_workers : node_arch.controlplanes, # == 'arm64') ? 'arm64' : 'amd64'}
 
   # Each storage key wins over its cluster.storage key.
   - name: storage_effective
