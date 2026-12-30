@@ -92,7 +92,7 @@ spec:
                   batch.kubernetes.io/job-name: push-anonymous
               status:
                 phase: Failed
-                (containerStatuses[0].state.terminated.message.contains(@, 'UNAUTHORIZED')): true
+                (contains(containerStatuses[0].state.terminated.message || '', 'UNAUTHORIZED')): true
     # The kubelet pulls from the registry of its own node.
     - name: pull-on-control-plane-passes
       try:
