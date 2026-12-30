@@ -157,19 +157,28 @@ config:
           ? [cluster.controlplanes.arch ?? (platform == 'metal' && (cluster.controlplanes.board ?? '') != '' ? 'arm64' : node_arch_default.value)]
           : map(values(cluster.controlplanes.nodes),
               #.arch ?? (platform == 'metal' && (#.board ?? cluster.controlplanes.board ?? '') != '' ? 'arm64' : (cluster.controlplanes.arch ?? node_arch_default.value))))}
-      workers: >-
-        ${sort(concat(
-          map(values(cluster.workers.nodes ?? {}),
-            #.arch ?? ((#.platform ?? cluster.workers.platform ?? platform) == 'metal' && (#.board ?? cluster.workers.board ?? '') != '' ? 'arm64' : (cluster.workers.arch ?? node_arch_default.value))),
-          (cluster.workers.count ?? (len(cluster.workers.nodes ?? {}) == 0 && (cluster.workers.arch ?? '') != '' ? 1 : 0)) > len(cluster.workers.nodes ?? {})
-            ? [cluster.workers.arch ?? (platform == 'metal' && (cluster.workers.board ?? '') != '' ? 'arm64' : node_arch_default.value)]
-            : []))}
+      # Arch of a VM position with no nodes entry.
+      controlplane_pool: >-
+        ${cluster.controlplanes.arch ?? (platform == 'metal' && (cluster.controlplanes.board ?? '') != '' ? 'arm64' : node_arch_default.value)}
+      worker_pool: >-
+        ${cluster.workers.arch ?? (platform == 'metal' && (cluster.workers.board ?? '') != '' ? 'arm64' : node_arch_default.value)}
+      # Arch of each nodes entry, by key and by hostname.
+      named: >-
+        ${fromPairs(concat(
+          map(toPairs(cluster.controlplanes.nodes ?? {}), let n = get(#, 1);
+            [get(#, 0), n.arch ?? (platform == 'metal' && (n.board ?? cluster.controlplanes.board ?? '') != '' ? 'arm64' : (cluster.controlplanes.arch ?? node_arch_default.value))]),
+          map(toPairs(cluster.workers.nodes ?? {}), let n = get(#, 1);
+            [get(#, 0), n.arch ?? ((n.platform ?? cluster.workers.platform ?? platform) == 'metal' && (n.board ?? cluster.workers.board ?? '') != '' ? 'arm64' : (cluster.workers.arch ?? node_arch_default.value))]),
+          map(toPairs(cluster.controlplanes.nodes ?? {}), let n = get(#, 1);
+            [n.hostname ?? get(#, 0), n.arch ?? (platform == 'metal' && (n.board ?? cluster.controlplanes.board ?? '') != '' ? 'arm64' : (cluster.controlplanes.arch ?? node_arch_default.value))]),
+          map(toPairs(cluster.workers.nodes ?? {}), let n = get(#, 1);
+            [n.hostname ?? get(#, 0), n.arch ?? ((n.platform ?? cluster.workers.platform ?? platform) == 'metal' && (n.board ?? cluster.workers.board ?? '') != '' ? 'arm64' : (cluster.workers.arch ?? node_arch_default.value))])))}
       # Workers that hold Mayastor storage.
       storage_workers: >-
         ${sort(concat(
           map(filter(values(cluster.workers.nodes ?? {}), (#.storage ?? cluster.workers.storage ?? true) != false),
             #.arch ?? ((#.platform ?? cluster.workers.platform ?? platform) == 'metal' && (#.board ?? cluster.workers.board ?? '') != '' ? 'arm64' : (cluster.workers.arch ?? node_arch_default.value))),
-          (cluster.workers.count ?? (len(cluster.workers.nodes ?? {}) == 0 && (cluster.workers.arch ?? '') != '' ? 1 : 0)) > len(cluster.workers.nodes ?? {}) && (cluster.workers.storage ?? true) != false
+          cluster_node_counts.workers > len(cluster.workers.nodes ?? {}) - len(cluster_metal_workers.names) && (cluster.workers.storage ?? true) != false
             ? [cluster.workers.arch ?? (platform == 'metal' && (cluster.workers.board ?? '') != '' ? 'arm64' : node_arch_default.value)]
             : []))}
 

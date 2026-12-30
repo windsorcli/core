@@ -865,6 +865,25 @@ cases:
             substitutions:
               mayastor_arch: amd64
 
+  - name: mayastor counts the amd64 VM beside a lone arm64 metal node entry
+    values:
+      platform: incus
+      gateway:
+        enabled: false
+      network: *default-network
+      storage:
+        driver: mayastor
+      cluster:
+        driver: talos
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1-node
+        workers:
+          count: 1
+          nodes:
+            pi-1: {platform: metal, board: rpi_5, storage_devices: [/dev/disk/by-id/nvme-pi], endpoint: "10.5.0.31:50000", node: 10.5.0.31}
+    expectError: true
+
   - name: mayastor image tags default to the release pins
     values:
       platform: metal
