@@ -69,11 +69,15 @@ records a chart version with a digest suffix, such as
 `1.20.5+873a782bf106`. Blueprint v0.9.0 causes this. Upgrade the
 cluster to v0.9.2 first.
 
-If a Flux upgrade leaves the release in the `failed` state, fix
-`HelmRelease/cilium` before you run `windsor apply`. An apply on a
-failed release redeploys the image tags in Terraform state and exits
-with `Provider produced inconsistent result after apply`. The agents run
-the earlier images until Flux reconciles the HelmRelease.
+A change to any other argument of the release, such as
+`chart_repository`, still makes Terraform update it. That update sends
+the values in Terraform state, so on a cluster that Flux has upgraded,
+the agents run the earlier images until Flux reconciles
+`HelmRelease/cilium`.
+
+An apply on a release in the `failed` state has the same effect and
+exits with `Provider produced inconsistent result after apply`. Fix
+`HelmRelease/cilium` before you run `windsor apply`.
 
 Leaving `cluster.cni.driver` unset (or `flannel`) skips this module
 entirely. Flannel is the Talos built-in and needs no bootstrap.

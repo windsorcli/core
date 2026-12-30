@@ -24,10 +24,8 @@ terraform {
 # the baseline (IPAM mode, kube-proxy wiring, operator replicas, Talos capabilities).
 # version and values are ignored after creation because Flux owns upgrades.
 #
-# reuse_values makes any other update of this release (e.g. a changed timeout) merge onto
-# whatever Flux has already layered on top, instead of overwriting the release back to
-# this minimal set — so Flux-owned features (hubble, gateway, l2, prometheus) survive
-# instead of disappearing until Flux's next reconcile.
+# reuse_values keeps Flux-owned features (hubble, gateway, l2, prometheus) when Terraform
+# updates another attribute. That update resets the values below until Flux reconciles.
 
 resource "helm_release" "cilium" {
   repository   = var.chart_repository
