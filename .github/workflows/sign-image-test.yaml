@@ -26,6 +26,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      attestations: write
     env:
       IMAGE: localhost:5000/windsorcli/sign-image-test
       SYFT_REGISTRY_INSECURE_USE_HTTP: 'true'
@@ -37,12 +38,21 @@ jobs:
         with:
           persist-credentials: false
 
-      # The image under test is a copy of the registry image.
+      # The annotation keeps the attested digest unique to this run. actions/attest refuses a registry without authentication.
       - name: Start a registry with an image
         id: image
         run: |
-          docker run -d -p 127.0.0.1:5000:5000 "$REGISTRY_IMAGE"
-          docker buildx imagetools create -t "${IMAGE}:test" "$REGISTRY_IMAGE"
+          password=$(openssl rand -hex 16)
+          echo "::add-mask::$password"
+          mkdir "$RUNNER_TEMP/auth"
+          htpasswd -Bbn "$GITHUB_ACTOR" "$password" > "$RUNNER_TEMP/auth/htpasswd"
+          docker run -d -p 127.0.0.1:5000:5000 -v "$RUNNER_TEMP/auth:/auth:ro" \
+            -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=test \
+            -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd "$REGISTRY_IMAGE"
+          docker login localhost:5000 --username "$GITHUB_ACTOR" --password-stdin <<<"$password"
+          echo "password=$password" >> "$GITHUB_OUTPUT"
+          docker buildx imagetools create --annotation "index:dev.windsorcli.test-run=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            -t "${IMAGE}:test" "$REGISTRY_IMAGE"
           echo "digest=$(docker buildx imagetools inspect "${IMAGE}:test" --format '{{.Manifest.Digest}}')" >> "$GITHUB_OUTPUT"
 
       - name: Sign the image
@@ -60,12 +70,13 @@ jobs:
       - name: Check that the second run wrote nothing
         env:
           DIGEST: ${{ steps.image.outputs.digest }}
+          PASSWORD: ${{ steps.image.outputs.password }}
         run: |
-          referrers() { curl -fsS "http://localhost:5000/v2/windsorcli/sign-image-test/manifests/${1/:/-}" \
+          referrers() { curl -fsS -u "${GITHUB_ACTOR}:${PASSWORD}" "http://localhost:5000/v2/windsorcli/sign-image-test/manifests/${1/:/-}" \
             -H 'Accept: application/vnd.oci.image.index.v1+json' | jq '.manifests | length'; }
           index=$(docker buildx imagetools inspect --raw "${IMAGE}@${DIGEST}")
-          # The index has a signature and an SBOM attestation. Each arch manifest has an SBOM attestation.
-          [ "$(referrers "$DIGEST")" = 2 ]
+          # The index has provenance, a signature, and an SBOM attestation. Each arch manifest has an SBOM attestation.
+          [ "$(referrers "$DIGEST")" = 3 ]
           for arch in amd64 arm64; do
             manifest=$(jq -r --arg a "$arch" '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $a) | .digest' <<<"$index")
             [ "$(referrers "$manifest")" = 1 ]
