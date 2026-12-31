@@ -248,7 +248,7 @@ config:
           proxy:
             disabled: true
 
-  # The node registry turns on the Talos image cache, on a 4 GB partition of the system disk.
+  # The node registry turns on the Talos image cache, on a 2 GB partition of the system disk.
   - name: talos_common
     when: cluster.registry.enabled == true && platform != 'docker'
     value:
@@ -263,8 +263,8 @@ config:
           kind: VolumeConfig
           name: IMAGECACHE
           provisioning:
-              minSize: 4GB
-              maxSize: 4GB
+              minSize: 2GB
+              maxSize: 2GB
               grow: true
 
   # NTP servers on every platform, in place of Talos's default time.cloudflare.com.

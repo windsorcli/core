@@ -332,8 +332,8 @@ cases:
               kind: VolumeConfig
               name: IMAGECACHE
               provisioning:
-                  minSize: 4GB
-                  maxSize: 4GB
+                  minSize: 2GB
+                  maxSize: 2GB
                   grow: true
 
   - name: cluster.registry on an incus workstation passes the pki CA
