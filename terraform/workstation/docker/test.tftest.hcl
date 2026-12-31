@@ -75,6 +75,11 @@ run "minimal_configuration" {
     condition     = !strcontains(one(docker_container.dns[0].upload).content, "view host")
     error_message = "Advanced-networking Corefile should not use the host/view split (no localhost ambiguity to resolve)"
   }
+
+  assert {
+    condition     = strcontains(one(docker_container.dns[0].upload).content, "forward . 1.1.1.1 8.8.8.8")
+    error_message = "Advanced-networking Corefile should forward other names to public resolvers"
+  }
 }
 
 # Full: all optional variables set; asserts custom network, domain_name, compose_project, custom registries, sequential IPs, runtime logic.
@@ -119,6 +124,16 @@ run "full_configuration" {
   assert {
     condition     = local.publish_ports == true
     error_message = "docker-desktop runtime should publish ports"
+  }
+
+  assert {
+    condition     = strcontains(one(docker_container.dns[0].upload).content, ".:53 {\n    reload\n    loop\n    forward . /etc/resolv.conf\n}")
+    error_message = "docker-desktop Corefile should forward other names through the container resolver"
+  }
+
+  assert {
+    condition     = !strcontains(one(docker_container.dns[0].upload).content, "1.1.1.1")
+    error_message = "docker-desktop Corefile should not depend on public resolvers"
   }
 
   assert {
