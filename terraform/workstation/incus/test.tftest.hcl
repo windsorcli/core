@@ -314,3 +314,31 @@ run "blueprint_registry_count_fits" {
     error_message = "Registry count should not move the first node address"
   }
 }
+
+# Names outside the workstation zones go to the bridge resolver.
+run "corefile_forwards_other_names_to_bridge_resolver" {
+  command = plan
+
+  variables {
+    project_root = "/tmp/windsor-test"
+    context      = "test"
+    network_cidr = "10.20.0.0/16"
+  }
+
+  assert {
+    condition     = strcontains(local.corefile_content, "forward . 10.20.0.1\n")
+    error_message = "Corefile should forward other names to host 1 of network_cidr"
+  }
+}
+
+run "node_start_offset_in_registry_block_is_rejected" {
+  command = plan
+
+  variables {
+    project_root      = "/tmp/windsor-test"
+    context           = "test"
+    node_start_offset = 200
+  }
+
+  expect_failures = [var.node_start_offset]
+}

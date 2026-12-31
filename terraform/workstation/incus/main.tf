@@ -103,6 +103,7 @@ locals {
     host_entries       = local.corefile_host_entries
     dns_forward_target = local.dns_forward_target
     extra_domain_names = local.extra_domain_names
+    upstream_dns       = local.gateway
   }) : ""
   corefile_path = var.enable_dns ? "${var.project_root}/.windsor/Corefile" : null
 }

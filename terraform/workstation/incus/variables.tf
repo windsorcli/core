@@ -53,8 +53,8 @@ variable "node_start_offset" {
   type        = number
   default     = 10
   validation {
-    condition     = var.node_start_offset >= 4
-    error_message = "node_start_offset must be >= 4, above gateway=1, dns=2 and git=3."
+    condition     = var.node_start_offset >= 4 && var.node_start_offset < 200
+    error_message = "node_start_offset must be from 4 to 199, between git=3 and the registries at 200..254."
   }
 }
 
