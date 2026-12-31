@@ -1520,25 +1520,46 @@ cases:
               - node: 10.20.0.41
                 platform: metal
 
-  # The extensions schematic replaces the installer, so it must hold the guest agent.
-  - name: storage extensions schematic keeps the hyperv guest agent
+  # The extensions schematic replaces the installer, so each VM node's must hold the guest agent.
+  - name: storage extensions keep the hyperv guest agent on VM nodes only
     values:
       platform: hyperv
       gateway:
         enabled: false
       network: *default-network
-      cluster: *default-cluster
+      cluster:
+        driver: talos
+        controlplanes:
+          count: 1
+          nodes:
+            controlplane-1: {endpoint: "10.20.0.10:50000", node: 10.20.0.10}
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.20.0.20:50000", node: 10.20.0.20}
+            minisforum-1: {platform: metal, endpoint: "10.20.0.41:50000", node: 10.20.0.41}
       storage:
         driver: longhorn
-    terraformOutputs: *default-terraform-outputs
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.20.0.10:50000", node: 10.20.0.10}
+        workers:
+          - {endpoint: "10.20.0.20:50000", node: 10.20.0.20}
     expect:
       terraform:
         - name: cluster-extensions
           path: cluster/talos/extensions
           inputs:
-            base_extensions:
-              - siderolabs/hyperv-guest-agent
+            base_extensions: []
             platform: nocloud
+            controlplanes:
+              - node: 10.20.0.10
+                extensions: [siderolabs/hyperv-guest-agent]
+            workers:
+              - node: 10.20.0.20
+                extensions: [siderolabs/hyperv-guest-agent]
+              - node: 10.20.0.41
+                platform: metal
 
   # Cilium reaches the API through KubePrism, so DHCP guests need no fixed endpoint.
   - name: dhcp with cilium and no endpoint composes

@@ -278,8 +278,6 @@ config:
   # Installs and upgrades keep hyperv-guest-agent and the nocloud platform.
   - name: talos_common
     value:
-      base_extensions:
-        - siderolabs/hyperv-guest-agent
       talos_platform: nocloud
       common_patch:
         machine:
@@ -321,26 +319,28 @@ config:
         }
 
   # Compute's nodes, else the NAT endpoints, else declared nodes unless DHCP.
-  # Reduced to the node and endpoint fields.
+  # Reduced to the node and endpoint fields. VM nodes add hyperv-guest-agent to their schematics.
   - name: talos_node_targets
     value:
       controlplanes: >-
-        ${map(
+        ${map(map(
           len(terraform_output("compute", "controlplanes") ?? []) > 0
             ? terraform_output("compute", "controlplanes")
             : (hyperv_effective.nat == true ? hyperv_controlplanes.for_cluster
               : (hyperv_effective.dhcp ? [] : filter(cluster_node_entries.controlplanes, # != null))),
-          fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint")))}
+          fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint"))),
+          fromPairs(concat(toPairs(#), [['extensions', ['siderolabs/hyperv-guest-agent']]])))}
       # Metal workers keep their install_image, overlay and platform.
       workers: >-
         ${concat(
-          map(
+          map(map(
             len(terraform_output("compute", "workers") ?? []) > 0
               ? terraform_output("compute", "workers")
               : (hyperv_effective.nat == true ? hyperv_workers.for_cluster
                 : (hyperv_effective.dhcp ? []
                   : ((cluster.workers.count ?? 0) > 0 ? filter(cluster_node_entries.workers, # != null) : []))),
             fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint"))),
+            fromPairs(concat(toPairs(#), [['extensions', ['siderolabs/hyperv-guest-agent']]]))),
           map(metal_workers.entries, fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint" || get(#, 0) == "install_image" || get(#, 0) == "overlay" || get(#, 0) == "platform"))))}
 
 # Terraform
