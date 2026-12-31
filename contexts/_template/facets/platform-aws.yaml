@@ -184,8 +184,15 @@ terraform:
     dependsOn:
       - cluster
     inputs:
+<<<<<<< HEAD
       cluster_endpoint: ${cluster.endpoint ?? terraform_output("cluster", "cluster_endpoint") ?? ""}
       chart_repository: "${terraform_chart_registry != '' ? terraform_chart_registry : null}"
+=======
+      # The host of the EKS cluster_endpoint output.
+      k8s_service_host: "${split(split(terraform_output(\"cluster\", \"cluster_endpoint\") ?? \"https://localhost:443\", \"://\")[1], \":\")[0]}"
+      k8s_service_port: 443
+      chart_repository: "${terraform_chart_repository}"
+>>>>>>> 7f4b323d (fix(cni): Fix the first Cilium install on EKS (#4156))
 
   - name: compute
     path: compute/aws-ec2

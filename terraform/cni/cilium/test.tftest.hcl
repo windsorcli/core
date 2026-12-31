@@ -65,13 +65,13 @@ run "minimal_configuration" {
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).securityContext == null
-    error_message = "securityContext should be null when privileged (chart default privileged:true applies)"
+    condition     = !contains(keys(yamldecode(helm_release.cilium.values[0])), "securityContext")
+    error_message = "securityContext should be absent when privileged, so the chart default applies"
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).cgroup == null
-    error_message = "cgroup should be null when auto-mount is on (chart default)"
+    condition     = !contains(keys(yamldecode(helm_release.cilium.values[0])), "cgroup")
+    error_message = "cgroup should be absent when auto-mount is on, so the chart default applies"
   }
 
   assert {
@@ -137,7 +137,7 @@ run "cgroup_auto_mount_false_configures_host_mount" {
   }
 }
 
-# Verifies that disabling kube-proxy replacement nulls out the API server wiring
+# Verifies that disabling kube-proxy replacement omits the API server wiring
 # so the chart falls back to in-cluster service discovery.
 run "kube_proxy_replacement_disabled" {
   command = plan
@@ -147,18 +147,18 @@ run "kube_proxy_replacement_disabled" {
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).kubeProxyReplacement == null
-    error_message = "kubeProxyReplacement should be null when disabled"
+    condition     = !contains(keys(yamldecode(helm_release.cilium.values[0])), "kubeProxyReplacement")
+    error_message = "kubeProxyReplacement should be absent when kube-proxy replacement is disabled"
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).k8sServiceHost == null
-    error_message = "k8sServiceHost should be null when kube-proxy replacement is disabled"
+    condition     = !contains(keys(yamldecode(helm_release.cilium.values[0])), "k8sServiceHost")
+    error_message = "k8sServiceHost should be absent when kube-proxy replacement is disabled"
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).k8sServicePort == null
-    error_message = "k8sServicePort should be null when kube-proxy replacement is disabled"
+    condition     = !contains(keys(yamldecode(helm_release.cilium.values[0])), "k8sServicePort")
+    error_message = "k8sServicePort should be absent when kube-proxy replacement is disabled"
   }
 }
 

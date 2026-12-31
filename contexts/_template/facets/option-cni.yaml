@@ -114,6 +114,7 @@ flux:
       substitutions:
         # The host of the EKS cluster_endpoint output.
         k8s_service_host: "${split(split(terraform_output(\"cluster\", \"cluster_endpoint\") ?? \"https://localhost:443\", \"://\")[1], \":\")[0]}"
+        k8s_service_port: "443"
         cluster_name: ${context}
         operator_replicas: "${topology == 'single-node' ? 1 : 2}"
       timeout: 15m
