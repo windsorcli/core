@@ -1025,6 +1025,37 @@ cases:
     terraformOutputs: *talos-terraform-outputs
     expectError: true
 
+  - name: eks with cilium passes the API server endpoint to terraform and flux
+    values:
+      platform: aws
+      aws: *default-aws
+      gateway:
+        enabled: false
+      cluster:
+        cni:
+          driver: cilium
+    terraformOutputs:
+      cluster:
+        cluster_endpoint: https://ABCDEF.gr7.us-west-2.eks.amazonaws.com
+    expect:
+      terraform:
+        - name: cni
+          path: cni/cilium
+          dependsOn:
+            - cluster
+          inputs:
+            k8s_service_host: ABCDEF.gr7.us-west-2.eks.amazonaws.com
+            k8s_service_port: 443
+      flux:
+        - name: cni
+          install:
+            components:
+              - cilium
+              - cilium/hubble
+            substitutions:
+              k8s_service_host: ABCDEF.gr7.us-west-2.eks.amazonaws.com
+              k8s_service_port: "443"
+
   - name: talos on aws installs cilium through the talos path
     values:
       platform: aws
