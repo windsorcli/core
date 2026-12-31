@@ -5,8 +5,8 @@ cluster:
   controlplanes:
     cpu: 3
     memory: 8
-  cni:
-    driver: flannel
+  registry:
+    enabled: true
 gateway:
   driver: envoy
 gitops:

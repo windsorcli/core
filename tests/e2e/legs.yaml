@@ -32,4 +32,5 @@ virt:
   - addon-private-dns
   - addon-virtualization
 butcher:
-  - option-cni-flannel
+  - option-cni
+  - node-registry

@@ -16,6 +16,12 @@ spec:
       value: (x_k8s_list($client, 'v1', 'Node', '').items[?contains(keys(metadata.labels), 'node-role.kubernetes.io/control-plane')])
     - name: registry
       value: (join('', [$nodes[0].status.addresses[?type == 'InternalIP'].address | [0], ':5000']))
+    - name: crane
+      # artifact: type=image name=gcr.io/go-containerregistry/crane
+      value: gcr.io/go-containerregistry/crane:v0.22.1@sha256:1f968817b95790bed063f71175aa6b8ff879fa17064020415f3e18bb6e6a36e1
+    # The image the push Jobs copy. NODE_REGISTRY_SOURCE names a copy in another registry.
+    - name: source
+      value: (env('NODE_REGISTRY_SOURCE') || $crane)
   catch:
     - describe:
         apiVersion: v1
