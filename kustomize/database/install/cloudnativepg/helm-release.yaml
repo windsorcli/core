@@ -19,6 +19,7 @@ spec:
   chartRef:
     kind: OCIRepository
     name: cloudnativepg
+    namespace: system-gitops
   values:
     priorityClassName: windsorcli-platform-critical
     tolerations:

@@ -1,0 +1,50 @@
+kind: Facet
+apiVersion: blueprints.windsorcli.dev/v1alpha1
+metadata:
+  name: option-chart-registry
+  description: "Login and private CA for the Flux chart sources"
+
+when: chart_registry_auth.login == true || (chart_registry_auth.ca ?? '') != ''
+
+# Requires
+# =============================================================================
+requires:
+  - when: chart_registry_auth.login == true && (registries['*'].password ?? '') == ''
+    message: The * entry in registries needs password when it sets username.
+
+# Flux
+# =============================================================================
+# Login and CA in system-gitops, the namespace of every chart source.
+flux:
+  - name: chart-registry
+    path: gitops
+    globalDependency: true
+    install:
+      components:
+        - chart-registry
+      timeout: 5m
+      interval: 5m
+
+  - name: chart-registry
+    when: chart_registry_auth.login == true
+    secrets:
+      chart-registry-login:
+        namespaces: [system-gitops]
+        data:
+          docker-server: ${split(trimPrefix(chart_registry, 'oci://'), '/')[0]}
+          docker-username: ${registries["*"].username}
+          docker-password: ${registries["*"].password}
+
+  - name: chart-registry
+    when: chart_registry_auth.ca != ''
+    secrets:
+      chart-registry-ca:
+        namespaces: [system-gitops]
+        data:
+          ca.crt: ${chart_registry_auth.ca}
+
+  # policy is also a globalDependency. This edge avoids a cycle between the two systems.
+  - name: policy
+    when: (policies.enabled ?? true) == true
+    dependsOn:
+      - chart-registry

@@ -19,6 +19,7 @@ spec:
   chartRef:
     kind: OCIRepository
     name: trust-manager
+    namespace: system-gitops
   values:
     image:
       repository: quay.io/jetstack/trust-manager

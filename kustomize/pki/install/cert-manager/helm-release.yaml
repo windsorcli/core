@@ -19,6 +19,7 @@ spec:
   chartRef:
     kind: OCIRepository
     name: cert-manager
+    namespace: system-gitops
   values:
     global:
       priorityClassName: windsorcli-platform-critical

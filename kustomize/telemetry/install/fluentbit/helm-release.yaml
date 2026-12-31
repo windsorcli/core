@@ -16,6 +16,7 @@ spec:
   chartRef:
     kind: OCIRepository
     name: fluent-operator
+    namespace: system-gitops
   values:
     operator:
       image:

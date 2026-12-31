@@ -157,7 +157,7 @@ The install tier holds the Tailscale operator HelmRelease. The resources tier ho
 
 ### `tailscale/chart-registry`
 
-_Enabled when `charts.registry` is set._
+_Enabled when `charts.registry` is set, or is unset and the `*` entry in `registries` has an `endpoint`._
 
 Pulls the operator chart from the chart registry.
 

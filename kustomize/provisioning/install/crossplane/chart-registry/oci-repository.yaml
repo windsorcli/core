@@ -3,7 +3,7 @@ apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
   name: crossplane
-  namespace: system-provisioning
+  namespace: system-gitops
 spec:
   interval: 10m
   timeout: 3m
@@ -12,6 +12,9 @@ spec:
     # artifact: type=chart name=crossplane repo=https://charts.crossplane.io/stable
     tag: 2.5.0
   insecure: ${chart_registry_insecure:=false}
+  serviceAccountName: ${chart_registry_service_account:=default}
+  certSecretRef:
+    name: ${chart_registry_ca_secret:=''}
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy

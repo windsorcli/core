@@ -107,9 +107,28 @@ done
 
 # shellcheck disable=SC2016
 while IFS= read -r file; do
-  [ "$(yq 'select(.kind == "OCIRepository") | .spec.insecure' "$file")" = '${chart_registry_insecure:=false}' ] ||
+  IFS='|' read -r ns insecure account ca < <(yq -N 'select(.kind == "OCIRepository") |
+    [.metadata.namespace, .spec.insecure, .spec.serviceAccountName, .spec.certSecretRef.name] | join("|")' "$file")
+  [ "$ns" = system-gitops ] || fail "$file: metadata.namespace must be system-gitops, got $ns"
+  [ "$insecure" = '${chart_registry_insecure:=false}' ] ||
     fail "$file: spec.insecure must be \${chart_registry_insecure:=false}"
+  [ "$account" = '${chart_registry_service_account:=default}' ] ||
+    fail "$file: spec.serviceAccountName must be \${chart_registry_service_account:=default}"
+  [ "$ca" = "\${chart_registry_ca_secret:=''}" ] ||
+    fail "$file: spec.certSecretRef.name must be \${chart_registry_ca_secret:=''}"
 done < <(find "$KUSTOMIZE_DIR" -name oci-repository.yaml | sort)
+
+# Every chart source is in one namespace, so two sources MUST NOT share a name.
+while IFS= read -r dup; do
+  fail "OCIRepository name $dup is used more than once"
+done < <(find "$KUSTOMIZE_DIR" -name oci-repository.yaml -exec yq -N 'select(.kind == "OCIRepository") | .metadata.name' {} \; | sort | uniq -d)
+
+while IFS= read -r file; do
+  fail "$file: chartRef.namespace must be system-gitops"
+done < <(grep -rl --include='*.yaml' --exclude-dir=crds 'chartRef:' "$KUSTOMIZE_DIR" |
+  while IFS= read -r file; do
+    grep -A4 'chartRef:' "$file" | grep -q 'namespace: system-gitops$' || echo "$file"
+  done)
 
 while IFS= read -r file; do
   fail "$file: HelmRepository type oci; use an OCIRepository"

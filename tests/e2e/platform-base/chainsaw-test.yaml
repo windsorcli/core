@@ -218,7 +218,7 @@ spec:
     - name: policy-allows-deleting-vendor-chart-source
       bindings:
         - name: vendor
-          value: (x_k8s_get($client, 'source.toolkit.fluxcd.io/v1', 'OCIRepository', 'system-policy', 'kyverno').spec.url)
+          value: (x_k8s_get($client, 'source.toolkit.fluxcd.io/v1', 'OCIRepository', 'system-gitops', 'kyverno').spec.url)
         - name: core
           value: (x_k8s_get($client, 'kustomize.toolkit.fluxcd.io/v1', 'Kustomization', 'system-gitops', 'policy-resources').spec)
       try:
@@ -275,6 +275,7 @@ spec:
                     e2e_namespace: ($namespace)
                     chart_registry: (join('', [$vendor, '/e2e']))
         - apply:
+            timeout: 1m
             dryRun: true
             resource:
               apiVersion: source.toolkit.fluxcd.io/v1

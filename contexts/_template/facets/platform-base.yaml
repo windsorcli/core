@@ -551,9 +551,16 @@ config:
     value:
       metrics_server_enabled: true
 
-  # charts.registry as an oci:// URL with no trailing slash, empty when unset.
+  # charts.registry, else the endpoint of the * entry in registries. An empty charts.registry selects the vendors.
+  - name: chart_registry_source
+    value: "${charts.registry ?? get(get(registries ?? {}, '*') ?? {}, 'endpoint') ?? ''}"
+
+  # chart_registry_source as an oci:// URL with no trailing slash, empty when unset. An endpoint path loses its v2/ prefix.
   - name: chart_registry
-    value: "${(charts.registry ?? '') != '' ? 'oci://' + trimSuffix(trimPrefix(trimPrefix(charts.registry, 'oci://'), 'http://'), '/') : ''}"
+    value: >-
+      ${let parts = split(trimSuffix(last(split(chart_registry_source, '://')), '/'), '/');
+      let path = charts.registry == null && len(parts) > 1 && parts[1] == 'v2' ? parts[2:] : parts[1:];
+      chart_registry_source == '' ? '' : 'oci://' + join(concat([parts[0]], path), '/')}
 
   # Host of chart_registry without its port, empty when unset.
   - name: chart_registry_host
@@ -561,11 +568,19 @@ config:
 
   # True for an http:// registry or the workstation registry, which serves plain HTTP.
   - name: chart_registry_insecure
-    value: "${(charts.registry ?? '') startsWith 'http://' || (workstation_chart_registry.key ?? '') != ''}"
+    value: "${chart_registry_source startsWith 'http://' || (workstation_chart_registry.key ?? '') != ''}"
+
+  - name: chart_registry_auth
+    value:
+      # True when the charts come from the * entry in registries and that entry has a username.
+      login: "${charts.registry == null && chart_registry != '' && (registries['*'].username ?? '') != ''}"
+      # The pki.trusted_cas roots as one PEM bundle, empty for a plain-HTTP registry.
+      ca: "${chart_registry == '' || chart_registry_insecure ? '' : join(pki.trusted_cas ?? [], \"\\n\")}"
 
   # Terraform uses the vendor chart URLs when the registry is insecure.
+  # It also uses them when the * entry in registries needs a login or a private CA.
   - name: terraform_chart_registry
-    value: "${chart_registry_insecure ? '' : chart_registry}"
+    value: "${chart_registry_insecure || (charts.registry == null && (chart_registry_auth.login || chart_registry_auth.ca != '')) ? '' : chart_registry}"
 
   # chart_repository input of the Terraform stacks that install charts, null when unused.
   - name: terraform_chart_repository
@@ -583,6 +598,12 @@ substitutions:
   chart_registry: "${chart_registry}"
 
   chart_registry_insecure: "${chart_registry_insecure}"
+
+  # ServiceAccount whose image pull Secret logs Flux in. Empty means no login.
+  chart_registry_service_account: "${chart_registry_auth.login ? 'chart-registry' : ''}"
+
+  # Secret with the pki.trusted_cas bundle. Empty means the public roots alone.
+  chart_registry_ca_secret: "${chart_registry_auth.ca != '' ? 'chart-registry-ca' : ''}"
 
 # CRDs
 # =============================================================================

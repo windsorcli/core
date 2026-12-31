@@ -168,9 +168,9 @@ ValidatingPolicy `require-image-digest` (Deny) that every container image refere
 
 ### `kyverno/chart-registry`
 
-_Enabled when `charts.registry` is set._
+_Enabled when `charts.registry` is set, or is unset and the `*` entry in `registries` has an `endpoint`._
 
-ValidatingPolicy `require-chart-registry` (Deny) that every HelmRepository, and every OCIRepository that selects the Helm chart layer, has a URL under `charts.registry`. Matches chart sources in every namespace. Skips updates that leave the spec of a deleted object unchanged.
+ValidatingPolicy `require-chart-registry` (Deny) that every HelmRepository, and every OCIRepository that selects the Helm chart layer, has a URL under the chart registry. Matches chart sources in every namespace. Skips updates that leave the spec of a deleted object unchanged.
 
 ### `kyverno (resources)`
 

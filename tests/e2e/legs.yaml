@@ -11,6 +11,7 @@ base:
   - addon-private-ca
 monk:
   - option-cni
+  - option-chart-registry
   - addon-private-dns
   - option-backend
   - addon-identity

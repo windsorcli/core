@@ -21,3 +21,4 @@ patches:
         chartRef:
           kind: OCIRepository
           name: cert-manager-webhook-hetzner
+          namespace: system-gitops
