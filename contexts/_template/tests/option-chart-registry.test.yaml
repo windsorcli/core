@@ -59,18 +59,26 @@ cases:
           inputs:
             chart_repository: null
       flux:
-        - name: policy
+        - name: chart-registry
+          path: gitops
+          globalDependency: true
+          install:
+            components:
+              - chart-registry
           secrets:
             chart-registry-login:
-              namespaces: [system-policy]
+              namespaces: [system-gitops]
               data:
                 docker-server: ${split(trimPrefix(chart_registry, 'oci://'), '/')[0]}
                 docker-username: ${registries["*"].username}
                 docker-password: ${registries["*"].password}
             chart-registry-ca:
-              namespaces: [system-policy]
+              namespaces: [system-gitops]
               data:
                 ca.crt: ${chart_registry_auth.ca}
+        - name: policy
+          dependsOn:
+            - chart-registry-install
           resources:
             - components:
                 - kyverno/resource-limits-requests
@@ -79,16 +87,8 @@ cases:
                 - kyverno/chart-registry
                 - kyverno
         - name: pki
-          secrets:
-            chart-registry-login:
-              namespaces: [system-pki, system-pki-trust]
-            chart-registry-ca:
-              namespaces: [system-pki, system-pki-trust]
-    exclude:
-      kustomize:
-        - name: vpn-install
-        - name: devices-install
-        - name: object-store-install
+          dependsOn:
+            - chart-registry-install
 
   - name: a URL in charts.registry replaces the * endpoint and leaves out its login
     values:
@@ -108,10 +108,8 @@ cases:
           inputs:
             chart_repository: oci://charts.example.com/windsor
     exclude:
-      flux:
-        - name: policy
-          secrets:
-            chart-registry-login: {}
+      kustomize:
+        - name: chart-registry-install
 
   - name: a URL in charts.registry uses the trusted CAs
     values:
@@ -130,10 +128,10 @@ cases:
           inputs:
             chart_repository: oci://charts.example.com/windsor
       flux:
-        - name: policy
+        - name: chart-registry
           secrets:
             chart-registry-ca:
-              namespaces: [system-policy]
+              namespaces: [system-gitops]
 
   - name: an empty charts.registry takes the charts from the vendors
     values:
@@ -154,10 +152,8 @@ cases:
           inputs:
             chart_repository: null
     exclude:
-      flux:
-        - name: policy
-          secrets:
-            chart-registry-login: {}
+      kustomize:
+        - name: chart-registry-install
 
   - name: registries without a * entry leaves the charts at the vendors
     values:
@@ -228,6 +224,21 @@ cases:
       substitutions:
         chart_registry: oci://harbor.example.com:8443/windsor
         chart_registry_service_account: chart-registry
+
+  - name: the login needs no policies
+    values:
+      platform: metal
+      network: *default-network
+      cluster: *default-cluster
+      registries: *private-registry
+      policies:
+        enabled: false
+    expect:
+      kustomize:
+        - name: chart-registry-install
+    exclude:
+      kustomize:
+        - name: policy-install
 
   - name: a * entry with a username and no password is rejected
     values:

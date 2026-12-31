@@ -213,6 +213,43 @@ spec:
         - describe:
             apiVersion: source.toolkit.fluxcd.io/v1
             kind: OCIRepository
+    - name: service-account-applied
+      bindings:
+        - name: core
+          value: (x_k8s_get($client, 'kustomize.toolkit.fluxcd.io/v1', 'Kustomization', 'system-gitops', 'pki-install').spec)
+      try:
+        - apply:
+            resource:
+              apiVersion: kustomize.toolkit.fluxcd.io/v1
+              kind: Kustomization
+              metadata:
+                name: chart-registry-account-e2e
+                namespace: system-gitops
+              spec:
+                interval: 5m
+                retryInterval: 15s
+                timeout: 3m
+                prune: true
+                wait: true
+                sourceRef: ($core.sourceRef)
+                path: (regex_replace_all('/pki/install$', $core.path, '/gitops/install'))
+                targetNamespace: ($namespace)
+                components:
+                  - chart-registry
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: ServiceAccount
+              metadata:
+                name: chart-registry
+              imagePullSecrets:
+                - name: chart-registry-login
+      catch:
+        - describe:
+            apiVersion: kustomize.toolkit.fluxcd.io/v1
+            kind: Kustomization
+            namespace: system-gitops
+            name: chart-registry-account-e2e
     # Core's cloudnativepg component without its HelmRelease, with the substitutions for a * entry in registries.
     - name: flux-reads-chart
       bindings:

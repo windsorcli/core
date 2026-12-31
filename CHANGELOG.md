@@ -32,6 +32,24 @@ Terraform still installs the Cilium and Flux charts from their vendors when the
 `*` entry has a login, when `pki.trusted_cas` is set, or when the endpoint uses
 `http://`.
 
+### Chart sources are in `system-gitops`
+
+This applies to patches, alerts, and scripts that select an `OCIRepository` of a
+Helm chart by namespace. Every chart `OCIRepository` of the blueprint is now in
+`system-gitops`. Before, each one was in the namespace of its `HelmRelease`, such
+as `system-dns`. Change the namespace in your patches and selectors.
+
+A blueprint that uses core as a source keeps its own chart sources where they
+are, unless the charts come from a private registry with a login or a private
+CA. Then move each `OCIRepository` to `system-gitops`, set `chartRef.namespace`
+in its `HelmRelease`, and add these fields to the `OCIRepository`:
+
+```yaml
+serviceAccountName: ${chart_registry_service_account:=default}
+certSecretRef:
+  name: ${chart_registry_ca_secret:=''}
+```
+
 ### Set the storage class of existing volumes on HA clusters
 
 With `topology: ha` and a `replicated` StorageClass, an unset

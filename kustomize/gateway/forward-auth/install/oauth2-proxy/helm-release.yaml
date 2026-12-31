@@ -19,6 +19,7 @@ spec:
   chartRef:
     kind: OCIRepository
     name: oauth2-proxy
+    namespace: system-gitops
   values:
     fullnameOverride: oauth2-proxy
     priorityClassName: windsorcli-platform-critical

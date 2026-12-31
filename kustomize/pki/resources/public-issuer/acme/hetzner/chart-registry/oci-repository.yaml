@@ -3,7 +3,7 @@ apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
   name: cert-manager-webhook-hetzner
-  namespace: system-pki
+  namespace: system-gitops
 spec:
   interval: 10m
   timeout: 3m

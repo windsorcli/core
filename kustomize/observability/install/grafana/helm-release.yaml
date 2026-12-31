@@ -17,6 +17,7 @@ spec:
   chartRef:
     kind: OCIRepository
     name: grafana
+    namespace: system-gitops
   values:
     grafana.ini:
       date_formats:

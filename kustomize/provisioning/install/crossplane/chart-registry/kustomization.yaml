@@ -21,3 +21,4 @@ patches:
         chartRef:
           kind: OCIRepository
           name: crossplane
+          namespace: system-gitops

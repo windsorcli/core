@@ -3,7 +3,7 @@ apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
   name: ${external_dns_name}
-  namespace: system-dns
+  namespace: system-gitops
 spec:
   interval: 10m
   timeout: 3m

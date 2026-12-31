@@ -12,87 +12,39 @@ requires:
   - when: chart_registry_auth.login == true && (registries['*'].password ?? '') == ''
     message: The * entry in registries needs password when it sets username.
 
-# Config
-# =============================================================================
-config:
-  # Maps each chart namespace to its Secrets: a registry login and a CA bundle, each only when set.
-  - name: chart_registry_secrets
-    value: >-
-      ${fromPairs(map(
-        [
-          'system-cni', 'system-compute', 'system-csi', 'system-database', 'system-devices', 'system-dns',
-          'system-gateway', 'system-lb', 'system-object-store', 'system-observability', 'system-pki',
-          'system-pki-trust', 'system-policy', 'system-provisioning', 'system-security', 'system-telemetry',
-          'system-vpn'
-        ],
-        let ns = #;
-        [ns, fromPairs(concat(
-          chart_registry_auth.login ? [['chart-registry-login', {
-            'namespaces': [ns],
-            'data': {
-              'docker-server': "split(trimPrefix(chart_registry, 'oci://'), '/')[0]",
-              'docker-username': 'registries["*"].username',
-              'docker-password': 'registries["*"].password'
-            }
-          }]] : [],
-          chart_registry_auth.ca != '' ? [['chart-registry-ca', {
-            'namespaces': [ns],
-            'data': {'ca.crt': 'chart_registry_auth.ca'}
-          }]] : []
-        ))]
-      ))}
-
 # Flux
 # =============================================================================
-# Adds the Secrets to each system that installs a chart.
+# Login and CA in system-gitops, the namespace of every chart source.
 flux:
-  - name: cni
-    secrets: ${get(chart_registry_secrets, 'system-cni')}
+  - name: chart-registry
+    path: gitops
+    globalDependency: true
+    install:
+      components:
+        - chart-registry
+      timeout: 5m
+      interval: 5m
 
-  - name: compute
-    secrets: ${get(chart_registry_secrets, 'system-compute')}
+  - name: chart-registry
+    when: chart_registry_auth.login == true
+    secrets:
+      chart-registry-login:
+        namespaces: [system-gitops]
+        data:
+          docker-server: ${split(trimPrefix(chart_registry, 'oci://'), '/')[0]}
+          docker-username: ${registries["*"].username}
+          docker-password: ${registries["*"].password}
 
-  - name: csi
-    secrets: ${get(chart_registry_secrets, 'system-csi')}
+  - name: chart-registry
+    when: chart_registry_auth.ca != ''
+    secrets:
+      chart-registry-ca:
+        namespaces: [system-gitops]
+        data:
+          ca.crt: ${chart_registry_auth.ca}
 
-  - name: database
-    secrets: ${get(chart_registry_secrets, 'system-database')}
-
-  - name: devices
-    secrets: ${get(chart_registry_secrets, 'system-devices')}
-
-  - name: dns
-    secrets: ${get(chart_registry_secrets, 'system-dns')}
-
-  - name: gateway
-    secrets: ${get(chart_registry_secrets, 'system-gateway')}
-
-  - name: lb
-    secrets: ${get(chart_registry_secrets, 'system-lb')}
-
-  - name: object-store
-    secrets: ${get(chart_registry_secrets, 'system-object-store')}
-
-  - name: observability
-    secrets: ${get(chart_registry_secrets, 'system-observability')}
-
-  - name: pki
-    secrets: ${get(chart_registry_secrets, 'system-pki')}
-
-  - name: pki
-    secrets: ${get(chart_registry_secrets, 'system-pki-trust')}
-
+  # policy is also a globalDependency. This edge avoids a cycle between the two systems.
   - name: policy
-    secrets: ${get(chart_registry_secrets, 'system-policy')}
-
-  - name: provisioning
-    secrets: ${get(chart_registry_secrets, 'system-provisioning')}
-
-  - name: security
-    secrets: ${get(chart_registry_secrets, 'system-security')}
-
-  - name: telemetry
-    secrets: ${get(chart_registry_secrets, 'system-telemetry')}
-
-  - name: vpn
-    secrets: ${get(chart_registry_secrets, 'system-vpn')}
+    when: (policies.enabled ?? true) == true
+    dependsOn:
+      - chart-registry

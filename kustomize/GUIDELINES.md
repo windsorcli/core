@@ -85,7 +85,7 @@ apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
   name: kyverno
-  namespace: system-policy
+  namespace: system-gitops
 spec:
   interval: 10m
   url: ${chart_registry:=oci://ghcr.io/kyverno/charts}/kyverno
@@ -99,13 +99,26 @@ spec:
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kyverno
+  namespace: system-policy
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: kyverno
+    namespace: system-gitops
 ```
+
+Every chart OCIRepository MUST be in `system-gitops`, and its name MUST be unique there across all blueprints of the context. The names in `sources` of `blueprint.yaml` are also OCIRepository names in `system-gitops`. A blueprint that installs a chart with a common name, such as `postgresql`, SHOULD put its own name in front, as in `home-postgresql`.
 
 A chart published only over HTTP keeps a `helm-repository.yaml` HelmRepository, named after its HelmRelease and used by no other release, and `spec.chart` in its HelmRelease. Next to it, a `chart-registry/` component replaces the HelmRepository with an OCIRepository at `${chart_registry:-}/<chart name>` and switches the HelmRelease to `chartRef`. Its `ref.tag` MUST match the HelmRelease's `spec.chart.spec.version`, under the same renovate annotation. Facets add the component after the base component when `chart_registry != ''`.
 
 A chart lives in `charts.registry` at `<chart name>:<chart version>`, the reference `helm push` writes, so every pinned version MUST be the chart's `Chart.yaml` version. The reference has no other path segments, so chart names MUST be unique across everything core installs. To fill a registry for one context, run `windsor show artifacts --charts-to <registry> -o flux-mirror | flux mirror sync -`. Every OCIRepository MUST set `insecure: ${chart_registry_insecure:=false}`, which is true only when the chart registry is a workstation registry or uses the `http://` scheme.
 
-When the charts come from the `*` entry in `registries`, Flux logs in with the `username` and `password` of that entry. A URL in `charts.registry` gets no login. Flux trusts the roots in `pki.trusted_cas` for an HTTPS chart registry. The CLI creates the Secrets `chart-registry-login` and `chart-registry-ca` in each namespace that holds an OCIRepository. Flux takes the login from the image pull Secret of the ServiceAccount `chart-registry`. Every OCIRepository MUST set `serviceAccountName: ${chart_registry_service_account:=default}` and `certSecretRef.name: ${chart_registry_ca_secret:=''}`. An add-on that puts an OCIRepository in a new namespace MUST add the `chart-registry` ServiceAccount to that namespace's install tier, and MUST add the namespace to `contexts/_template/facets/option-chart-registry.yaml`.
+When the charts come from the `*` entry in `registries`, Flux logs in with the `username` and `password` of that entry. A URL in `charts.registry` gets no login. Flux trusts the roots in `pki.trusted_cas` for an HTTPS chart registry. The CLI creates the Secrets `chart-registry-login` and `chart-registry-ca` in `system-gitops`, and Flux takes the login from the image pull Secret of the ServiceAccount `chart-registry`. Every OCIRepository MUST set `serviceAccountName: ${chart_registry_service_account:=default}` and `certSecretRef.name: ${chart_registry_ca_secret:=''}`. A blueprint that uses core as a source gets the login and the CA with the same fields, and MUST NOT declare its own Secrets or ServiceAccount for them.
 
 Terraform installs the Cilium and Flux charts, and its Helm provider reads neither the login nor `pki.trusted_cas`. When the `*` entry needs one of them, Terraform pulls these charts from the vendor. For a registry that needs only the private CA, set `charts.registry` to its URL and add the CA to the roots of the machine that runs `windsor`. Terraform then pulls from that registry.
 

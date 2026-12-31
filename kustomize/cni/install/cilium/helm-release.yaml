@@ -27,6 +27,7 @@ spec:
   chartRef:
     kind: OCIRepository
     name: cilium
+    namespace: system-gitops
   values:
     # Cluster identity surfaces in Hubble flows, metrics, and (if enabled later) ClusterMesh
     # routing. Sourced from the Windsor context name — generic, not Cilium-specific.
