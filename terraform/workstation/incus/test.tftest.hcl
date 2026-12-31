@@ -107,8 +107,8 @@ run "full_configuration" {
   }
 
   assert {
-    condition     = local.service_ips["gcr.io"] == "10.20.0.4" && local.service_ips["ghcr.io"] == "10.20.0.5"
-    error_message = "Sequential IPs: first two registries at 4 and 5"
+    condition     = local.service_ips["gcr.io"] == "10.20.0.200" && local.service_ips["ghcr.io"] == "10.20.0.201"
+    error_message = "Sequential IPs: first two registries at 200 and 201"
   }
 
   assert {
@@ -282,5 +282,35 @@ run "extra_domain_zones_skip_domain_name" {
   assert {
     condition     = length(local.extra_domain_names) == 0
     error_message = "A domain equal to domain_name should add no extra zone"
+  }
+}
+
+# The blueprint passes the six default mirrors, the local registry and a chart registry.
+run "blueprint_registry_count_fits" {
+  command = plan
+
+  variables {
+    project_root = "/tmp/windsor-test"
+    context      = "test"
+    registries = {
+      "gcr.io"               = { remote = "https://gcr.io" }
+      "ghcr.io"              = { remote = "https://ghcr.io" }
+      "quay.io"              = { remote = "https://quay.io" }
+      "reg.kyverno.io"       = { remote = "https://reg.kyverno.io" }
+      "registry-1.docker.io" = { remote = "https://registry-1.docker.io", local = "docker.io" }
+      "registry.k8s.io"      = { remote = "https://registry.k8s.io" }
+      registry               = {}
+      charts                 = {}
+    }
+  }
+
+  assert {
+    condition     = length(distinct(values(local.registry_ips))) == 8
+    error_message = "Each registry should get its own address"
+  }
+
+  assert {
+    condition     = output.next_ip == "10.5.0.10"
+    error_message = "Registry count should not move the first node address"
   }
 }

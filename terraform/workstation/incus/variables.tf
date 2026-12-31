@@ -43,18 +43,18 @@ variable "create_network" {
 }
 
 variable "network_cidr" {
-  description = "CIDR for the Incus network (e.g. 10.5.0.0/16). Service IPs are assigned sequentially: 1=gateway, 2=dns, 3=git, 4+=registries. Corefile, load balancer subnet, and webhook host are derived from this."
+  description = "CIDR for the Incus network (e.g. 10.5.0.0/16). Service IPs are assigned sequentially: 1=gateway, 2=dns, 3=git, 200..254=registries. Corefile, load balancer subnet, and webhook host are derived from this."
   type        = string
   default     = "10.5.0.0/16"
 }
 
 variable "node_start_offset" {
-  description = "Host index in network_cidr at which compute nodes begin (exposed via next_ip for compute/incus). Registries fill the fixed reserved block [4, node_start_offset) so adding or removing a registry never shifts node IPs. Default 10 matches the hardcoded controlplane offset used by option-workstation."
+  description = "Host index in network_cidr at which compute nodes begin (exposed via next_ip for compute/incus). Registries fill hosts 200..254, so adding or removing a registry never shifts node IPs. Default 10 matches the hardcoded controlplane offset used by option-workstation."
   type        = number
   default     = 10
   validation {
-    condition     = var.node_start_offset >= 5
-    error_message = "node_start_offset must be >= 5 to leave at least one registry slot (hosts 1=gateway, 2=dns, 3=git, 4+=registries)."
+    condition     = var.node_start_offset >= 4
+    error_message = "node_start_offset must be >= 4, above gateway=1, dns=2 and git=3."
   }
 }
 
