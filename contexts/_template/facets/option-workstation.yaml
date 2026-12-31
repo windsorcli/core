@@ -87,6 +87,18 @@ config:
         ))}
 
 
+  # Incus nodes resolve the workstation domain through the workstation DNS container.
+  - name: talos_common
+    when: >-
+      platform == 'incus' && cluster.driver == 'talos' && (cluster.enabled ?? true) &&
+      (workstation.services.dns ?? true)
+    value:
+      common_patch:
+        machine:
+          network:
+            nameservers:
+              - ${cidrhost(network.cidr_block ?? '10.5.0.0/16', 2)}
+
   # Schedules workloads on control planes with no workers, else per cluster.controlplanes.schedulable.
   - name: talos_common
     when: cluster.driver == 'talos' && (cluster.enabled ?? true) && platform == 'docker'

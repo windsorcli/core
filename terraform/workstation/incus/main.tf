@@ -1,6 +1,6 @@
 # The Incus Workstation module creates Windsor local-development containers using the Incus provider.
 # It optionally creates a bridge network (create_network=true) or uses an existing one (e.g. incusbr0 when runtime is colima).
-# Same IP layout as workstation/docker: 1=gateway, 2=dns, 3=git, 4+=registries. Use compute/incus when cluster is enabled.
+# Same IP layout as workstation/docker: 1=gateway, 2=dns, 3=git, 200..254=registries. Use compute/incus when cluster is enabled.
 
 # =============================================================================
 # Provider Configuration
@@ -66,8 +66,8 @@ locals {
   dns_ip                = cidrhost(var.network_cidr, 2)
   attached_network      = var.create_network ? local.network_name_resolved : var.network_name
   git_ip                = cidrhost(var.network_cidr, 3)
-  registry_ip_base      = 4
-  registry_ip_capacity  = var.node_start_offset - local.registry_ip_base
+  registry_ip_base      = 200
+  registry_ip_capacity  = 255 - local.registry_ip_base
   registry_keys_sorted  = sort(keys(var.registries))
   registry_ips = {
     for i, k in local.registry_keys_sorted : k => cidrhost(var.network_cidr, local.registry_ip_base + i)
@@ -103,6 +103,7 @@ locals {
     host_entries       = local.corefile_host_entries
     dns_forward_target = local.dns_forward_target
     extra_domain_names = local.extra_domain_names
+    upstream_dns       = local.gateway
   }) : ""
   corefile_path = var.enable_dns ? "${var.project_root}/.windsor/Corefile" : null
 }
