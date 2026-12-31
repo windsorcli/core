@@ -68,6 +68,14 @@ Any machine that reaches port 5000 can pull without a login. A push needs the us
 
 With `registry_data_volume`, each control plane keeps the data on its own 10 GB volume, `windsor-registry`, so a full registry cannot fill the disk that etcd uses. The facet sets it outside platform `docker`. Talos creates the volume when it installs the node, and limits `EPHEMERAL` to leave room for it. A node installed without the volume cannot start the registry, so the module rejects `registry_data_volume` on a cluster that was first applied without it. Destroy the cluster and install it again to turn the registry on. To change the size, patch the `UserVolumeConfig` named `windsor-registry` and the `maxSize` of the `EPHEMERAL` `VolumeConfig` in `cluster.controlplanes.config_patches`.
 
+The module also rejects a cluster that has the volume when its Terraform state does not record it, as with a cluster first applied from `main` before v0.10.0. Run `talosctl get volumestatus u-windsor-registry` against each control plane. Only when the volume is `ready` on all of them, remove the entry from the state in `.windsor/contexts/<context>/terraform/cluster`:
+
+```bash
+windsor exec -- terraform state rm module.main.terraform_data.endpoint_check
+```
+
+The next `windsor apply terraform cluster` creates the entry again with the volume recorded. The entry is not a real resource, so the nodes do not change.
+
 The registry configuration is in `machine.files`, so Talos restarts a control plane when it changes. Turning the setting on or off for a running cluster restarts every control plane. The first one restarts alone, but the others can restart at the same time. A cluster with three control planes can then lose etcd quorum, and the cluster API is unavailable until one of them is back. With a single control plane, the API is unavailable during its restart. Change the setting in a maintenance window. Workers do not restart. A change of `registry_mirrors` or of the list of control planes only changes the mirrors, which restarts no node. Turning the setting off leaves the data on the disk.
 
 Outside platform `docker`, the setting also turns on the [Talos image cache](https://www.talos.dev/latest/talos-guides/configuration/image-cache/) on every node, on a 2 GB `IMAGECACHE` partition of the system disk. Talos creates the partition when it installs the node, so turn the setting on before the first install. An installed node has no free space for it: its `IMAGECACHE` volume reports `failed` and the node runs without a cache. To change the size, add a `VolumeConfig` document named `IMAGECACHE` to `cluster.controlplanes.config_patches` and `cluster.workers.config_patches`.
