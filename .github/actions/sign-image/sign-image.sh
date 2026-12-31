@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Signs an image index and attests its SBOMs (`sign`), or fails when one is missing (`verify`).
-# Reads REPO, PINNED, IDENTITY, ISSUER, SBOM_INDEX, and for `sign` SYFT and an optional SBOM_DIR.
+# Signs an image index and attests its SBOMs (`sign`), or fails when one or the provenance is missing (`verify`).
+# `check-provenance` reports whether the index has provenance. Reads REPO, PINNED, IDENTITY, ISSUER, and for `sign` SYFT and an optional SBOM_DIR.
 set -euo pipefail
 
 SIGNATURE_TYPE=https://sigstore.dev/cosign/sign/v1
@@ -22,6 +22,10 @@ has_sbom() {
   cosign verify-attestation "${VERIFY_ARGS[@]}" --type spdxjson "${REPO}@$1" >/dev/null
 }
 
+has_provenance() {
+  cosign verify-attestation "${VERIFY_ARGS[@]}" --type slsaprovenance1 "${REPO}@${PINNED}" >/dev/null
+}
+
 # Tries a check three times, because the registry can serve a stale referrers index.
 retry() {
   local attempt
@@ -36,9 +40,7 @@ retry() {
 subjects() {
   local index arch manifest
   index=$(docker buildx imagetools inspect --raw "${REPO}@${PINNED}")
-  if [ "${SBOM_INDEX:-true}" = true ]; then
-    echo "index ${PINNED}"
-  fi
+  echo "index ${PINNED}"
   for arch in amd64 arm64; do
     manifest=$(jq -r --arg a "$arch" '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $a) | .digest' <<<"$index")
     [ -n "$manifest" ] || fail "${REPO}@${PINNED} has no ${arch} manifest"
@@ -46,9 +48,39 @@ subjects() {
   done
 }
 
+# Writes an SPDX SBOM that lists each arch manifest of the index, because syft scans one platform of an index.
+index_sbom() {
+  local file=$1 list=$2
+  jq -n --arg repo "$REPO" --arg index "$PINNED" --arg list "$list" --arg created "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
+    def id: "SPDXRef-Package-" + sub(":"; "-");
+    def package: {name: ., SPDXID: id, versionInfo: ., downloadLocation: "NOASSERTION", filesAnalyzed: false, primaryPackagePurpose: "CONTAINER"};
+    [$list | split("\n")[] | split(" ") | select(.[0] != "index") | .[1]] as $arches
+    | {
+        spdxVersion: "SPDX-2.3",
+        dataLicense: "CC0-1.0",
+        SPDXID: "SPDXRef-DOCUMENT",
+        name: "sbom-\($index)",
+        documentNamespace: "https://spdx.org/spdxdocs/\($repo)/\($index)",
+        creationInfo: {created: $created, creators: ["Tool: sign-image"]},
+        packages: [$index, $arches[] | package],
+        relationships: (
+          [{spdxElementId: "SPDXRef-DOCUMENT", relationshipType: "DESCRIBES", relatedSpdxElement: ($index | id)}]
+          + [$arches[] | {spdxElementId: ($index | id), relationshipType: "VARIANT_OF", relatedSpdxElement: id}])
+      }' >"$file"
+}
+
+check_provenance() {
+  if retry has_provenance; then
+    echo "${REPO}@${PINNED} has provenance. Skipping it."
+  else
+    echo "missing=true" >>"$GITHUB_OUTPUT"
+  fi
+}
+
 # Waits for the registry to serve the signature, because a write from a stale referrers index drops it.
 sign() {
   local list name digest sbom
+  retry has_provenance || fail "${REPO}@${PINNED} has no SLSA provenance from ${IDENTITY}"
   if retry has_signature; then
     echo "${REPO}@${PINNED} is signed. Skipping the signature."
   else
@@ -65,7 +97,11 @@ sign() {
     fi
     sbom="${SBOM_DIR}/${name}.spdx.json"
     if [ ! -f "$sbom" ]; then
-      "$SYFT" scan "registry:${REPO}@${digest}" -o "spdx-json=${sbom}"
+      if [ "$name" = index ]; then
+        index_sbom "$sbom" "$list"
+      else
+        "$SYFT" scan "registry:${REPO}@${digest}" -o "spdx-json=${sbom}"
+      fi
     fi
     cosign attest --yes --type spdxjson --predicate "$sbom" "${REPO}@${digest}"
   done 3<<<"$list"
@@ -78,10 +114,12 @@ verify() {
   while read -r name digest <&3; do
     retry has_sbom "$digest" || fail "${REPO}@${digest} (${name}) has no SPDX SBOM attestation from ${IDENTITY}"
   done 3<<<"$list"
-  echo "Verified the signature and SBOM attestations of ${REPO}@${PINNED}"
+  retry has_provenance || fail "${REPO}@${PINNED} has no SLSA provenance from ${IDENTITY}"
+  echo "Verified the signature, provenance, and SBOM attestations of ${REPO}@${PINNED}"
 }
 
 case "${1:-}" in
+  check-provenance) check_provenance ;;
   sign | verify) "$1" ;;
   *) fail "Unknown mode '${1:-}'" ;;
 esac

@@ -302,6 +302,7 @@ jobs:
       contents: read
       packages: write
       id-token: write
+      attestations: write
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     uses: ./.github/workflows/image.yaml
     with:
@@ -315,6 +316,7 @@ jobs:
       contents: read
       packages: write
       id-token: write
+      attestations: write
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     uses: ./.github/workflows/image.yaml
     with:
@@ -339,6 +341,7 @@ jobs:
       contents: read
       packages: write
       id-token: write
+      attestations: write
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     uses: ./.github/workflows/image.yaml
     with:
