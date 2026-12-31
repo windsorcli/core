@@ -38,7 +38,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # The image under test is a copy of the registry image. actions/attest refuses a registry without authentication.
+      # The annotation keeps the attested digest unique to this run. actions/attest refuses a registry without authentication.
       - name: Start a registry with an image
         id: image
         run: |
@@ -51,7 +51,8 @@ jobs:
             -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd "$REGISTRY_IMAGE"
           docker login localhost:5000 --username "$GITHUB_ACTOR" --password-stdin <<<"$password"
           echo "password=$password" >> "$GITHUB_OUTPUT"
-          docker buildx imagetools create -t "${IMAGE}:test" "$REGISTRY_IMAGE"
+          docker buildx imagetools create --annotation "index:dev.windsorcli.test-run=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            -t "${IMAGE}:test" "$REGISTRY_IMAGE"
           echo "digest=$(docker buildx imagetools inspect "${IMAGE}:test" --format '{{.Manifest.Digest}}')" >> "$GITHUB_OUTPUT"
 
       - name: Sign the image
