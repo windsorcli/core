@@ -21,3 +21,4 @@ patches:
         chartRef:
           kind: OCIRepository
           name: cluster-autoscaler
+          namespace: system-gitops

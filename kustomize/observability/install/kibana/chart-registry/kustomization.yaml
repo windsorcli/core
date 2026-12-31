@@ -21,3 +21,4 @@ patches:
         chartRef:
           kind: OCIRepository
           name: kibana
+          namespace: system-gitops

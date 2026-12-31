@@ -17,6 +17,7 @@ spec:
   chartRef:
     kind: OCIRepository
     name: x509-certificate-exporter
+    namespace: system-gitops
   values:
     image:
       registry: quay.io

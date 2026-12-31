@@ -66,7 +66,7 @@ config:
   - name: workstation_chart_registry
     value:
       key: >-
-        ${(chart_registry_host endsWith ('.' + ((dns.domain ?? '') != '' ? dns.domain : dns.private_domain)))
+        ${charts.registry != null && (chart_registry_host endsWith ('.' + ((dns.domain ?? '') != '' ? dns.domain : dns.private_domain)))
           && !(trimSuffix(chart_registry_host, '.' + ((dns.domain ?? '') != '' ? dns.domain : dns.private_domain)) contains '.')
           ? trimSuffix(chart_registry_host, '.' + ((dns.domain ?? '') != '' ? dns.domain : dns.private_domain))
           : ''}

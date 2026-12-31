@@ -21,3 +21,4 @@ patches:
         chartRef:
           kind: OCIRepository
           name: seaweedfs
+          namespace: system-gitops

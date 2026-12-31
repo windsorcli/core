@@ -15,6 +15,7 @@ spec:
   chartRef:
     kind: OCIRepository
     name: falco
+    namespace: system-gitops
   values:
     image:
       registry: docker.io

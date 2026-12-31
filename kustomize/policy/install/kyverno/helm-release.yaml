@@ -18,6 +18,7 @@ spec:
   chartRef:
     kind: OCIRepository
     name: kyverno
+    namespace: system-gitops
   values:
     # Chart appVersion and every kyverno image tag MUST be the same release.
     upgrade:
