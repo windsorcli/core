@@ -67,7 +67,6 @@ config:
       # True when the entries of one host differ in username or password. A secret() reference compares as its text.
       credentials_conflict: "${len(uniq(map(talos_registries.auths, #.host + ' ' + registries[#.key].username + ' ' + (registries[#.key].password ?? '')))) > len(uniq(map(talos_registries.auths, #.host)))}"
 
-  # Mirrors of the nodes when cluster.registry.enabled runs a registry on each control plane.
   - name: node_registry
     value:
       # True when registries has an endpoint outside the workstation domain, or any endpoint without a docker or incus workstation.
@@ -75,8 +74,6 @@ config:
         ${let domain = (dns.domain ?? '') != '' ? dns.domain : (dns.private_domain ?? '');
         let workstation_nodes = platform in ['docker', 'incus'] && (workstation.runtime ?? '') != '' && domain != '';
         any(talos_registries.endpoints, !(workstation_nodes && split(#.host, ':')[0] endsWith ('.' + domain)))}
-      # Workstation endpoints by image registry, which the nodes ask after the control planes.
-      extra_endpoints: "${fromPairs(map(talos_common.registry_mirrors, [get(#, 0), get(get(#, 1), 'endpoints')]))}"
 
   # Schedulable nodes take the windsorcli.dev/local-storage label and the local_base_path mount.
   # Per-node patches on a virtualized platform with an opt-out, else the role patch.
@@ -190,15 +187,11 @@ config:
       # The extensions every node's schematic holds. Scoped GPU extensions go to their own nodes.
       module_extensions: "${talos_node_devices.scoped ? talos_common.storage_extensions : talos_common.extensions}"
 
-      # Pairs of image registry and mirror from the resolved workstation caches and the registries endpoints, by registry name.
-      registry_mirrors: >-
+      # RegistryMirrorConfig documents for the registries endpoints and the resolved workstation caches, none with cluster.registry.enabled.
+      registry_mirror_documents: >-
         ${let caches = type(talos_registry_mirrors.mirrors) == 'map' ? talos_registry_mirrors.mirrors : {};
         let endpoints = map(talos_registries.endpoints, [#.registry, { endpoints: [#.url], skipFallback: true }]);
-        sortBy(toPairs(fromPairs(concat(toPairs(caches), endpoints))), get(#, 0))}
-
-      # A RegistryMirrorConfig document per registry mirror, none with cluster.registry.enabled.
-      registry_mirror_documents: >-
-        ${map(cluster.registry.enabled == true ? [] : talos_common.registry_mirrors, string(fromPairs(concat([
+        cluster.registry.enabled == true ? [] : map(sortBy(toPairs(fromPairs(concat(toPairs(caches), endpoints))), get(#, 0)), string(fromPairs(concat([
           ['apiVersion', 'v1alpha1'],
           ['kind', 'RegistryMirrorConfig'],
           ['name', get(#, 0)],
@@ -769,7 +762,6 @@ terraform:
       registry_enabled: true
       registry_ca_cert: ${terraform_output('pki', 'cert')}
       registry_ca_key: ${terraform_output('pki', 'key')}
-      registry_mirrors: ${node_registry.extra_endpoints}
 
   - name: cluster
     path: cluster/talos

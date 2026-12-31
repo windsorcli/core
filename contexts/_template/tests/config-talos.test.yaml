@@ -319,7 +319,6 @@ cases:
             registry_enabled: true
             registry_ca_cert: FAKECERT
             registry_ca_key: FAKEKEY
-            registry_mirrors: {}
             registry_data_volume: true
       config:
         talos_common:

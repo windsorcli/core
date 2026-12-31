@@ -11,9 +11,11 @@ spec:
       labels:
         use-custom-ca: 'true'
   bindings:
+    - name: all_nodes
+      value: (x_k8s_list($client, 'v1', 'Node', '').items)
     # Port 5000 of the first control plane.
     - name: nodes
-      value: (x_k8s_list($client, 'v1', 'Node', '').items[?contains(keys(metadata.labels), 'node-role.kubernetes.io/control-plane')])
+      value: ($all_nodes[?contains(keys(metadata.labels), 'node-role.kubernetes.io/control-plane')])
     - name: registry
       value: (join('', [$nodes[0].status.addresses[?type == 'InternalIP'].address | [0], ':5000']))
     - name: crane
@@ -103,41 +105,56 @@ spec:
               status:
                 phase: Failed
                 (contains(containerStatuses[0].state.terminated.message || '', 'UNAUTHORIZED')): true
-    # No registry answers at a .invalid name, so only the mirror to the registry of the node has this image.
+    # Only the registry of the first control plane has this image, since no registry answers at a .invalid name.
     - name: pull-through-node-mirror-passes
       try:
+        # One pod on each node.
         - apply:
             resource:
-              apiVersion: v1
-              kind: Pod
+              apiVersion: batch/v1
+              kind: Job
               metadata:
                 name: pull
               spec:
-                automountServiceAccountToken: false
-                restartPolicy: Never
-                nodeSelector:
-                  node-role.kubernetes.io/control-plane: ''
-                tolerations:
-                  - operator: Exists
-                securityContext:
-                  runAsNonRoot: true
-                  runAsUser: 65532
-                  seccompProfile:
-                    type: RuntimeDefault
-                containers:
-                  - name: crane
-                    image: node-registry.invalid/e2e/push:test
-                    args: [version]
-                    imagePullPolicy: Always
+                completions: (length($all_nodes))
+                parallelism: (length($all_nodes))
+                backoffLimit: 0
+                activeDeadlineSeconds: 240
+                template:
+                  metadata:
+                    labels:
+                      app: pull
+                  spec:
+                    automountServiceAccountToken: false
+                    restartPolicy: Never
+                    affinity:
+                      podAntiAffinity:
+                        requiredDuringSchedulingIgnoredDuringExecution:
+                          - topologyKey: kubernetes.io/hostname
+                            labelSelector:
+                              matchLabels:
+                                app: pull
+                    tolerations:
+                      - operator: Exists
                     securityContext:
-                      allowPrivilegeEscalation: false
-                      capabilities:
-                        drop: [ALL]
+                      runAsNonRoot: true
+                      runAsUser: 65532
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: crane
+                        image: node-registry.invalid/e2e/push:test
+                        args: [version]
+                        imagePullPolicy: Always
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          capabilities:
+                            drop: [ALL]
         - assert:
             resource:
-              apiVersion: v1
-              kind: Pod
+              apiVersion: batch/v1
+              kind: Job
               metadata:
                 name: pull
               status:
-                phase: Succeeded
+                succeeded: (length($all_nodes))
