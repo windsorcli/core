@@ -46,5 +46,5 @@ ${domain}:53 {
 .:53 {
     reload
     loop
-    forward . 1.1.1.1 8.8.8.8
+    forward . ${upstream}
 }
