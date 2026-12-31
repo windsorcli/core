@@ -61,6 +61,8 @@ push() {
 
   floor=$(upgrade_floor)
   if [ -n "$floor" ]; then
+    [ -f "$METADATA" ] || fail "${METADATA} is missing, so the publish cannot set upgrade.from. Add the file."
+    ! grep -q '^upgrade:' "$METADATA" || fail "${METADATA} has an 'upgrade:' key, which the publish sets. Remove it."
     saved=$(mktemp)
     cp "$METADATA" "$saved"
     printf '\nupgrade:\n  from: ">=%s"\n' "$floor" >>"$METADATA"
