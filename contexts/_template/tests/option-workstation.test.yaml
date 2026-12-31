@@ -441,6 +441,9 @@ cases:
               kubelet:
                 extraArgs:
                   rotate-server-certificates: "true"
+              network:
+                nameservers:
+                  - 10.5.0.2
       terraform:
         - name: workstation
           path: workstation/incus
@@ -516,6 +519,28 @@ cases:
       terraform:
         - name: compute
           path: compute/incus
+
+  - name: incus without workstation DNS keeps the default node resolver
+    values:
+      platform: incus
+      workstation:
+        runtime: colima
+        services:
+          dns: false
+      dns: *default-dns
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+    terraformOutputs: *default-terraform-outputs
+    exclude:
+      config:
+        talos_common:
+          common_patch:
+            machine:
+              network:
+                nameservers:
+                  - 10.5.0.2
 
   # Edge: flux concurrency derived from cluster CPU on docker workstation (not clamped).
   - name: docker workstation derives flux concurrency from cpu/memory

@@ -18,11 +18,11 @@ output "compose_project" {
 }
 
 output "next_ip" {
-  description = "First IP for sequential node assignment. Fixed at host index var.node_start_offset (default 10); stable across registry add/remove because registries fill the reserved block [4, node_start_offset). Use as compute/incus start offset when attaching to this network."
+  description = "First IP for sequential node assignment. Fixed at host index var.node_start_offset (default 10); stable across registry add/remove because registries fill hosts 200..254. Use as compute/incus start offset when attaching to this network."
   value       = cidrhost(var.network_cidr, var.node_start_offset)
   precondition {
     condition     = length(local.registry_keys_sorted) <= local.registry_ip_capacity
-    error_message = "Too many registries (${length(local.registry_keys_sorted)}) for the reserved block of ${local.registry_ip_capacity} slots (hosts 4..${var.node_start_offset - 1}). Raise node_start_offset or drop registries."
+    error_message = "Too many registries (${length(local.registry_keys_sorted)}) for the reserved block of ${local.registry_ip_capacity} slots (hosts ${local.registry_ip_base}..254). Drop registries."
   }
 }
 
@@ -52,7 +52,7 @@ output "webhook_host" {
 }
 
 output "service_ips" {
-  description = "IPv4 addresses from network_cidr (sequential: dns=2, git=3, registries=4+)."
+  description = "IPv4 addresses from network_cidr (sequential: dns=2, git=3, registries=200..254)."
   value       = local.service_ips
 }
 
