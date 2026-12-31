@@ -1,15 +1,15 @@
 # =============================================================================
 # PR blueprint workflow
 # =============================================================================
-# Publishes ghcr.io/<owner>/<repo>:pr-<number> for a same-repo pull request and deletes it on close.
+# Publishes ghcr.io/<owner>/<repo>:pr-<number> for a same-repo pull request and deletes it after close.
 name: PR blueprint
 
 on:
   pull_request:
     types: [opened, reopened, synchronize]
-  # pull_request does not run for a closed pull request that has a merge conflict.
-  pull_request_target:
-    types: [closed]
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -78,20 +78,20 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
 
   cleanup:
-    name: Delete PR blueprint
-    if: github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.fork != true
+    name: Delete closed PR blueprints
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      pull-requests: read
     steps:
-      # pull_request_target checks out the default branch, never the pull request.
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Delete the pr-${{ github.event.pull_request.number }} blueprint
+      - name: Delete the blueprints of closed pull requests
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/delete-package-tag.sh "$OWNER" "$PACKAGE" "$TAG"
+        run: .github/scripts/delete-closed-pr-blueprints.sh "$OWNER" "$PACKAGE"
