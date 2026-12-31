@@ -858,8 +858,10 @@ jobs:
           claude_args: |
             --model claude-sonnet-5-6
             --max-turns 50
-            --allowedTools "Read,Grep,Glob,Edit(//tmp/diagnosis.md)"
-            --disallowedTools "WebSearch,WebFetch,Bash,Read(//proc/**)"
+            --permission-mode dontAsk
+            --tools "Read,Grep,Glob,Edit,Write"
+            --allowedTools "Read(//tmp/triage/**),Read(//tmp/bundle/**),Edit(//tmp/diagnosis.md)"
+            --disallowedTools "Read(./.git/**),Read(//proc/**)"
 
       # Runs even if the Claude step errored or hit its turn cap.
       - name: Collect diagnosis
