@@ -2,8 +2,8 @@
 # Writes the PR under review to pr-review/ in the workspace, as data for the
 # model: diff.patch (diffstat and patch against the merge base) and head/ (the
 # files at the PR head). Nothing in pr-review/ is run. A symlink in the PR
-# becomes a plain file that holds the link target. The diff uses the Git
-# attributes of the base branch.
+# becomes a plain file that holds the link target. The diff and the files use
+# the Git attributes of the base branch.
 #
 # Outputs head_sha. When EVENT_HEAD_SHA is set and is not the live PR head,
 # writes nothing and leaves head_sha empty. With COMMENTED_AT set, accepts only
@@ -46,6 +46,6 @@ git --attr-source="$BASE_SHA" diff --no-color --no-ext-diff --no-textconv --stat
 INDEX="$(mktemp -d)/index"
 GIT_INDEX_FILE="$INDEX" git read-tree "$HEAD_SHA"
 GIT_INDEX_FILE="$INDEX" GIT_LFS_SKIP_SMUDGE=1 \
-  git -c core.symlinks=false checkout-index --all --prefix="$OUT/head/"
+  git --attr-source="$BASE_SHA" -c core.symlinks=false checkout-index --all --prefix="$OUT/head/"
 
 echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
