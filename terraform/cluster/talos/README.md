@@ -58,11 +58,15 @@ cluster:
 
 ## Node registry
 
-`cluster.registry.enabled: true` in `values.yaml` runs a [Zot](https://zotregistry.dev) registry on port 5000 of each control plane, as a static pod with a certificate from the `pki` CA. Every node trusts these registries. Each control plane has its own copy of the data, in `/var/lib/windsor/registry/data`.
+`cluster.registry.enabled: true` in `values.yaml` runs a [Zot](https://zotregistry.dev) registry on port 5000 of each control plane, as a static pod with a certificate from the `pki` CA. Every node trusts these registries. Each control plane has its own copy of the data, in `/var/lib/windsor/registry/data` unless `registry_data_volume` is set.
 
 Any machine that reaches port 5000 can pull without a login. A push needs the user `windsor` and the `registry_password` output of this module. The nodes hold only the bcrypt hash of the password.
 
+With `registry_data_volume`, each control plane keeps the data on its own 10 GB volume, `windsor-registry`, so a full registry cannot fill the disk that etcd uses. The facet sets it outside platform `docker`. Talos creates the volume when it installs the node, and limits `EPHEMERAL` to leave room for it. A node installed without the volume does not start the registry. To change the size, patch the `UserVolumeConfig` named `windsor-registry` and the `maxSize` of the `EPHEMERAL` `VolumeConfig` in `cluster.controlplanes.config_patches`.
+
 The registry configuration is in `machine.files`, so Talos restarts a control plane when it changes. Turning the setting on or off for a running cluster restarts every control plane. The first one restarts alone, but the others can restart at the same time. A cluster with three control planes can then lose etcd quorum, and the cluster API is unavailable until one of them is back. With a single control plane, the API is unavailable during its restart. Change the setting in a maintenance window. Workers do not restart. Turning the setting off leaves the data on the disk.
+
+Outside platform `docker`, the setting also turns on the [Talos image cache](https://www.talos.dev/latest/talos-guides/configuration/image-cache/) on every node, on a 2 GB `IMAGECACHE` partition of the system disk. Talos creates the partition when it installs the node, so turn the setting on before the first install. An installed node has no free space for it: its `IMAGECACHE` volume reports `failed` and the node runs without a cache. To change the size, add a `VolumeConfig` document named `IMAGECACHE` to `cluster.controlplanes.config_patches` and `cluster.workers.config_patches`.
 
 The setting is not supported on Hyper-V, where the machine configuration usually reaches a node before this module runs.
 
@@ -133,6 +137,7 @@ The setting is not supported on Hyper-V, where the machine configuration usually
 | <a name="input_powercycle_reboot"></a> [powercycle\_reboot](#input\_powercycle\_reboot) | Use a full ACPI power-cycle reboot instead of kexec during the node upgrade. | `bool` | `false` | no |
 | <a name="input_registry_ca_cert"></a> [registry\_ca\_cert](#input\_registry\_ca\_cert) | PEM-encoded CA certificate chain that signs the registry certificates. Required with registry\_enabled. | `string` | `""` | no |
 | <a name="input_registry_ca_key"></a> [registry\_ca\_key](#input\_registry\_ca\_key) | PEM-encoded private key of registry\_ca\_cert. Required with registry\_enabled. | `string` | `""` | no |
+| <a name="input_registry_data_volume"></a> [registry\_data\_volume](#input\_registry\_data\_volume) | Keep the registry data on a 10 GB volume of each control plane's system disk. Talos creates it when it installs the node. Needs registry\_enabled and a node that is not a container. | `bool` | `false` | no |
 | <a name="input_registry_enabled"></a> [registry\_enabled](#input\_registry\_enabled) | Run a registry on port 5000 of each control plane and make every node trust it. A change restarts each control plane. | `bool` | `false` | no |
 | <a name="input_registry_image"></a> [registry\_image](#input\_registry\_image) | Image of the registry on the control planes. | `string` | `"ghcr.io/project-zot/zot-minimal:v2.1.24@sha256:a28ce4b659c680e367de58595122805028b6d73b5487fb48c7219b46f6a82430"` | no |
 | <a name="input_skip_machine_config_apply"></a> [skip\_machine\_config\_apply](#input\_skip\_machine\_config\_apply) | Skip talos\_machine\_configuration\_apply because the machineconfig reached the nodes out of band (hyperv CIDATA). Null (default) infers it from machine\_secrets being supplied. | `bool` | `null` | no |

@@ -180,6 +180,14 @@ locals {
   registry_config_dir    = "/var/lib/windsor/registry/config"
   registry_controlplanes = var.registry_enabled ? var.controlplanes : []
 
+  registry_data_dir = var.registry_data_volume ? "/var/mnt/windsor-registry" : "/var/lib/windsor/registry/data"
+
+  # A 10 GB volume for the registry data, which EPHEMERAL leaves free.
+  registry_volume_docs = var.registry_data_volume ? [
+    yamlencode({ apiVersion = "v1alpha1", kind = "VolumeConfig", name = "EPHEMERAL", provisioning = { maxSize = "-10GB", grow = true } }),
+    yamlencode({ apiVersion = "v1alpha1", kind = "UserVolumeConfig", name = "windsor-registry", provisioning = { diskSelector = { match = "system_disk" }, minSize = "9GB", maxSize = "10GB" } }),
+  ] : []
+
   # Certificate names of each control plane: loopback and the node's own addresses.
   registry_hosts = [for i, cp in local.registry_controlplanes : distinct(compact([
     "127.0.0.1", cp.node, regex("^(?:[a-z]+://)?([^:/]+)", local.controlplanes[i].endpoint)[0],
@@ -239,7 +247,8 @@ locals {
       # A hostPath type fails, because the kubelet container does not mount /var/lib/windsor.
       volumes = [
         { name = "config", hostPath = { path = local.registry_config_dir } },
-        { name = "data", hostPath = { path = "/var/lib/windsor/registry/data" } },
+        # type Directory keeps the pod from starting when the data volume is absent.
+        { name = "data", hostPath = merge({ path = local.registry_data_dir }, var.registry_data_volume ? { type = "Directory" } : {}) },
       ]
     }
   }
@@ -263,7 +272,7 @@ locals {
   }) }
 
   controlplane_registry_patches = [for i, cp in var.controlplanes :
-    var.registry_enabled ? concat([local.registry_machine_patches[i]], values(local.registry_trust_docs)) : []
+    var.registry_enabled ? concat([local.registry_machine_patches[i]], values(local.registry_trust_docs), local.registry_volume_docs) : []
   ]
   worker_registry_patches = [for h in local.registry_trust_hosts : local.registry_trust_docs[h]]
 }

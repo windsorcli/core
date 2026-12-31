@@ -319,6 +319,23 @@ cases:
             registry_enabled: true
             registry_ca_cert: FAKECERT
             registry_ca_key: FAKEKEY
+            registry_data_volume: true
+      config:
+        talos_common:
+          common_patch:
+            machine:
+              features:
+                imageCache:
+                  localEnabled: true
+          image_cache_documents:
+            - |-
+              apiVersion: v1alpha1
+              kind: VolumeConfig
+              name: IMAGECACHE
+              provisioning:
+                  minSize: 2GB
+                  maxSize: 2GB
+                  grow: true
 
   - name: cluster.registry on an incus workstation passes the pki CA
     values:
@@ -365,6 +382,13 @@ cases:
     exclude:
       terraform:
         - name: cluster
+      config:
+        talos_common:
+          common_patch:
+            machine:
+              features:
+                imageCache:
+                  localEnabled: true
 
   - name: oidc public_ca skips the oidc-ca-file for an explicit issuer
     values:
