@@ -147,10 +147,12 @@ config:
         machine:
           kubelet:
             extraArgs: ${talos_common.cert_rotation.kubelet_extra_args}
-      # common_patch plus the registry mirror, registry auth and trusted roots documents, as one multi-document string.
+      # The IMAGECACHE VolumeConfig, set by the node registry block.
+      image_cache_documents: []
+      # common_patch plus the registry mirror, registry auth, trusted roots and image cache documents, as one string.
       # toJSON defers the string until apply when registry_auth_documents holds a secret() reference.
       common_config_patches: >-
-        ${join(concat([string(talos_common.common_patch)], talos_common.registry_mirror_documents, get(fromJSON(toJSON([talos_common.registry_auth_documents])), 0), talos_common.trusted_roots_documents), "\n---\n")}
+        ${join(concat([string(talos_common.common_patch)], talos_common.registry_mirror_documents, get(fromJSON(toJSON([talos_common.registry_auth_documents])), 0), talos_common.trusted_roots_documents, talos_common.image_cache_documents), "\n---\n")}
 
       # Talos Image Factory extensions per storage driver.
       csi_extensions:
@@ -245,6 +247,25 @@ config:
               name: none
           proxy:
             disabled: true
+
+  # The node registry turns on the Talos image cache, on a 4 GB partition of the system disk.
+  - name: talos_common
+    when: cluster.registry.enabled == true && platform != 'docker'
+    value:
+      common_patch:
+        machine:
+          features:
+            imageCache:
+              localEnabled: true
+      image_cache_documents:
+        - |-
+          apiVersion: v1alpha1
+          kind: VolumeConfig
+          name: IMAGECACHE
+          provisioning:
+              minSize: 4GB
+              maxSize: 4GB
+              grow: true
 
   # NTP servers on every platform, in place of Talos's default time.cloudflare.com.
   - name: talos_common
