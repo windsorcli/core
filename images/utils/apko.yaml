@@ -12,6 +12,7 @@ contents:
     - busybox
     - kubectl-1.37
     - kubectl-1.37-default
+    - helm-4
     - curl
     - jq
     - yq
