@@ -82,6 +82,9 @@ locals {
   # Corefile forward: localhost mode = gateway:8053, else loadbalancer_start_ip
   dns_forward_target = coalesce(var.dns_forward_target, local.use_localhost_networking ? "${local.gateway}:8053" : local.loadbalancer_start_ip)
 
+  # Docker Desktop nodes resolve public names through this zone.
+  corefile_upstream = local.use_localhost_networking ? "/etc/resolv.conf" : "1.1.1.1 8.8.8.8"
+
   # Corefile hosts: only rendered in advanced-networking mode (CIDR-derived IPs); localhost
   # mode answers the whole zone via a wildcard template instead (see Corefile.tpl).
   corefile_host_entries = concat(
@@ -96,6 +99,7 @@ locals {
     use_localhost_networking = local.use_localhost_networking
     host_answer_port         = local.dns_host_answer_port
     extra_domain_names       = local.extra_domain_names
+    upstream                 = local.corefile_upstream
   }) : ""
 }
 
