@@ -56,6 +56,16 @@ cluster:
         storage_devices: [/dev/disk/by-id/nvme-Samsung_SSD_990_PRO_S7DNNJ0X000000]
 ```
 
+## Node registry
+
+`cluster.registry.enabled: true` in `values.yaml` runs a [Zot](https://zotregistry.dev) registry on port 5000 of each control plane, as a static pod with a certificate from the `pki` CA. Every node trusts these registries. Each control plane has its own copy of the data, in `/var/lib/windsor/registry/data`.
+
+Any machine that reaches port 5000 can pull without a login. A push needs the user `windsor` and the `registry_password` output of this module. The nodes hold only the bcrypt hash of the password.
+
+The registry configuration is in `machine.files`, so Talos restarts a control plane when it changes. Turning the setting on or off for a running cluster restarts every control plane. The first one restarts alone, but the others can restart at the same time. A cluster with three control planes can then lose etcd quorum, and the cluster API is unavailable until one of them is back. With a single control plane, the API is unavailable during its restart. Change the setting in a maintenance window. Workers do not restart. Turning the setting off leaves the data on the disk.
+
+The setting is not supported on Hyper-V, where the machine configuration usually reaches a node before this module runs.
+
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 
@@ -63,15 +73,19 @@ cluster:
 |------|---------|
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.12.2 |
 | <a name="requirement_local"></a> [local](#requirement\_local) | 2.9.1 |
+| <a name="requirement_random"></a> [random](#requirement\_random) | 3.9.1 |
 | <a name="requirement_talos"></a> [talos](#requirement\_talos) | 0.11.0 |
+| <a name="requirement_tls"></a> [tls](#requirement\_tls) | 4.4.2 |
 
 ## Providers
 
 | Name | Version |
 |------|---------|
 | <a name="provider_local"></a> [local](#provider\_local) | 2.9.1 |
+| <a name="provider_random"></a> [random](#provider\_random) | 3.9.1 |
 | <a name="provider_talos"></a> [talos](#provider\_talos) | 0.11.0 |
 | <a name="provider_terraform"></a> [terraform](#provider\_terraform) | n/a |
+| <a name="provider_tls"></a> [tls](#provider\_tls) | 4.4.2 |
 
 ## Modules
 
@@ -86,6 +100,7 @@ cluster:
 | Name | Type |
 |------|------|
 | [local_sensitive_file.talosconfig](https://registry.terraform.io/providers/hashicorp/local/2.9.1/docs/resources/sensitive_file) | resource |
+| [random_password.registry](https://registry.terraform.io/providers/hashicorp/random/3.9.1/docs/resources/password) | resource |
 | [talos_image_factory_schematic.overlay](https://registry.terraform.io/providers/siderolabs/talos/0.11.0/docs/resources/image_factory_schematic) | resource |
 | [talos_machine_secrets.this](https://registry.terraform.io/providers/siderolabs/talos/0.11.0/docs/resources/machine_secrets) | resource |
 | [terraform_data.apiserver_ready](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
@@ -94,6 +109,9 @@ cluster:
 | [terraform_data.upgrade_bootstrap](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
 | [terraform_data.upgrade_controlplane](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
 | [terraform_data.upgrade_worker](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
+| [tls_cert_request.registry](https://registry.terraform.io/providers/hashicorp/tls/4.4.2/docs/resources/cert_request) | resource |
+| [tls_locally_signed_cert.registry](https://registry.terraform.io/providers/hashicorp/tls/4.4.2/docs/resources/locally_signed_cert) | resource |
+| [tls_private_key.registry](https://registry.terraform.io/providers/hashicorp/tls/4.4.2/docs/resources/private_key) | resource |
 | [talos_client_configuration.this](https://registry.terraform.io/providers/siderolabs/talos/0.11.0/docs/data-sources/client_configuration) | data source |
 
 ## Inputs
@@ -113,6 +131,10 @@ cluster:
 | <a name="input_machine_secrets"></a> [machine\_secrets](#input\_machine\_secrets) | Pre-generated Talos machine\_secrets (output of an upstream cluster/talos-secrets module). When null (default), cluster/talos generates its own. Must be supplied together with client\_configuration. | `any` | `null` | no |
 | <a name="input_platform"></a> [platform](#input\_platform) | Talos platform of the nodes, which picks the Image Factory installer for a node without install\_image or overlay. | `string` | `"metal"` | no |
 | <a name="input_powercycle_reboot"></a> [powercycle\_reboot](#input\_powercycle\_reboot) | Use a full ACPI power-cycle reboot instead of kexec during the node upgrade. | `bool` | `false` | no |
+| <a name="input_registry_ca_cert"></a> [registry\_ca\_cert](#input\_registry\_ca\_cert) | PEM-encoded CA certificate chain that signs the registry certificates. Required with registry\_enabled. | `string` | `""` | no |
+| <a name="input_registry_ca_key"></a> [registry\_ca\_key](#input\_registry\_ca\_key) | PEM-encoded private key of registry\_ca\_cert. Required with registry\_enabled. | `string` | `""` | no |
+| <a name="input_registry_enabled"></a> [registry\_enabled](#input\_registry\_enabled) | Run a registry on port 5000 of each control plane and make every node trust it. A change restarts each control plane. | `bool` | `false` | no |
+| <a name="input_registry_image"></a> [registry\_image](#input\_registry\_image) | Image of the registry on the control planes. | `string` | `"ghcr.io/project-zot/zot-minimal:v2.1.24@sha256:a28ce4b659c680e367de58595122805028b6d73b5487fb48c7219b46f6a82430"` | no |
 | <a name="input_skip_machine_config_apply"></a> [skip\_machine\_config\_apply](#input\_skip\_machine\_config\_apply) | Skip talos\_machine\_configuration\_apply because the machineconfig reached the nodes out of band (hyperv CIDATA). Null (default) infers it from machine\_secrets being supplied. | `bool` | `null` | no |
 | <a name="input_talos_node_image"></a> [talos\_node\_image](#input\_talos\_node\_image) | Literal Talos node image reference used to pin the image for mirror hydration. | `string` | `"ghcr.io/siderolabs/talos:v1.14.7"` | no |
 | <a name="input_talos_schematic_id"></a> [talos\_schematic\_id](#input\_talos\_schematic\_id) | Image Factory schematic ID of the platform installer. Null uses the stock schematic with no extensions. | `string` | `null` | no |
@@ -128,5 +150,7 @@ cluster:
 
 ## Outputs
 
-No outputs.
+| Name | Description |
+|------|-------------|
+| <a name="output_registry_password"></a> [registry\_password](#output\_registry\_password) | Password of the windsor user, which can push to the registry on the control planes. Null without registry\_enabled. |
 <!-- END_TF_DOCS -->

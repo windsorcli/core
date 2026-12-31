@@ -1097,3 +1097,139 @@ run "bootstrap_manifests_without_node_upgrades" {
     error_message = "upgrade_nodes false must not disable the bootstrap manifest sync"
   }
 }
+
+# Verifies that no node changes and no secret is made without registry_enabled
+run "registry_off_by_default" {
+  command = plan
+
+  variables {
+    controlplanes = [{ node = "10.0.0.10" }]
+    workers       = [{ node = "10.0.0.20" }]
+  }
+
+  assert {
+    condition     = length(local.controlplane_config_patches[0]) == 0 && length(local.worker_config_patches[0]) == 0
+    error_message = "The registry should add no config patch when it is off"
+  }
+  assert {
+    condition     = length(random_password.registry) + length(tls_private_key.registry) + length(tls_locally_signed_cert.registry) == 0
+    error_message = "The registry should create no password or certificate when it is off"
+  }
+  assert {
+    condition     = output.registry_password == null
+    error_message = "registry_password should be null when the registry is off"
+  }
+}
+
+# Verifies the static pod, its files, and the trust documents of each node. The values are invented.
+run "registry_on_each_controlplane" {
+  command = plan
+
+  override_resource {
+    target          = random_password.registry
+    override_during = plan
+    values          = { result = "invented-password", bcrypt_hash = "invented-hash" }
+  }
+  override_resource {
+    target          = tls_private_key.registry
+    override_during = plan
+    values          = { private_key_pem = "leaf\n" }
+  }
+  override_resource {
+    target          = tls_cert_request.registry
+    override_during = plan
+    values          = { cert_request_pem = "invented-request\n" }
+  }
+  override_resource {
+    target          = tls_locally_signed_cert.registry
+    override_during = plan
+    values          = { cert_pem = "invented-serving-cert\n" }
+  }
+
+  variables {
+    cluster_endpoint = "https://api.example.com:6443"
+    registry_enabled = true
+    registry_ca_cert = "invented-ca-cert\n"
+    registry_ca_key  = "invented-ca-key\n"
+    controlplanes = [
+      { hostname = "cp1", node = "10.0.0.10", endpoint = "203.0.113.10:50000" },
+      { hostname = "cp2", node = "10.0.0.11" },
+    ]
+    workers = [
+      { hostname = "w1", node = "10.0.0.20" },
+      { hostname = "w2", node = "10.0.0.21", config_patches = "machine: {}\n" },
+    ]
+    machine_configurations = {
+      cp2 = "machine:\n  type: controlplane\n"
+      w2  = "machine:\n  type: worker\n"
+    }
+  }
+
+  assert {
+    condition     = toset(tls_cert_request.registry[0].ip_addresses) == toset(["127.0.0.1", "10.0.0.10", "203.0.113.10"]) && toset(tls_cert_request.registry[1].ip_addresses) == toset(["127.0.0.1", "10.0.0.11"])
+    error_message = "Each certificate should name loopback and its own node's addresses"
+  }
+  assert {
+    condition     = length(tls_cert_request.registry[0].dns_names) == 0
+    error_message = "No certificate should name the cluster endpoint host"
+  }
+  assert {
+    condition = { for f in yamldecode(local.controlplane_config_patches[0][0]).machine.files : f.path => f.content if !endswith(f.path, ".json") } == {
+      "/var/lib/windsor/registry/config/htpasswd" = "windsor:${random_password.registry[0].bcrypt_hash}\n"
+      "/var/lib/windsor/registry/config/tls.crt"  = "invented-serving-cert\ninvented-ca-cert\n"
+      "/var/lib/windsor/registry/config/tls.key"  = tls_private_key.registry[0].private_key_pem
+    }
+    error_message = "A control plane should get the password hash, the certificate chain, and the serving key"
+  }
+  assert {
+    condition     = alltrue([for f in yamldecode(local.controlplane_config_patches[0][0]).machine.files : f.permissions == 384])
+    error_message = "Only root should read the registry files"
+  }
+  assert {
+    condition     = !anytrue([for p in flatten([local.controlplane_apply_patches, local.worker_apply_patches]) : strcontains(p, "invented-password") || strcontains(p, "invented-ca-key")])
+    error_message = "The password and the CA key must not reach a node"
+  }
+  assert {
+    condition = jsondecode(local.registry_zot_config).http.accessControl.repositories == {
+      "**" = { anonymousPolicy = ["read"], policies = [{ users = ["windsor"], actions = ["read", "create", "update", "delete"] }] }
+    }
+    error_message = "A client without a login should only read"
+  }
+  assert {
+    condition     = yamldecode(local.controlplane_config_patches[0][0]).machine.pods[0].spec.hostNetwork && yamldecode(local.controlplane_config_patches[0][0]).machine.pods[0].spec.containers[0].image == var.registry_image
+    error_message = "A control plane should run the registry image on the host network"
+  }
+  assert {
+    condition     = [for p in slice(local.controlplane_config_patches[0], 1, 5) : yamldecode(p).name] == ["10.0.0.10:5000", "10.0.0.11:5000", "127.0.0.1:5000", "203.0.113.10:5000"]
+    error_message = "A control plane should trust each registry and its own at loopback"
+  }
+  assert {
+    condition     = [for p in local.worker_config_patches[0] : yamldecode(p)] == [for h in ["10.0.0.10", "203.0.113.10", "10.0.0.11"] : { apiVersion = "v1alpha1", kind = "RegistryTLSConfig", name = "${h}:5000", ca = "invented-ca-cert\n" }]
+    error_message = "A worker should trust each control plane's registry and run none"
+  }
+  assert {
+    condition     = local.controlplane_apply_patches[1][0] == local.registry_machine_patches[1] && length(local.controlplane_apply_patches[1]) == 5
+    error_message = "A control plane with a pre-rendered configuration should still get the registry"
+  }
+  assert {
+    condition     = length(local.worker_apply_patches[1]) == 4 && local.worker_apply_patches[1][3] == var.workers[1].config_patches
+    error_message = "A worker with a pre-rendered configuration should trust the registries and keep its own patches last"
+  }
+  assert {
+    condition     = output.registry_password == random_password.registry[0].result
+    error_message = "registry_password should be the generated password"
+  }
+}
+
+# Verifies that the registry is rejected when another module delivers the machine configuration
+run "registry_rejects_skipped_config_apply" {
+  command = plan
+
+  variables {
+    registry_enabled          = true
+    skip_machine_config_apply = true
+    controlplanes             = [{ node = "10.0.0.10" }]
+  }
+
+  expect_failures = [random_password.registry]
+}

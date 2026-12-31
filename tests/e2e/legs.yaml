@@ -21,6 +21,7 @@ monk:
   - addon-object-store
   - addon-security
   - option-demo
+  - node-registry
 brodie:
   - option-cni
   - addon-private-dns

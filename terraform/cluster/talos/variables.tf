@@ -301,3 +301,29 @@ variable "volume_quota" {
   type        = bool
   default     = false
 }
+
+variable "registry_enabled" {
+  description = "Run a registry on port 5000 of each control plane and make every node trust it. A change restarts each control plane."
+  type        = bool
+  default     = false
+}
+
+variable "registry_ca_cert" {
+  description = "PEM-encoded CA certificate chain that signs the registry certificates. Required with registry_enabled."
+  type        = string
+  default     = ""
+}
+
+variable "registry_ca_key" {
+  description = "PEM-encoded private key of registry_ca_cert. Required with registry_enabled."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "registry_image" {
+  description = "Image of the registry on the control planes."
+  type        = string
+  # artifact: type=image name=ghcr.io/project-zot/zot-minimal
+  default = "ghcr.io/project-zot/zot-minimal:v2.1.24@sha256:a28ce4b659c680e367de58595122805028b6d73b5487fb48c7219b46f6a82430"
+}

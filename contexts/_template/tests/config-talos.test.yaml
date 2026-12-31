@@ -287,6 +287,85 @@ cases:
           inputs:
             controlplane_config_patches: "cluster:\n  apiServer:\n    extraArgs:\n      oidc-ca-file: /etc/kubernetes/oidc-ca.crt\n      oidc-client-id: kubernetes\n      oidc-groups-claim: groups\n      oidc-issuer-url: https://keycloak.example.com/realms/windsor\n      oidc-username-claim: sub\n    extraVolumes:\n    - hostPath: /var/kubernetes/oidc-ca.crt\n      mountPath: /etc/kubernetes/oidc-ca.crt\n      readonly: true\n  controllerManager:\n    extraArgs:\n      leader-elect: \"false\"\n  etcd:\n    extraArgs:\n      auto-compaction-mode: revision\n      auto-compaction-retention: \"1000\"\n      max-snapshots: \"3\"\n      max-wals: \"3\"\n  scheduler:\n    extraArgs:\n      leader-elect: \"false\"\n---\nmachine:\n  files:\n  - op: create\n    path: /var/kubernetes/oidc-ca.crt\n    permissions: 420\n    content: |\n      \n        -----BEGIN CERTIFICATE-----\n        FAKECERT\n        -----END CERTIFICATE-----"
 
+  # The pki terraform outputs hold an invented CA.
+  - name: cluster.registry passes the pki CA to the cluster stack
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        registry:
+          enabled: true
+    terraformOutputs: &node-registry-outputs
+      pki:
+        cert: FAKECERT
+        key: FAKEKEY
+      compute:
+        controlplanes:
+          - endpoint: 10.5.0.10:50000
+            node: 10.5.0.10
+            hostname: controlplane-1
+        workers: []
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          dependsOn:
+            - pki
+          inputs: &node-registry-inputs
+            cluster_name: talos
+            registry_enabled: true
+            registry_ca_cert: FAKECERT
+            registry_ca_key: FAKEKEY
+
+  - name: cluster.registry on an incus workstation passes the pki CA
+    values:
+      platform: incus
+      workstation:
+        enabled: true
+        runtime: colima
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *registry-cluster
+        registry:
+          enabled: true
+    terraformOutputs: *node-registry-outputs
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          inputs: *node-registry-inputs
+
+  - name: cluster.registry fails on hyperv
+    values:
+      platform: hyperv
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *registry-cluster
+        registry:
+          enabled: true
+    expectError: true
+
+  - name: cluster.registry adds no cluster stack without a provisioned cluster
+    values:
+      platform: docker
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *registry-cluster
+        registry:
+          enabled: true
+    exclude:
+      terraform:
+        - name: cluster
+
   - name: oidc public_ca skips the oidc-ca-file for an explicit issuer
     values:
       platform: metal

@@ -1565,6 +1565,16 @@ properties:
             deprecated: true
             description: Deprecated. Use storage.driver. Fallback when that is unset.
         additionalProperties: false
+      registry:
+        type: object
+        properties:
+          enabled:
+            type: boolean
+            default: false
+            description: >
+              Run a container registry on port 5000 of each control plane, with a certificate from the pki CA. Talos only,
+              except on Hyper-V. A pull needs no login. A change restarts each control plane and can interrupt the cluster API.
+        additionalProperties: false
       cni:
         type: object
         properties:
