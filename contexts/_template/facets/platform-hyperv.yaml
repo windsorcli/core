@@ -51,6 +51,7 @@ config:
       #   -d $'customization:\n  extraKernelArgs:\n    - talos.platform=nocloud\n  systemExtensions:\n    officialExtensions:\n      - siderolabs/hyperv-guest-agent\n' \
       #   https://factory.talos.dev/schematics
       talos_schematic_id: "a1f179c391c4f2dafe593c0a3d3fe95ce74e526c6e2e3120d46f230a2d24907b"
+      install_image: "${'factory.talos.dev/installer/a1f179c391c4f2dafe593c0a3d3fe95ce74e526c6e2e3120d46f230a2d24907b:v' + talos.talos_version}"
       image_destination: "${(hyperv.base_dir ?? 'C:/hyperv') + '/images/talos-' + talos.talos_version + '-metal-amd64' + ((id ?? '') != '' ? '-' + id : '') + '.iso'}"
       image_url: "${'https://factory.talos.dev/image/a1f179c391c4f2dafe593c0a3d3fe95ce74e526c6e2e3120d46f230a2d24907b/v' + talos.talos_version + '/metal-amd64.iso'}"
       dhcp: ${network.dhcp == true && hyperv_effective.nat != true}
@@ -274,13 +275,14 @@ config:
           ]))
         )}
 
-  # The installer image from the same schematic, so hv_kvp_daemon survives the boot from disk.
+  # Installs and upgrades keep hyperv-guest-agent and the nocloud platform.
   - name: talos_common
     value:
+      talos_platform: nocloud
       common_patch:
         machine:
           install:
-            image: "${'factory.talos.dev/installer/' + hyperv_effective.talos_schematic_id + ':v' + talos.talos_version}"
+            image: ${hyperv_effective.install_image}
 
   # In NAT mode, the bench IP is added to the Talos and apiserver certSANs.
   - name: talos_common
@@ -317,26 +319,28 @@ config:
         }
 
   # Compute's nodes, else the NAT endpoints, else declared nodes unless DHCP.
-  # Reduced to the node and endpoint fields.
+  # Reduced to the node and endpoint fields. VM nodes add hyperv-guest-agent to their schematics.
   - name: talos_node_targets
     value:
       controlplanes: >-
-        ${map(
+        ${map(map(
           len(terraform_output("compute", "controlplanes") ?? []) > 0
             ? terraform_output("compute", "controlplanes")
             : (hyperv_effective.nat == true ? hyperv_controlplanes.for_cluster
               : (hyperv_effective.dhcp ? [] : filter(cluster_node_entries.controlplanes, # != null))),
-          fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint")))}
+          fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint"))),
+          fromPairs(concat(toPairs(#), [['extensions', ['siderolabs/hyperv-guest-agent']]])))}
       # Metal workers keep their install_image, overlay and platform.
       workers: >-
         ${concat(
-          map(
+          map(map(
             len(terraform_output("compute", "workers") ?? []) > 0
               ? terraform_output("compute", "workers")
               : (hyperv_effective.nat == true ? hyperv_workers.for_cluster
                 : (hyperv_effective.dhcp ? []
                   : ((cluster.workers.count ?? 0) > 0 ? filter(cluster_node_entries.workers, # != null) : []))),
             fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint"))),
+            fromPairs(concat(toPairs(#), [['extensions', ['siderolabs/hyperv-guest-agent']]]))),
           map(metal_workers.entries, fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint" || get(#, 0) == "install_image" || get(#, 0) == "overlay" || get(#, 0) == "platform"))))}
 
 # Terraform
@@ -410,24 +414,27 @@ terraform:
       volume_quota: "${talos_common.csi_local_volume_quota}"
       upgrade_nodes: ${len(talos_common.extensions ?? []) == 0}
       # The bench IP endpoints in NAT mode. Otherwise compute's nodes, else declared nodes unless DHCP.
+      # A VM without its own install_image upgrades to the Hyper-V installer.
       controlplanes: >-
-        ${map(
+        ${map(map(
           hyperv_effective.nat == true ? hyperv_controlplanes.for_cluster
             : (len(terraform_output("compute", "controlplanes") ?? []) > 0 ? terraform_output("compute", "controlplanes")
               : (hyperv_effective.dhcp ? [] : filter(cluster_node_entries.controlplanes, # != null))),
           let n = #; let x = #index < len(talos_node_devices.controlplane_patches) ? talos_node_devices.controlplane_patches[#index] : '';
           x == '' ? n : fromPairs(concat(filter(toPairs(n), get(#, 0) != 'config_patches'),
-            [['config_patches', join(filter([get(n, 'config_patches') ?? '', x], # != ''), '\n---\n')]])))}
+            [['config_patches', join(filter([get(n, 'config_patches') ?? '', x], # != ''), '\n---\n')]]))),
+          fromPairs(concat([['install_image', hyperv_effective.install_image]], toPairs(#))))}
       # The VM workers, then the metal workers.
       workers: >-
         ${concat(
-          map(
+          map(map(
             hyperv_effective.nat == true ? hyperv_workers.for_cluster
               : (len(terraform_output("compute", "workers") ?? []) > 0 ? terraform_output("compute", "workers")
                 : (hyperv_effective.dhcp ? [] : ((cluster.workers.count ?? 0) > 0 ? filter(cluster_node_entries.workers, # != null) : []))),
             let n = #; let x = #index < len(metal_workers.vm_extra) ? metal_workers.vm_extra[#index] : '';
             x == '' ? n : fromPairs(concat(filter(toPairs(n), get(#, 0) != 'config_patches'),
               [['config_patches', join(filter([get(n, 'config_patches') ?? '', x], # != ''), '\n---\n')]]))),
+            fromPairs(concat([['install_image', hyperv_effective.install_image]], toPairs(#)))),
           metal_workers.entries)}
       common_config_patches: ${talos_common.common_config_patches}
       controlplane_config_patches: ${talos_common.controlplane_config_patches}
