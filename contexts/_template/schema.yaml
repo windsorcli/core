@@ -187,6 +187,12 @@ $defs:
         image:
           type: string
           description: Node image. Overrides pool-level image when set.
+        arch:
+          type: string
+          enum:
+            - amd64
+            - arm64
+          description: CPU architecture of this node. Overrides the pool's arch. It does not change the image a platform provisions.
         board:
           $ref: '#/$defs/talosBoard'
           description: Single-board computer this node runs on, on platform metal, as a Talos Image Factory overlay name such as rpi_5. Overrides the pool's board for this node.
@@ -337,6 +343,14 @@ $defs:
     image:
       type: string
       description: Node image for this pool. Per-node image overrides when set.
+    arch:
+      type: string
+      enum:
+        - amd64
+        - arm64
+      description: >-
+        CPU architecture of the pool's nodes. Unset is arm64 for a node with a board, proxmox.arch on Proxmox,
+        workstation.arch on a local workstation, else amd64. It does not change the image a platform provisions.
     board:
       $ref: '#/$defs/talosBoard'
       description: >-
@@ -2232,7 +2246,7 @@ properties:
         enum:
           - amd64
           - arm64
-        description: CPU architecture for Incus Talos images (host arch when workstation enabled; target arch for server deployments). Used by talos.incus_image.
+        description: CPU architecture of the local workstation, read only with workstation.runtime. Remote clusters set arch on cluster.controlplanes and cluster.workers.
       address:
         type: string
         anyOf:
