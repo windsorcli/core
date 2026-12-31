@@ -39,7 +39,7 @@ packages:
   - name: mikefarah/yq@v4.54.3
   - name: chainguard-dev/apko
     version: v1.5.26 # renovate: depType=group:apko
-  - name: bridgecrewio/checkov@3.4.15
+  - name: bridgecrewio/checkov@3.4.16
   - name: kubernetes-sigs/krew@v0.5.0
   - name: Azure/kubelogin@v0.2.23
   - name: twistedpair/google-cloud-sdk@562.0.0
