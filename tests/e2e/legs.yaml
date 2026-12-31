@@ -31,5 +31,6 @@ virt:
   - option-cni
   - addon-private-dns
   - addon-virtualization
-butcher:
-  - option-cni-flannel
+airgap:
+  - option-cni
+  - node-registry

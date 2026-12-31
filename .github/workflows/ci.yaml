@@ -354,7 +354,7 @@ jobs:
   # chart and image pulled from a workstation registry.
   # Each leg is a checked-in context under contexts/<name>/values.yaml:
   # monk (fresh, identity, mqtt, lean),
-  # brodie (upgrade), butcher (registry, flannel and envoy),
+  # brodie (upgrade), airgap (registry, node registry and envoy),
   # virt (virtualization, boots a guest when KubeVirt files change).
   # tests/e2e/legs.yaml lists the facets each context enables. The Chainsaw e2e
   # step runs the tests under tests/e2e/ whose facet label is in that list.
@@ -368,7 +368,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON((github.event_name == 'pull_request' && '[{"name":"monk","mode":"fresh"},{"name":"brodie","mode":"upgrade"},{"name":"virt","mode":"virtualization"}]') || (github.event_name != 'push' && '[{"name":"butcher","mode":"registry"}]') || (startsWith(github.ref, 'refs/tags/v') && '[{"name":"monk","mode":"fresh"},{"name":"butcher","mode":"registry"}]') || '[{"name":"monk","mode":"fresh"}]') }}
+        include: ${{ fromJSON((github.event_name == 'pull_request' && '[{"name":"monk","mode":"fresh"},{"name":"brodie","mode":"upgrade"},{"name":"virt","mode":"virtualization"}]') || (github.event_name != 'push' && '[{"name":"airgap","mode":"registry"}]') || (startsWith(github.ref, 'refs/tags/v') && '[{"name":"monk","mode":"fresh"},{"name":"airgap","mode":"registry"}]') || '[{"name":"monk","mode":"fresh"}]') }}
     steps:
 
       # -----------------------------------------------------------------------
@@ -551,6 +551,19 @@ jobs:
           charts-to: charts.test:5000/windsor
           push-host: ${{ steps.prepare_registry.outputs.ip }}:5000
 
+      # The push Jobs of the node-registry test pull their source image from inside a pod, past the node mirrors.
+      - name: Copy the node registry test image
+        id: copy_test_image
+        if: matrix.mode == 'registry'
+        env:
+          REGISTRY_IP: ${{ steps.prepare_registry.outputs.ip }}
+        run: |
+          image=$(yq '.spec.template.spec.containers[0].image' tests/e2e/node-registry/push-job.yaml)
+          path="${image#gcr.io/}"
+          copy="$REGISTRY_IP:5000/windsor/${path%@*}"
+          docker run --rm --network host "$image" copy "$image" "$copy"
+          echo "NODE_REGISTRY_SOURCE=$copy@${image##*@}" >> "$GITHUB_ENV"
+
       # Rejects and logs each new connection from the workstation network to a host outside it, except DNS.
       - name: Block egress
         id: block_egress
@@ -624,7 +637,7 @@ jobs:
           bad() { [ "$1" = "failure" ] || [ "$1" = "cancelled" ]; }
           if bad "${{ steps.baseline_up.outcome }}" || bad "${{ steps.baseline_health.outcome }}"; then
             echo "phase=baseline" >> $GITHUB_OUTPUT
-          elif bad "${{ steps.windsor_plan.outcome }}" || bad "${{ steps.prepare_registry.outcome }}" || bad "${{ steps.fill_registry.outcome }}" || bad "${{ steps.block_egress.outcome }}" || bad "${{ steps.windsor_up.outcome }}" || bad "${{ steps.windsor_apply_prune.outcome }}" || bad "${{ steps.gitrepo_bump.outcome }}" || bad "${{ steps.windsor_health.outcome }}" || bad "${{ steps.chainsaw_e2e.outcome }}" || bad "${{ steps.check_egress.outcome }}"; then
+          elif bad "${{ steps.windsor_plan.outcome }}" || bad "${{ steps.prepare_registry.outcome }}" || bad "${{ steps.fill_registry.outcome }}" || bad "${{ steps.copy_test_image.outcome }}" || bad "${{ steps.block_egress.outcome }}" || bad "${{ steps.windsor_up.outcome }}" || bad "${{ steps.windsor_apply_prune.outcome }}" || bad "${{ steps.gitrepo_bump.outcome }}" || bad "${{ steps.windsor_health.outcome }}" || bad "${{ steps.chainsaw_e2e.outcome }}" || bad "${{ steps.check_egress.outcome }}"; then
             if [ "${{ matrix.mode }}" = "upgrade" ]; then
               echo "phase=upgrade" >> $GITHUB_OUTPUT
             else

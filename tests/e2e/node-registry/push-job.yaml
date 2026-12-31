@@ -21,8 +21,7 @@ spec:
           image: gcr.io/go-containerregistry/crane:v0.22.1@sha256:1f968817b95790bed063f71175aa6b8ff879fa17064020415f3e18bb6e6a36e1
           args:
             - copy
-            # artifact: type=image name=gcr.io/go-containerregistry/crane
-            - gcr.io/go-containerregistry/crane:v0.22.1@sha256:1f968817b95790bed063f71175aa6b8ff879fa17064020415f3e18bb6e6a36e1
+            - ($source)
             - (join('', [$registry, '/e2e/', $job, ':test']))
           # The pod status holds the error of a failed push.
           terminationMessagePolicy: FallbackToLogsOnError
