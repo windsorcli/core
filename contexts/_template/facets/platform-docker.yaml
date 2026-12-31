@@ -50,7 +50,6 @@ terraform:
       talos_version: ${talos.talos_version}
       volume_quota: "${talos_common.csi_local_volume_quota}"
       upgrade_nodes: ${len(talos_common.extensions ?? []) == 0}
-      kubernetes_version: ${talos.kubernetes_version ?? null}
 
       # Compute's control planes, else one entry per position at 127.0.0.1:50000+N for host talosctl.
       # On docker-desktop, each node carries a certSANs patch for its address, hostname, localhost and 127.0.0.1.

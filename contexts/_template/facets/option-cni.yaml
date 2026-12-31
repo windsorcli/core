@@ -6,6 +6,19 @@ metadata:
 
 when: cluster.cni.driver == 'cilium' && (cluster.enabled ?? true)
 
+# Config
+# =============================================================================
+config:
+
+  # The chart appends -generic to the operator repository.
+  - name: talos_preload
+    when: talos_enabled
+    value:
+      cilium:
+        - "quay.io/cilium/cilium:${cilium_image_tags.cilium}"
+        - "quay.io/cilium/operator-generic:${cilium_image_tags.operator}"
+        - "quay.io/cilium/cilium-envoy:${cilium_image_tags.envoy}"
+
 # Terraform
 # =============================================================================
 # Flux requires pod networking, so Terraform bootstraps Cilium through the Talos API.
@@ -27,6 +40,7 @@ terraform:
       # Matches the Flux HelmRelease's operator_replicas, so re-applies don't flap.
       operator_replicas: "${topology == 'single-node' ? 1 : 2}"
       chart_repository: "${terraform_chart_repository}"
+      image_tags: ${cilium_image_tags}
 
   - name: gitops
     when: "talos_provisioned"

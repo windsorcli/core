@@ -1,5 +1,14 @@
 mock_provider "helm" {}
 
+variables {
+  image_tags = {
+    cilium   = "v1.2.3@sha256:aaaa"
+    operator = "v1.2.3@sha256:bbbb"
+    envoy    = "v4.5.6@sha256:cccc"
+    certgen  = "v0.7.8@sha256:dddd"
+  }
+}
+
 # Verifies the bootstrap helm_release is created with the expected metadata and
 # chart-default values (privileged on, cgroup auto-mount on, no explicit caps).
 run "minimal_configuration" {
@@ -257,6 +266,11 @@ run "default_image_registry" {
   assert {
     condition     = yamldecode(helm_release.cilium.values[0]).operator.image.tag == var.image_tags.operator
     error_message = "Operator image tag should follow image_tags"
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.cilium.values[0]).envoy.image.tag == var.image_tags.envoy && yamldecode(helm_release.cilium.values[0]).certgen.image.tag == var.image_tags.certgen
+    error_message = "Envoy and certgen image tags should follow image_tags"
   }
 }
 

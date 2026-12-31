@@ -39,16 +39,6 @@ variable "image_tags" {
     envoy    = string
     certgen  = string
   })
-  default = {
-    # artifact: type=image name=quay.io/cilium/cilium depType=group:cilium
-    cilium = "v1.20.6@sha256:1c74d06a0214bb81b427a4b1f975834664348aad8519b0a1b070b90a0db6fee7"
-    # artifact: type=image name=quay.io/cilium/operator-generic depType=group:cilium
-    operator = "v1.20.6@sha256:f921e4fa5085f5b9f4d58778e41abe523c67ddc06903968c28554506fb37ad6c"
-    # artifact: type=image name=quay.io/cilium/cilium-envoy
-    envoy = "v1.39.6-1797429936-be3ad306cce229ce1db92133f22896ce20ebaae8@sha256:1e8c95f83ea8b4837790e8277d0cacf585e8dfca29bcb0807967bc1a2c6e8411"
-    # artifact: type=image name=quay.io/cilium/certgen
-    certgen = "v0.4.15@sha256:2f3b4dc1b2e16e57622a600922bb21d04f17448b68bae494c0c427f6b38fabf4"
-  }
   nullable = false
 }
 

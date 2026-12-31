@@ -191,6 +191,7 @@ terraform:
       k8s_service_host: "${split(split(terraform_output(\"cluster\", \"cluster_endpoint\") ?? \"https://localhost:443\", \"://\")[1], \":\")[0]}"
       k8s_service_port: 443
       chart_repository: "${terraform_chart_repository}"
+      image_tags: ${cilium_image_tags}
 
   - name: compute
     path: compute/aws-ec2
