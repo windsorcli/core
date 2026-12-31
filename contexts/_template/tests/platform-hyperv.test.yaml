@@ -1484,6 +1484,62 @@ cases:
               install:
                 image: "factory.talos.dev/installer/a1f179c391c4f2dafe593c0a3d3fe95ce74e526c6e2e3120d46f230a2d24907b:v1.14.7"
 
+  - name: VM nodes upgrade to the hyperv installer
+    values:
+      platform: hyperv
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          count: 1
+          nodes:
+            controlplane-1: {endpoint: "10.20.0.10:50000", node: 10.20.0.10}
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.20.0.20:50000", node: 10.20.0.20}
+            minisforum-1: {platform: metal, endpoint: "10.20.0.41:50000", node: 10.20.0.41}
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.20.0.10:50000", node: 10.20.0.10}
+        workers:
+          - {endpoint: "10.20.0.20:50000", node: 10.20.0.20}
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            controlplanes:
+              - node: 10.20.0.10
+                install_image: "factory.talos.dev/installer/a1f179c391c4f2dafe593c0a3d3fe95ce74e526c6e2e3120d46f230a2d24907b:v1.14.7"
+            workers:
+              - node: 10.20.0.20
+                install_image: "factory.talos.dev/installer/a1f179c391c4f2dafe593c0a3d3fe95ce74e526c6e2e3120d46f230a2d24907b:v1.14.7"
+              - node: 10.20.0.41
+                platform: metal
+
+  # The extensions schematic replaces the installer, so it must hold the guest agent.
+  - name: storage extensions schematic keeps the hyperv guest agent
+    values:
+      platform: hyperv
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      storage:
+        driver: longhorn
+    terraformOutputs: *default-terraform-outputs
+    expect:
+      terraform:
+        - name: cluster-extensions
+          path: cluster/talos/extensions
+          inputs:
+            base_extensions:
+              - siderolabs/hyperv-guest-agent
+            platform: nocloud
+
   # Cilium reaches the API through KubePrism, so DHCP guests need no fixed endpoint.
   - name: dhcp with cilium and no endpoint composes
     values:
