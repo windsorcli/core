@@ -275,6 +275,7 @@ spec:
                     e2e_namespace: ($namespace)
                     chart_registry: (join('', [$vendor, '/e2e']))
         - apply:
+            timeout: 1m
             dryRun: true
             resource:
               apiVersion: source.toolkit.fluxcd.io/v1
