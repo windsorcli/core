@@ -64,7 +64,7 @@ Any machine that reaches port 5000 can pull without a login. A push needs the us
 
 The registry configuration is in `machine.files`, so Talos restarts a control plane when it changes. Turning the setting on or off for a running cluster restarts every control plane. The first one restarts alone, but the others can restart at the same time. A cluster with three control planes can then lose etcd quorum, and the cluster API is unavailable until one of them is back. With a single control plane, the API is unavailable during its restart. Change the setting in a maintenance window. Workers do not restart. Turning the setting off leaves the data on the disk.
 
-The setting is not supported on Hyper-V, where the machine configuration reaches a node before this module runs.
+The setting is not supported on Hyper-V, where the machine configuration usually reaches a node before this module runs.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
