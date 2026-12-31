@@ -1221,6 +1221,55 @@ run "registry_on_each_controlplane" {
   }
 }
 
+# Verifies the data volume of the registry
+run "registry_data_volume" {
+  command = plan
+
+  override_resource {
+    target          = random_password.registry
+    override_during = plan
+    values          = { bcrypt_hash = "invented-hash", result = "invented-password" }
+  }
+
+  override_resource {
+    target          = tls_private_key.registry
+    override_during = plan
+    values          = { private_key_pem = "leaf\n" }
+  }
+  override_resource {
+    target          = tls_cert_request.registry
+    override_during = plan
+    values          = { cert_request_pem = "invented-request\n" }
+  }
+  override_resource {
+    target          = tls_locally_signed_cert.registry
+    override_during = plan
+    values          = { cert_pem = "invented-serving-cert\n" }
+  }
+
+  variables {
+    registry_enabled     = true
+    registry_data_volume = true
+    registry_ca_cert     = "invented-ca-cert\n"
+    registry_ca_key      = "invented-ca-key\n"
+    controlplanes        = [{ node = "10.0.0.10" }]
+    workers              = [{ node = "10.0.0.20" }]
+  }
+
+  assert {
+    condition     = yamldecode(local.registry_machine_patches[0]).machine.pods[0].spec.volumes[1].hostPath == { path = "/var/mnt/windsor-registry", type = "Directory" }
+    error_message = "The registry should need its data volume"
+  }
+  assert {
+    condition     = [for d in local.registry_volume_docs : yamldecode(d).name] == ["EPHEMERAL", "windsor-registry"] && yamldecode(local.registry_volume_docs[0]).provisioning.maxSize == "-10GB"
+    error_message = "EPHEMERAL should leave room for the data volume"
+  }
+  assert {
+    condition     = contains(local.controlplane_config_patches[0], local.registry_volume_docs[1]) && !contains(local.worker_config_patches[0], local.registry_volume_docs[1])
+    error_message = "Only a control plane should get the data volume"
+  }
+}
+
 # Verifies that the registry is rejected when another module delivers the machine configuration
 run "registry_rejects_skipped_config_apply" {
   command = plan

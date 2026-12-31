@@ -753,6 +753,13 @@ terraform:
       registry_ca_cert: ${terraform_output('pki', 'cert')}
       registry_ca_key: ${terraform_output('pki', 'key')}
 
+  - name: cluster
+    path: cluster/talos
+    ordinal: 500
+    when: cluster.registry.enabled == true && platform != 'docker' && cluster_provisioned
+    inputs:
+      registry_data_volume: true
+
 # Flux
 # =============================================================================
 flux:

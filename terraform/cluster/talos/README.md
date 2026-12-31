@@ -58,9 +58,11 @@ cluster:
 
 ## Node registry
 
-`cluster.registry.enabled: true` in `values.yaml` runs a [Zot](https://zotregistry.dev) registry on port 5000 of each control plane, as a static pod with a certificate from the `pki` CA. Every node trusts these registries. Each control plane has its own copy of the data, in `/var/lib/windsor/registry/data`.
+`cluster.registry.enabled: true` in `values.yaml` runs a [Zot](https://zotregistry.dev) registry on port 5000 of each control plane, as a static pod with a certificate from the `pki` CA. Every node trusts these registries. Each control plane has its own copy of the data, in `/var/lib/windsor/registry/data` unless `registry_data_volume` is set.
 
 Any machine that reaches port 5000 can pull without a login. A push needs the user `windsor` and the `registry_password` output of this module. The nodes hold only the bcrypt hash of the password.
+
+With `registry_data_volume`, each control plane keeps the data on its own 10 GB volume, `windsor-registry`, so a full registry cannot fill the disk that etcd uses. The facet sets it outside platform `docker`. Talos creates the volume when it installs the node, and limits `EPHEMERAL` to leave room for it. A node installed without the volume does not start the registry. To change the size, patch the `UserVolumeConfig` named `windsor-registry` and the `maxSize` of the `EPHEMERAL` `VolumeConfig` in `cluster.controlplanes.config_patches`.
 
 The registry configuration is in `machine.files`, so Talos restarts a control plane when it changes. Turning the setting on or off for a running cluster restarts every control plane. The first one restarts alone, but the others can restart at the same time. A cluster with three control planes can then lose etcd quorum, and the cluster API is unavailable until one of them is back. With a single control plane, the API is unavailable during its restart. Change the setting in a maintenance window. Workers do not restart. Turning the setting off leaves the data on the disk.
 

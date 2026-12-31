@@ -308,6 +308,12 @@ variable "registry_enabled" {
   default     = false
 }
 
+variable "registry_data_volume" {
+  description = "Keep the registry data on a 10 GB volume of each control plane's system disk. Talos creates it when it installs the node. Needs registry_enabled and a node that is not a container."
+  type        = bool
+  default     = false
+}
+
 variable "registry_ca_cert" {
   description = "PEM-encoded CA certificate chain that signs the registry certificates. Required with registry_enabled."
   type        = string
