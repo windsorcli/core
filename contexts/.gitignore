@@ -11,9 +11,9 @@
 !/brodie/
 /brodie/*
 !/brodie/values.yaml
-!/butcher/
-/butcher/*
-!/butcher/values.yaml
+!/airgap/
+/airgap/*
+!/airgap/values.yaml
 !/virt/
 /virt/*
 !/virt/values.yaml
