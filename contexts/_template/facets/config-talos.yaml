@@ -55,12 +55,13 @@ config:
             host: parts[2],
             https: parts[0] == 'https:',
             url: parts[0] + '//' + parts[2] + (len(parts) > 3 ? '/v2/' + join(parts[3:], '/') : ''),
-            username: entry.username ?? '',
-            password: entry.password ?? ''
+            key: get(#, 0)
           })
         )}
-      auths: "${filter(talos_registries.endpoints, #.username != '')}"
-      credentials_conflict: "${len(uniq(map(talos_registries.auths, #.host + ' ' + #.username + ' ' + #.password))) > len(uniq(map(talos_registries.auths, #.host)))}"
+      # Endpoints whose registries entry, under key, has a username.
+      auths: "${filter(talos_registries.endpoints, (registries[#.key].username ?? '') != '')}"
+      # True when the entries of one host differ in username or password. A secret() reference compares as its text.
+      credentials_conflict: "${len(uniq(map(talos_registries.auths, #.host + ' ' + registries[#.key].username + ' ' + (registries[#.key].password ?? '')))) > len(uniq(map(talos_registries.auths, #.host)))}"
 
   # talos_common defaults, unless set by a platform facet.
   - name: talos_common
@@ -123,8 +124,9 @@ config:
           kubelet:
             extraArgs: ${talos_common.cert_rotation.kubelet_extra_args}
       # common_patch plus the registry mirror, registry auth and trusted roots documents, as one multi-document string.
+      # toJSON defers the string until apply when registry_auth_documents holds a secret() reference.
       common_config_patches: >-
-        ${join(concat([string(talos_common.common_patch)], talos_common.registry_mirror_documents, talos_common.registry_auth_documents, talos_common.trusted_roots_documents), "\n---\n")}
+        ${join(concat([string(talos_common.common_patch)], talos_common.registry_mirror_documents, get(fromJSON(toJSON([talos_common.registry_auth_documents])), 0), talos_common.trusted_roots_documents), "\n---\n")}
 
       # Talos Image Factory extensions per storage driver and per GPU driver.
       csi_extensions:
@@ -158,13 +160,15 @@ config:
         ], get(get(#, 1), 'skipFallback') == true ? [['skipFallback', true]] : []))))}
 
       # RegistryAuthConfig documents, one per endpoint host.
+      # toJSON defers the list until apply when a username or password is a secret() reference.
       registry_auth_documents: >-
-        ${sort(uniq(map(talos_registries.auths, string(fromPairs([
+        ${let logins = fromJSON(toJSON(map(talos_registries.auths, [#.host, registries[#.key].username, registries[#.key].password])));
+        sort(uniq(map(logins, string(fromPairs([
           ['apiVersion', 'v1alpha1'],
           ['kind', 'RegistryAuthConfig'],
-          ['name', #.host],
-          ['username', #.username],
-          ['password', #.password]
+          ['name', get(#, 0)],
+          ['username', get(#, 1)],
+          ['password', get(#, 2)]
         ])))))}
 
       # TrustedRootsConfig document adding pki.trusted_cas to the system roots of each node.

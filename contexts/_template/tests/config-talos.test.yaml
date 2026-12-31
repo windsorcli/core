@@ -1197,6 +1197,144 @@ cases:
           password: secret
     expectError: true
 
+  # A secret() login stays deferred inside registry_auth_documents until apply resolves it.
+  - name: registries secret() password leaves the mirrors resolved
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      registries:
+        '*':
+          endpoint: harbor.example.com:8443
+          username: puller
+          password: ${secret("vault", "harbor", "password")}
+    expect:
+      config:
+        talos_registries:
+          auths:
+            - host: harbor.example.com:8443
+              key: "*"
+          credentials_conflict: false
+        talos_common:
+          registry_mirror_documents:
+            - "apiVersion: v1alpha1\nendpoints:\n- url: https://harbor.example.com:8443\nkind: RegistryMirrorConfig\nname: \"*\"\nskipFallback: true"
+      terraform:
+        - name: cluster
+          path: cluster/talos
+
+  - name: registries secret() username leaves the mirrors resolved
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      registries:
+        '*':
+          endpoint: harbor.example.com:8443
+          username: ${secret("vault", "harbor", "username")}
+          password: invented
+    expect:
+      config:
+        talos_registries:
+          auths:
+            - host: harbor.example.com:8443
+              key: "*"
+          credentials_conflict: false
+        talos_common:
+          registry_mirror_documents:
+            - "apiVersion: v1alpha1\nendpoints:\n- url: https://harbor.example.com:8443\nkind: RegistryMirrorConfig\nname: \"*\"\nskipFallback: true"
+      terraform:
+        - name: cluster
+          path: cluster/talos
+
+  # The deferred login keeps its YAML quoting, shown with mocked terraform outputs.
+  - name: registries deferred login resolves to one quoted auth per host
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      registries:
+        docker.io:
+          endpoint: harbor.example.com:8443
+          username: ${terraform_output('pki', 'username')}
+          password: ${terraform_output('pki', 'password')}
+        ghcr.io:
+          endpoint: harbor.example.com:8443
+          username: ${terraform_output('pki', 'username')}
+          password: ${terraform_output('pki', 'password')}
+    terraformOutputs:
+      pki:
+        username: robot$puller
+        password: "pass: #word"
+    expect:
+      config:
+        talos_common:
+          registry_auth_documents:
+            - "apiVersion: v1alpha1\nkind: RegistryAuthConfig\nname: harbor.example.com:8443\npassword: \"pass: #word\"\nusername: robot$puller"
+      terraform:
+        - name: cluster
+          path: cluster/talos
+
+  - name: registries entries sharing an endpoint host and a secret() reference compose
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      registries:
+        docker.io:
+          endpoint: harbor.example.com:8443
+          username: puller
+          password: ${secret("vault", "harbor", "password")}
+        ghcr.io:
+          endpoint: harbor.example.com:8443
+          username: puller
+          password: ${secret("vault", "harbor", "password")}
+    expect:
+      config:
+        talos_registries:
+          credentials_conflict: false
+      terraform:
+        - name: cluster
+          path: cluster/talos
+
+  - name: registries different secret() references for one endpoint host fail composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      registries:
+        docker.io:
+          endpoint: harbor.example.com:8443
+          username: puller
+          password: ${secret("vault", "harbor", "password")}
+        ghcr.io:
+          endpoint: harbor.example.com:8443
+          username: puller
+          password: ${secret("vault", "harbor", "token")}
+    expectError: true
+
+  - name: registries secret() password without a username fails composition
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      registries:
+        ghcr.io:
+          endpoint: harbor.example.com:8443
+          password: ${secret("vault", "harbor", "password")}
+    expectError: true
+
   - name: registries catch-all endpoint with a port and path overrides the path
     values:
       platform: metal
