@@ -381,6 +381,7 @@ terraform:
   - name: cluster
     when: cluster.registry.enabled == true && cluster.driver == 'talos' && (cluster.enabled ?? true)
     path: cluster/talos
+    ordinal: 500
     inputs:
       # Reads terraform_output here, since a config entry holds its placeholder text at compose time.
       registry_mirrors: >-
