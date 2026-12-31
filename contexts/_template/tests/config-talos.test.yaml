@@ -1927,6 +1927,7 @@ cases:
           path: cluster/talos
 
   # The images each node needs first. docker and metal share one list through an anchor.
+  # Each Kubernetes image has the kube-apiserver annotation, the dependency name of the facet pin.
   - name: metal preloads the Kubernetes, registry and Cilium images
     values:
       platform: metal
@@ -1948,6 +1949,7 @@ cases:
             - ghcr.io/postfinance/kubelet-csr-approver:v1.2.16@sha256:3a09df2f9e1e628863fccbe5479e63b11bbc1f411c82134ee975778e1a25b5e6
             # renovate: datasource=docker depName=ghcr.io/project-zot/zot-minimal package=ghcr.io/project-zot/zot-minimal
             - ghcr.io/project-zot/zot-minimal:v2.1.24@sha256:a28ce4b659c680e367de58595122805028b6d73b5487fb48c7219b46f6a82430
+            # renovate: datasource=docker depName=registry.k8s.io/kube-apiserver package=registry.k8s.io/kube-apiserver
             - ghcr.io/siderolabs/kubelet:v1.37.4
             - quay.io/cilium/cilium-envoy:v1.39.6-1797429936-be3ad306cce229ce1db92133f22896ce20ebaae8@sha256:1e8c95f83ea8b4837790e8277d0cacf585e8dfca29bcb0807967bc1a2c6e8411
             # renovate: datasource=docker depName=quay.io/cilium/cilium package=quay.io/cilium/cilium depType=group:cilium
@@ -1956,9 +1958,13 @@ cases:
             - quay.io/cilium/operator-generic:v1.20.6@sha256:f921e4fa5085f5b9f4d58778e41abe523c67ddc06903968c28554506fb37ad6c
             - registry.k8s.io/coredns/coredns:v1.14.7
             - registry.k8s.io/etcd:v3.7.4
+            # renovate: datasource=docker depName=registry.k8s.io/kube-apiserver package=registry.k8s.io/kube-apiserver
             - registry.k8s.io/kube-apiserver:v1.37.4
+            # renovate: datasource=docker depName=registry.k8s.io/kube-apiserver package=registry.k8s.io/kube-apiserver
             - registry.k8s.io/kube-controller-manager:v1.37.4
+            # renovate: datasource=docker depName=registry.k8s.io/kube-apiserver package=registry.k8s.io/kube-apiserver
             - registry.k8s.io/kube-proxy:v1.37.4
+            # renovate: datasource=docker depName=registry.k8s.io/kube-apiserver package=registry.k8s.io/kube-apiserver
             - registry.k8s.io/kube-scheduler:v1.37.4
             - registry.k8s.io/pause:3.10.2
 
@@ -1982,11 +1988,6 @@ cases:
       config:
         talos_node_images:
           preload: *preload-cilium
-      terraform:
-        - name: cluster
-          path: cluster/talos
-          inputs:
-            kubernetes_version: "1.37.4"
 
   - name: metal preloads flannel and no registry image
     values:
@@ -2006,12 +2007,17 @@ cases:
             # renovate: datasource=docker depName=ghcr.io/postfinance/kubelet-csr-approver package=ghcr.io/postfinance/kubelet-csr-approver depType=group:kubelet-csr-approver
             - ghcr.io/postfinance/kubelet-csr-approver:v1.2.16@sha256:3a09df2f9e1e628863fccbe5479e63b11bbc1f411c82134ee975778e1a25b5e6
             - ghcr.io/siderolabs/flannel:v0.28.11
+            # renovate: datasource=docker depName=registry.k8s.io/kube-apiserver package=registry.k8s.io/kube-apiserver
             - ghcr.io/siderolabs/kubelet:v1.37.4
             - registry.k8s.io/coredns/coredns:v1.14.7
             - registry.k8s.io/etcd:v3.7.4
+            # renovate: datasource=docker depName=registry.k8s.io/kube-apiserver package=registry.k8s.io/kube-apiserver
             - registry.k8s.io/kube-apiserver:v1.37.4
+            # renovate: datasource=docker depName=registry.k8s.io/kube-apiserver package=registry.k8s.io/kube-apiserver
             - registry.k8s.io/kube-controller-manager:v1.37.4
+            # renovate: datasource=docker depName=registry.k8s.io/kube-apiserver package=registry.k8s.io/kube-apiserver
             - registry.k8s.io/kube-proxy:v1.37.4
+            # renovate: datasource=docker depName=registry.k8s.io/kube-apiserver package=registry.k8s.io/kube-apiserver
             - registry.k8s.io/kube-scheduler:v1.37.4
             - registry.k8s.io/pause:3.10.2
 
