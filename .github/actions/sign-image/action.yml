@@ -1,14 +1,15 @@
 # =============================================================================
 # sign-image composite action
 # =============================================================================
-# Signs an image index with cosign, attests its SPDX SBOMs, and fails unless all of them verify.
+# Attests the SLSA provenance of an image index, signs it with cosign, attests its SPDX SBOMs, and fails unless all of them verify.
 # A rerun writes only what is missing. The job MUST be logged in to the registry.
 #
 # Permissions of the calling job:
 #   packages: write
 #   id-token: write
+#   attestations: write
 name: Sign image
-description: Sign an amd64 and arm64 image index and attest its SBOMs.
+description: Sign an amd64 and arm64 image index and attest its provenance and SBOMs.
 
 inputs:
   image:
@@ -25,10 +26,6 @@ inputs:
     description: Directory with index.spdx.json, amd64.spdx.json, or arm64.spdx.json. syft writes a missing SBOM.
     required: false
     default: ''
-  index-sbom:
-    description: Set to "false" to attest an SBOM to each architecture manifest only.
-    required: false
-    default: 'true'
 
 runs:
   using: composite
@@ -44,6 +41,26 @@ runs:
       id: syft
       uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
 
+    - name: Check the provenance
+      id: provenance
+      shell: bash
+      env:
+        REPO: ${{ inputs.image }}
+        PINNED: ${{ inputs.digest }}
+        IDENTITY: ${{ inputs.identity }}
+        ISSUER: https://token.actions.githubusercontent.com
+      run: '"$GITHUB_ACTION_PATH/sign-image.sh" check-provenance'
+
+    - name: Attest the provenance
+      if: steps.provenance.outputs.missing == 'true'
+      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      with:
+        subject-name: ${{ inputs.image }}
+        subject-digest: ${{ inputs.digest }}
+        push-to-registry: true
+        create-storage-record: false
+
+    # Runs after the provenance push, which can drop entries that cosign wrote to ghcr.io.
     - name: Sign the image and attest the SBOMs
       shell: bash
       env:
@@ -52,7 +69,6 @@ runs:
         IDENTITY: ${{ inputs.identity }}
         ISSUER: https://token.actions.githubusercontent.com
         SBOM_DIR: ${{ inputs.sbom-dir }}
-        SBOM_INDEX: ${{ inputs.index-sbom }}
         SYFT: ${{ steps.syft.outputs.cmd }}
       run: '"$GITHUB_ACTION_PATH/sign-image.sh" sign'
 
@@ -63,5 +79,4 @@ runs:
         PINNED: ${{ inputs.digest }}
         IDENTITY: ${{ inputs.identity }}
         ISSUER: https://token.actions.githubusercontent.com
-        SBOM_INDEX: ${{ inputs.index-sbom }}
       run: '"$GITHUB_ACTION_PATH/sign-image.sh" verify'
