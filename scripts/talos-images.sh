@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Generate the talos_images table in contexts/_template/facets/config-talos.yaml: the
 # images that each Talos version pinned in the facets selects by default, as artifact
-# tags, and the images that build a Talos image, by digest. The table is the region between the BEGIN talos_images and END talos_images
-# lines, and the script leaves the rest of the file unchanged.
+# tags, and the images that build a Talos image, by digest. The table is the region
+# between the BEGIN talos_images and END talos_images lines, and the script leaves the
+# rest of the file unchanged.
 #
 #   scripts/talos-images.sh           regenerate the table
 #   scripts/talos-images.sh --check   verify the table matches; non-zero on drift (CI)
@@ -12,10 +13,10 @@
 # contexts/_template/facets. The images come from the Talos source at each tag:
 # pkg/images/list.go and pkg/machinery/constants/constants.go. The Kubernetes images
 # are not in the table, because core pins the Kubernetes version and tags them there.
-# The images that build a Talos image have no artifact tag, so no mirror or node gets them.
+# The images that build a Talos image have no artifact tag.
 # --verify downloads talosctl for each pinned version, unless the talosctl on PATH is
 # that version, and fails when its default images differ from the table. It skips the
-# images that build a Talos image, which talosctl image default does not list.
+# images that build a Talos image.
 
 set -euo pipefail
 
