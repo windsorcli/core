@@ -103,8 +103,8 @@ spec:
               status:
                 phase: Failed
                 (contains(containerStatuses[0].state.terminated.message || '', 'UNAUTHORIZED')): true
-    # The kubelet pulls from the registry of its own node.
-    - name: pull-on-control-plane-passes
+    # No registry answers at a .invalid name, so only the mirror to the registry of the node has this image.
+    - name: pull-through-node-mirror-passes
       try:
         - apply:
             resource:
@@ -126,7 +126,7 @@ spec:
                     type: RuntimeDefault
                 containers:
                   - name: crane
-                    image: 127.0.0.1:5000/e2e/push:test
+                    image: node-registry.invalid/e2e/push:test
                     args: [version]
                     imagePullPolicy: Always
                     securityContext:
