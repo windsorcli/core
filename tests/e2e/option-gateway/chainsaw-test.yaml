@@ -68,7 +68,7 @@ spec:
                     type: RuntimeDefault
                 containers:
                   - name: backend
-                    image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                    image: ghcr.io/windsorcli/utils:1.37.4-r1@sha256:d19a38b1f6e539fe6ca601b3880eb714a0843b8abf1ee7c06b3a2fef4a20f9a8
                     command: ['/usr/sbin/kubectl', 'proxy', '--address=0.0.0.0', '--port=8001', '--accept-hosts=.*']
                     ports:
                       - containerPort: 8001
@@ -153,7 +153,7 @@ spec:
                         type: RuntimeDefault
                     containers:
                       - name: client
-                        image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+                        image: ghcr.io/windsorcli/utils:1.37.4-r1@sha256:d19a38b1f6e539fe6ca601b3880eb714a0843b8abf1ee7c06b3a2fef4a20f9a8
                         env:
                           - name: GATEWAY_IP
                             value: ($envoy_ip)

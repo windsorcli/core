@@ -4,6 +4,7 @@
 set -euo pipefail
 
 SIGNATURE_TYPE=https://sigstore.dev/cosign/sign/v1
+METADATA=contexts/_template/metadata.yaml
 
 fail() {
   echo "::error::$*" >&2
@@ -22,6 +23,20 @@ refuse_existing_release() {
   fi
 }
 
+# Prints the newest X.Y.Z released below the minor of a v* TAG, or nothing.
+upgrade_floor() {
+  local out minor
+  case "$TAG" in v*) ;; *) return 0 ;; esac
+  [[ "$TAG" =~ ^v([0-9]+)\.([0-9]+)\. ]] || fail "The release tag '${TAG}' MUST have the form vX.Y.Z"
+  minor="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.0"
+  if ! out=$(crane ls "$IMAGE" 2>&1); then
+    grep -q NAME_UNKNOWN <<<"$out" || fail "Cannot list the tags of ${IMAGE}: $(tail -n 1 <<<"$out")"
+    return 0
+  fi
+  { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' <<<"$out" || true; echo "$minor"; } |
+    sort -V -u | awk -v m="$minor" '$0 == m { if (prev) print substr(prev, 2); exit } { prev = $0 }'
+}
+
 preflight() {
   case "$SIGN" in true | false) ;; *) fail "The 'sign' input MUST be 'true' or 'false', got '${SIGN}'" ;; esac
   if [ "$SIGN" = true ] && [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
@@ -32,7 +47,7 @@ preflight() {
 
 # Builds the blueprint into a registry on the runner and copies it to IMAGE by digest, without a tag.
 push() {
-  local log port staged pushed
+  local log port staged pushed floor saved annotation
   log=$(mktemp)
   crane registry serve --address localhost:0 >"$log" 2>&1 &
   # shellcheck disable=SC2064
@@ -44,10 +59,25 @@ push() {
   done
   [ -n "$port" ] || fail "The local registry did not start: $(cat "$log")"
 
+  floor=$(upgrade_floor)
+  if [ -n "$floor" ]; then
+    [ -f "$METADATA" ] || fail "${METADATA} is missing, so the publish cannot set upgrade.from. Add the file."
+    ! grep -q '^upgrade:' "$METADATA" || fail "${METADATA} has an 'upgrade:' key, which the publish sets. Remove it."
+    saved=$(mktemp)
+    cp "$METADATA" "$saved"
+    printf '\nupgrade:\n  from: ">=%s"\n' "$floor" >>"$METADATA"
+  fi
+
   staged="localhost:${port}/${IMAGE#*/}"
   windsor push "oci://${staged}:${TAG}"
+  [ -z "$floor" ] || cp "$saved" "$METADATA"
   pushed=$(crane digest "${staged}:${TAG}")
   crane copy "${staged}@${pushed}" "${IMAGE}@${pushed}"
+  if [ -n "$floor" ]; then
+    annotation=$(crane manifest "${IMAGE}@${pushed}" | jq -r '.annotations["windsorcli.dev/upgrade-from"]')
+    [ "$annotation" = ">=${floor}" ] ||
+      fail "${IMAGE}@${pushed} has upgrade-from '${annotation}', expected '>=${floor}'. Install a windsor CLI that supports upgrade.from."
+  fi
   echo "digest=${pushed}" >>"$GITHUB_OUTPUT"
 }
 

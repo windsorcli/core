@@ -328,6 +328,7 @@ jobs:
         test "$(id -u)" = 65532
         touch "$HOME/probe" /tmp/probe
         kubectl version --client
+        helm version
         yq --version
         jq --version
         curl --version

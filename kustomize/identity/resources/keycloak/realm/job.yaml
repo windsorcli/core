@@ -27,7 +27,7 @@ spec:
       initContainers:
         - name: merge
           # artifact: type=image name=ghcr.io/windsorcli/utils
-          image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+          image: ghcr.io/windsorcli/utils:1.37.4-r1@sha256:d19a38b1f6e539fe6ca601b3880eb714a0843b8abf1ee7c06b3a2fef4a20f9a8
           command: ["/bin/sh", "-c"]
           # Renders KEYCLOAK_CLIENTS as a fragment, then deep-merges the fragments and appends their lists.
           args:
@@ -130,7 +130,7 @@ spec:
       containers:
         - name: secrets
           # artifact: type=image name=ghcr.io/windsorcli/utils
-          image: ghcr.io/windsorcli/utils:1.37.2-r2@sha256:b110d3232d20896f6ba314553dad5b29665a5facbaa5b211aee5e2774c6b7b18
+          image: ghcr.io/windsorcli/utils:1.37.4-r1@sha256:d19a38b1f6e539fe6ca601b3880eb714a0843b8abf1ee7c06b3a2fef4a20f9a8
           command: ["/bin/sh", "-c"]
           # Retries until each client's namespace and RoleBinding let the Secret apply.
           args:

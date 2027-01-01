@@ -81,6 +81,33 @@ jobs:
           registry: localhost:5000
           token: ${{ steps.registry.outputs.password }}
 
+      - name: Seed an earlier release
+        env:
+          DIGEST: ${{ steps.first.outputs.digest }}
+        run: crane tag "${IMAGE}@${DIGEST}" v0.1.0
+
+      - name: Publish the next minor
+        uses: ./.github/actions/publish-oci
+        with:
+          image: ${{ env.IMAGE }}
+          tag: v0.2.0
+          registry: localhost:5000
+          token: ${{ steps.registry.outputs.password }}
+
+      - name: Check the upgrade range
+        run: |
+          annotation=$(crane manifest "${IMAGE}:v0.2.0" | jq -r '.annotations["windsorcli.dev/upgrade-from"]')
+          layer=$(crane manifest "${IMAGE}:v0.2.0" | jq -r '.layers[0].digest')
+          from=$(crane blob "${IMAGE}@${layer}" | tar -xzO metadata.yaml | yq -r '.upgrade.from')
+          if [ "$annotation" != ">=0.1.0" ] || [ "$from" != ">=0.1.0" ]; then
+            echo "::error::Expected >=0.1.0, got annotation '${annotation}' and metadata '${from}'"
+            exit 1
+          fi
+          if crane manifest "${IMAGE}:${TAG}" | jq -e '.annotations | has("windsorcli.dev/upgrade-from")'; then
+            echo "::error::${IMAGE}:${TAG} has no earlier release, so it MUST NOT have a range"
+            exit 1
+          fi
+
       - name: Check the results
         env:
           DIGEST: ${{ steps.first.outputs.digest }}
