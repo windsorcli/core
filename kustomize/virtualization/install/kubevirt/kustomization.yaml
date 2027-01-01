@@ -17,7 +17,7 @@ patches:
       - op: replace
         path: /spec/template/spec/containers/0/image
         # digest-pin: image=quay.io/kubevirt/virt-operator version=v1.10.0
-        value: quay.io/kubevirt/virt-operator@sha256:37c1287ad094eed25c4c6cc78744c06dd9bf340f7301eb0d26bdf3c4c230b738
+        value: quay.io/kubevirt/virt-operator@sha256:37c1287ad094eed25c4c6cc78744c06dd9bf340f7301eb0d26bdf3c4c230b738 # artifact: type=image
   - path: patches/images.yaml
 transformers:
   - |-

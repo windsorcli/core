@@ -147,12 +147,14 @@ resource "docker_network" "main" {
 
 resource "docker_image" "coredns" {
   count = var.enable_dns ? 1 : 0
-  name  = "coredns/coredns:1.15.0@sha256:0a9d8c8ddf34347eb59aad9a8784f0710de88d6d112726d11d271f9bc6daca26"
+  # artifact: type=image name=coredns/coredns
+  name = "coredns/coredns:1.15.0@sha256:0a9d8c8ddf34347eb59aad9a8784f0710de88d6d112726d11d271f9bc6daca26"
 }
 
 resource "docker_image" "git_livereload" {
   count = var.enable_git ? 1 : 0
-  name  = "ghcr.io/windsorcli/git-livereload:v0.2.2@sha256:072a46e3f1f4067d7c899fe547e6041d6b8ce1acd3bd8f1ac520148020b6a428"
+  # artifact: type=image name=ghcr.io/windsorcli/git-livereload
+  name = "ghcr.io/windsorcli/git-livereload:v0.2.2@sha256:072a46e3f1f4067d7c899fe547e6041d6b8ce1acd3bd8f1ac520148020b6a428"
 }
 
 # =============================================================================
