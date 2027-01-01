@@ -11,7 +11,7 @@ spec:
           env:
             - name: VIRT_OPERATOR_IMAGE
               # digest-pin: image=quay.io/kubevirt/virt-operator version=v1.10.0
-              value: quay.io/kubevirt/virt-operator@sha256:37c1287ad094eed25c4c6cc78744c06dd9bf340f7301eb0d26bdf3c4c230b738
+              value: quay.io/kubevirt/virt-operator@sha256:37c1287ad094eed25c4c6cc78744c06dd9bf340f7301eb0d26bdf3c4c230b738 # artifact: type=image
             - name: VIRT_API_IMAGE
               # artifact: type=image name=quay.io/kubevirt/virt-api
               value: quay.io/kubevirt/virt-api:v1.10.0@sha256:876171a8625f7f20c337aba14d4ee4275923d612674c776fa25db5bf75901d5b
