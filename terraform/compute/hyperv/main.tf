@@ -183,14 +183,10 @@ locals {
     )
   }
 
-  # Second DVD slot. Derived from destination_dir + hostname for cluster nodes,
-  # static IPv4 or DHCP. Keyed on role (plan-stable) rather than machineconfigs
-  # presence (which is unknown at plan time due to talos_machine_secrets dependency).
+  # Second DVD slot, the CIDATA seed of each node in local.cidata_nodes.
   instance_cidata_paths = {
     for k, v in local.instances_by_name : k => (
-      var.destination_dir != ""
-      && (v.role == "controlplane" || v.role == "worker")
-      && (v.ipv4 != null || var.network_dhcp)
+      var.destination_dir != "" && contains(keys(local.cidata_nodes), k)
       ? "${var.destination_dir}/${k}${var.name_suffix}-cidata.iso"
       : null
     )
@@ -198,91 +194,43 @@ locals {
 }
 
 # =============================================================================
-# Cluster Identity & Per-node Machineconfigs
+# Cluster Identity
+# =============================================================================
+
+# The talos_machine_secrets is the cluster identity that cluster/talos renders and applies the machine configs with.
+resource "talos_machine_secrets" "this" {
+  count         = length(local.cluster_nodes) > 0 ? 1 : 0
+  talos_version = "v${var.talos_version}"
+}
+
+# =============================================================================
+# Node Network
 # =============================================================================
 
 locals {
-  has_cluster_nodes = length([
-    for k, v in local.instances_by_name : k
-    if v.role == "controlplane" || v.role == "worker"
-  ]) > 0
-
-  controlplane_nodes = {
-    for k, v in local.instances_by_name : k => v
-    if v.role == "controlplane" && (v.ipv4 != null || var.network_dhcp)
-  }
-
-  worker_nodes = {
-    for k, v in local.instances_by_name : k => v
-    if v.role == "worker" && (v.ipv4 != null || var.network_dhcp)
-  }
-
-  # Empty cluster_endpoint skips the CIDATA machineconfig bake (DHCP), leaving
-  # the apply to cluster/talos once leases exist.
-  bake_machineconfig = var.cluster_endpoint != ""
+  # The controlplane and worker instances.
+  cluster_nodes = { for k, v in local.instances_by_name : k => v if v.role == "controlplane" || v.role == "worker" }
 
   network_prefix_length = var.network_cidr != null ? tonumber(split("/", var.network_cidr)[1]) : 24
 
-  # Shared control-plane VIP: the cluster_endpoint host when it is an IPv4 address no control plane uses.
-  cluster_endpoint_host = try(regex("^https://([^:/]+)", var.cluster_endpoint)[0], "")
-  vip                   = var.controlplane_vip && can(cidrhost("${local.cluster_endpoint_host}/32", 0)) && !contains([for v in local.controlplane_nodes : v.ipv4 if v.ipv4 != null], local.cluster_endpoint_host) ? local.cluster_endpoint_host : ""
-  vip_patch = local.vip != "" ? yamlencode({
-    machine = { network = { interfaces = [{ deviceSelector = { physical = true }, vip = { ip = local.vip } }] } }
-  }) : ""
-
-  dhcp_network_patch = yamlencode({
-    machine = {
-      network = merge(
-        {
-          interfaces = [{
-            deviceSelector = { physical = true }
-            dhcp           = true
-          }]
-        },
-        length(var.network_nameservers) > 0 ? { nameservers = var.network_nameservers } : {}
-      )
-    }
-  })
-
-  # hostname is not set: Talos derives machine.network.hostname from CIDATA
-  # meta-data and rejects an explicit override.
-  controlplane_network_patches = {
-    for k, v in local.controlplane_nodes : k => (
-      var.network_dhcp ? local.dhcp_network_patch : yamlencode({
+  # Per-node address patch for cluster/talos to apply, empty for a node with no ipv4 outside DHCP.
+  node_network_patches = {
+    for k, v in local.instances_by_name : k => (
+      !contains(keys(local.cidata_nodes), k) ? "" : var.network_dhcp ? yamlencode({
         machine = {
-          network = {
-            interfaces = [{
-              # Matches by hardware property, not name -- Hyper-V synthetic
-              # NICs are named inconsistently across Talos versions.
-              deviceSelector = { physical = true }
-              # Required or a DHCP lease overrides the static address.
-              dhcp      = false
-              addresses = ["${v.ipv4}/${local.network_prefix_length}"]
-              routes = [{
-                network = "0.0.0.0/0"
-                gateway = var.network_gateway
-              }]
-            }]
-            nameservers = var.network_nameservers
-          }
+          network = merge(
+            { interfaces = [{ deviceSelector = { physical = true }, dhcp = true }] },
+            length(var.network_nameservers) > 0 ? { nameservers = var.network_nameservers } : {}
+          )
         }
-      })
-    )
-  }
-
-  worker_network_patches = {
-    for k, v in local.worker_nodes : k => (
-      var.network_dhcp ? local.dhcp_network_patch : yamlencode({
+        }) : yamlencode({
         machine = {
           network = {
             interfaces = [{
               deviceSelector = { physical = true }
               dhcp           = false
               addresses      = ["${v.ipv4}/${local.network_prefix_length}"]
-              routes = [{
-                network = "0.0.0.0/0"
-                gateway = var.network_gateway
-              }]
+              routes         = [{ network = "0.0.0.0/0", gateway = var.network_gateway }]
             }]
             nameservers = var.network_nameservers
           }
@@ -292,114 +240,16 @@ locals {
   }
 }
 
-locals {
-  # kubelet extraMounts on each volume's path, the part after ':' in host:dest.
-  controlplane_extra_mounts       = [for v in var.controlplane_volumes : { source = length(split(":", v)) > 1 ? split(":", v)[1] : v, destination = length(split(":", v)) > 1 ? split(":", v)[1] : v, type = "bind", options = ["rbind", "rw"] }]
-  worker_extra_mounts             = [for v in var.worker_volumes : { source = length(split(":", v)) > 1 ? split(":", v)[1] : v, destination = length(split(":", v)) > 1 ? split(":", v)[1] : v, type = "bind", options = ["rbind", "rw"] }]
-  controlplane_extra_mounts_patch = length(var.controlplane_volumes) > 0 ? yamlencode({ machine = { kubelet = { extraMounts = local.controlplane_extra_mounts } } }) : ""
-  worker_extra_mounts_patch       = length(var.worker_volumes) > 0 ? yamlencode({ machine = { kubelet = { extraMounts = local.worker_extra_mounts } } }) : ""
-
-  # UserVolumeConfig documents for the pool-level disks.
-  controlplane_block_docs = [for i, d in var.controlplane_disks :
-    try(d.device, "") != "" ? yamlencode({
-      apiVersion = "v1alpha1", kind = "UserVolumeConfig", name = try(d.name, "disk-${i}"),
-      volumeType = "disk", provisioning = { diskSelector = { match = "disk.dev_path == '${d.device}'" } }
-      }) : yamlencode({
-      apiVersion   = "v1alpha1", kind = "UserVolumeConfig", name = try(d.name, "disk-${i}"),
-      provisioning = { diskSelector = { match = try(d.selector, "") != "" ? d.selector : "!system_disk && disk.size == ${d.size}u * GB" } },
-      filesystem   = { type = "xfs" }
-    })
-    if try(d.device, "") != "" || try(d.selector, "") != "" || try(d.size, null) != null
-  ]
-  worker_block_docs = [for i, d in var.worker_disks :
-    try(d.device, "") != "" ? yamlencode({
-      apiVersion = "v1alpha1", kind = "UserVolumeConfig", name = try(d.name, "disk-${i}"),
-      volumeType = "disk", provisioning = { diskSelector = { match = "disk.dev_path == '${d.device}'" } }
-      }) : yamlencode({
-      apiVersion   = "v1alpha1", kind = "UserVolumeConfig", name = try(d.name, "disk-${i}"),
-      provisioning = { diskSelector = { match = try(d.selector, "") != "" ? d.selector : "!system_disk && disk.size == ${d.size}u * GB" } },
-      filesystem   = { type = "xfs" }
-    })
-    if try(d.device, "") != "" || try(d.selector, "") != "" || try(d.size, null) != null
-  ]
-}
-
-resource "talos_machine_secrets" "this" {
-  count         = local.has_cluster_nodes ? 1 : 0
-  talos_version = "v${var.talos_version}"
-}
-
-data "talos_machine_configuration" "controlplane" {
-  for_each = local.bake_machineconfig ? local.controlplane_nodes : {}
-
-  cluster_name       = var.cluster_name
-  cluster_endpoint   = var.cluster_endpoint
-  machine_type       = "controlplane"
-  machine_secrets    = talos_machine_secrets.this[0].machine_secrets
-  talos_version      = "v${var.talos_version}"
-  kubernetes_version = trimprefix(var.kubernetes_version, "v")
-
-  config_patches = compact(concat([
-    var.common_config_patches,
-    local.controlplane_network_patches[each.key],
-    local.vip_patch,
-    local.controlplane_extra_mounts_patch,
-  ], local.controlplane_block_docs, [var.controlplane_config_patches]))
-
-  lifecycle {
-    precondition {
-      condition     = !var.controlplane_vip || local.vip != ""
-      error_message = "controlplane_vip needs a cluster_endpoint host that is an IPv4 address no control plane uses."
-    }
-  }
-}
-
-data "talos_machine_configuration" "worker" {
-  for_each = local.bake_machineconfig ? local.worker_nodes : {}
-
-  cluster_name       = var.cluster_name
-  cluster_endpoint   = var.cluster_endpoint
-  machine_type       = "worker"
-  machine_secrets    = talos_machine_secrets.this[0].machine_secrets
-  talos_version      = "v${var.talos_version}"
-  kubernetes_version = trimprefix(var.kubernetes_version, "v")
-
-  config_patches = compact(concat([
-    var.common_config_patches,
-    local.worker_network_patches[each.key],
-    local.worker_extra_mounts_patch,
-  ], local.worker_block_docs, [var.worker_config_patches]))
-}
-
-locals {
-  machineconfigs = merge(
-    { for k, v in data.talos_machine_configuration.controlplane : k => v.machine_configuration },
-    { for k, v in data.talos_machine_configuration.worker : k => v.machine_configuration },
-  )
-}
-
 # =============================================================================
 # CIDATA ISO Resources (Talos/nocloud seed volumes)
 # =============================================================================
 #
-# For each controlplane/worker instance that has a matching machineconfig in
-# local.machineconfigs, build a CIDATA seed ISO and stage it on the host at
-# destination_dir/{hostname}-cidata.iso. Talos reads the ISO on the nocloud
-# platform before maintenance mode — user-data is the signed machineconfig,
-# network-config brings up the static IP.
-#
-# Machineconfigs are generated inside this module by the Cluster Identity
-# section above, co-locating CIDATA management with the VM lifecycle.
+# Each cluster node gets destination_dir/{hostname}-cidata.iso with its hostname in meta-data and its address in
+# network-config. Talos reads both on the nocloud platform and waits in maintenance mode for cluster/talos.
 
 locals {
-  # Nodes that get a CIDATA ISO: controlplane/worker nodes with a static IPv4,
-  # or any controlplane/worker node when network_dhcp is set.
-  # Keyed by instance name (always known from var.instances) so for_each is plan-stable.
-  cidata_nodes = {
-    for k, v in local.instances_by_name : k => v
-    if(v.role == "controlplane" || v.role == "worker")
-    && (v.ipv4 != null || var.network_dhcp)
-  }
+  # Cluster nodes with a static IPv4, or every cluster node with network_dhcp.
+  cidata_nodes = { for k, v in local.cluster_nodes : k => v if v.ipv4 != null || var.network_dhcp }
 }
 
 data "hyperv_iso_volume" "cidata" {
@@ -407,7 +257,7 @@ data "hyperv_iso_volume" "cidata" {
 
   volume_label = "CIDATA"
 
-  files = merge({
+  files = {
     "meta-data" = yamlencode({
       "instance-id"    = each.key
       "local-hostname" = each.key
@@ -427,9 +277,7 @@ data "hyperv_iso_volume" "cidata" {
       var.network_gateway,
       join("\n", [for ns in var.network_nameservers : "        - ${ns}"])
     )
-    }, local.bake_machineconfig ? {
-    "user-data" = local.machineconfigs[each.key]
-  } : {})
+  }
 }
 
 resource "hyperv_image_file" "cidata" {

@@ -147,6 +147,30 @@ run "base_extensions_alone_skip_upgrade" {
   }
 }
 
+# Verifies that vmware nodes upgrade to the vmware installer
+run "vmware_platform" {
+  command = plan
+
+  override_resource {
+    target          = talos_image_factory_schematic.node
+    override_during = plan
+    values = {
+      id = "vmt123"
+    }
+  }
+
+  variables {
+    extensions    = ["siderolabs/iscsi-tools"]
+    platform      = "vmware"
+    controlplanes = [{ node = "10.0.0.10", endpoint = "10.0.0.10:50000", extensions = ["siderolabs/vmtoolsd-guest-agent"] }]
+  }
+
+  assert {
+    condition     = null_resource.upgrade_controlplane["10.0.0.10"].triggers.upgrade_image == "factory.talos.dev/vmware-installer/vmt123:v${var.talos_version}"
+    error_message = "A vmware node should upgrade to the vmware installer"
+  }
+}
+
 # Verifies that platform rejects values outside the supported set
 run "platform_rejects_unknown_value" {
   command = plan

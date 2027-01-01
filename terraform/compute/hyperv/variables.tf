@@ -238,8 +238,7 @@ variable "instances" {
     dvd_iso_path  = optional(string)
     boot_from_dvd = optional(bool, false) # When true and dvd_iso_path is set, gen 2 boot order leads with the DVD (install-from-ISO flow)
     # Second DVD slot — cloud-init NoCloud / Windows unattend seed ISOs. Populated
-    # automatically by this module via var.cluster_name/talos_version/cluster_endpoint
-    # inputs when destination_dir is set; not passed directly.
+    # by this module when destination_dir is set; not passed directly.
     # Not in boot_order — read by the guest at runtime via volume-label scan.
   }))
   default = []
@@ -257,6 +256,12 @@ variable "instances" {
 
 variable "destination_dir" {
   description = "Directory on the Hyper-V host where per-node CIDATA seed ISOs are staged (e.g. C:\\hyperv\\images). When empty, no CIDATA ISOs are created."
+  type        = string
+  default     = ""
+}
+
+variable "vip" {
+  description = "Shared IPv4 address of the control planes. The module never reports it as the address of a node."
   type        = string
   default     = ""
 }
@@ -289,97 +294,12 @@ variable "network_interface" {
   }
 }
 
-variable "cluster_name" {
-  description = "Talos cluster name. Baked into every per-node machineconfig."
-  type        = string
-  default     = "talos"
-}
-
-variable "cluster_endpoint" {
-  description = "Cluster control-plane API endpoint baked into every per-node machineconfig (e.g. https://192.168.0.10:6443). Required when instances include controlplane or worker roles."
-  type        = string
-  default     = ""
-  validation {
-    condition     = var.cluster_endpoint == "" || can(regex("^https://", var.cluster_endpoint))
-    error_message = "cluster_endpoint must start with https://"
-  }
-}
-
-variable "controlplane_vip" {
-  description = "When true, bake the cluster_endpoint host into the control planes as the shared VIP. The host MUST be an IPv4 address no control plane uses."
-  type        = bool
-  default     = false
-}
-
 variable "talos_version" {
-  description = "Pinned Talos version (semver, no v-prefix). Required when instances include controlplane or worker roles."
+  description = "Talos version contract of the generated machine_secrets (semver, no v-prefix). Required when instances include controlplane or worker roles."
   type        = string
   default     = ""
   validation {
     condition     = var.talos_version == "" || can(regex("^\\d+\\.\\d+\\.\\d+$", var.talos_version))
     error_message = "talos_version should be in semver format like '1.12.6'."
   }
-}
-
-variable "kubernetes_version" {
-  description = "Kubernetes version to install, with or without a leading v. The v form is the tag of the Kubernetes images."
-  type        = string
-  # artifact: type=image name=registry.k8s.io/kube-apiserver
-  # artifact: type=image name=registry.k8s.io/kube-controller-manager
-  # artifact: type=image name=registry.k8s.io/kube-scheduler
-  # artifact: type=image name=ghcr.io/siderolabs/kubelet
-  default = "v1.37.4"
-}
-
-variable "common_config_patches" {
-  description = "Cluster-wide Talos machine config patch (YAML string). Applied to every node's machineconfig."
-  type        = string
-  default     = ""
-  sensitive   = true
-}
-
-variable "controlplane_config_patches" {
-  description = "Controlplane-only Talos config patches, baked after common_config_patches and the module's own patches, so they win wherever both set the same key. An empty string, valid YAML, or several YAML documents separated by --- lines."
-  type        = string
-  default     = ""
-
-  validation {
-    condition     = alltrue([for doc in split("\n---\n", var.controlplane_config_patches) : doc == "" || can(yamldecode(doc))])
-    error_message = "controlplane_config_patches must be an empty string or valid YAML documents."
-  }
-}
-
-variable "worker_config_patches" {
-  description = "Worker-only Talos config patches, baked after common_config_patches and the module's own patches, so they win wherever both set the same key. An empty string, valid YAML, or several YAML documents separated by --- lines."
-  type        = string
-  default     = ""
-
-  validation {
-    condition     = alltrue([for doc in split("\n---\n", var.worker_config_patches) : doc == "" || can(yamldecode(doc))])
-    error_message = "worker_config_patches must be an empty string or valid YAML documents."
-  }
-}
-
-variable "controlplane_volumes" {
-  description = "Raw volume strings (path or host:dest) baked as control-plane kubelet extraMounts on the path (part after ':' if present)."
-  type        = list(string)
-  default     = []
-}
-
-variable "worker_volumes" {
-  description = "Raw volume strings (path or host:dest) baked as worker kubelet extraMounts on the path (part after ':' if present)."
-  type        = list(string)
-  default     = []
-}
-
-variable "controlplane_disks" {
-  description = "Pool-level control-plane disks baked as UserVolumeConfig documents. Each entry sets device, selector, or size (GB), plus an optional name."
-  type        = list(any)
-  default     = []
-}
-
-variable "worker_disks" {
-  description = "Pool-level worker disks baked as UserVolumeConfig documents. Each entry sets device, selector, or size (GB), plus an optional name."
-  type        = list(any)
-  default     = []
 }

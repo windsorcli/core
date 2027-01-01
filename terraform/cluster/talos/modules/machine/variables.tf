@@ -92,7 +92,7 @@ variable "talos_version" {
 }
 
 variable "config_patches" {
-  description = "The configuration patches to apply to the machine. Applied on top of machine_configuration when it is set."
+  description = "The configuration patches to apply to the machine."
   type        = list(string)
   default     = []
 }
@@ -120,17 +120,6 @@ variable "kubeconfig_path" {
   default     = ""
 }
 
-variable "machine_configuration" {
-  description = "A pre-rendered machine configuration to apply in place of the one rendered from this module's inputs."
-  type        = string
-  sensitive   = true
-  default     = null
-}
-
-# Set true on platforms that deliver the machineconfig out-of-band (e.g. hyperv
-# CIDATA seed) — re-applying via the maintenance API would regenerate the
-# config without the per-node network patch held in compute/hyperv and
-# wipe the static IP, leaving the node on DHCP.
 variable "skip_machine_config_apply" {
   description = "When true, skip talos_machine_configuration_apply (config already on the node via out-of-band delivery)."
   type        = bool

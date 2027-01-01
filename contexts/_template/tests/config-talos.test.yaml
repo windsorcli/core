@@ -320,6 +320,36 @@ cases:
             registry_ca_cert: FAKECERT
             registry_ca_key: FAKEKEY
             registry_data_volume: true
+            controlplane_config_patches: |-
+              cluster:
+                controllerManager:
+                  extraArgs:
+                    leader-elect: "false"
+                etcd:
+                  extraArgs:
+                    auto-compaction-mode: revision
+                    auto-compaction-retention: "1000"
+                    max-snapshots: "3"
+                    max-wals: "3"
+                scheduler:
+                  extraArgs:
+                    leader-elect: "false"
+              ---
+              apiVersion: v1alpha1
+              kind: VolumeConfig
+              name: EPHEMERAL
+              provisioning:
+                  maxSize: -10GB
+                  grow: true
+              ---
+              apiVersion: v1alpha1
+              kind: UserVolumeConfig
+              name: windsor-registry
+              provisioning:
+                  diskSelector:
+                      match: system_disk
+                  minSize: 9GB
+                  maxSize: 10GB
       config:
         talos_common:
           common_patch:
@@ -355,7 +385,54 @@ cases:
       terraform:
         - name: cluster
           path: cluster/talos
-          inputs: *node-registry-inputs
+          inputs:
+            <<: *node-registry-inputs
+            controlplane_config_patches: |-
+              cluster:
+                apiServer:
+                  resources:
+                    requests:
+                      cpu: 100m
+                      memory: 128Mi
+                controllerManager:
+                  extraArgs:
+                    leader-elect: "false"
+                  resources:
+                    requests:
+                      cpu: 50m
+                      memory: 64Mi
+                etcd:
+                  extraArgs:
+                    auto-compaction-mode: revision
+                    auto-compaction-retention: "1000"
+                    max-snapshots: "3"
+                    max-wals: "3"
+                scheduler:
+                  extraArgs:
+                    leader-elect: "false"
+                  resources:
+                    requests:
+                      cpu: 50m
+                      memory: 64Mi
+              machine:
+                nodeLabels:
+                  windsorcli.dev/local-storage: "true"
+              ---
+              apiVersion: v1alpha1
+              kind: VolumeConfig
+              name: EPHEMERAL
+              provisioning:
+                  maxSize: -10GB
+                  grow: true
+              ---
+              apiVersion: v1alpha1
+              kind: UserVolumeConfig
+              name: windsor-registry
+              provisioning:
+                  diskSelector:
+                      match: system_disk
+                  minSize: 9GB
+                  maxSize: 10GB
 
   - name: cluster.registry fails with a mirror in registries
     values:

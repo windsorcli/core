@@ -12,15 +12,15 @@
 #
 #   Talos cluster nodes (role = "controlplane" | "worker")
 #     Deployed from an OVA in var.images (reference by key in instance.image).
-#     Machine secrets and per-node machineconfigs are generated inside this
-#     module when cluster_endpoint is set. guestinfo.talos.config is set at VM
-#     creation; Talos applies it on the vmware platform before maintenance mode.
-#     Empty cluster_endpoint skips GuestInfo so cluster/talos can apply after
-#     vmtoolsd reports DHCP leases.
+#     guestinfo.metadata is set at VM creation with the node's hostname and
+#     address. Talos reads it on the vmware platform and waits in maintenance
+#     mode for cluster/talos, which applies the machineconfig. The machine
+#     secrets are generated inside this module unless generate_machine_secrets
+#     is false.
 #
 #   Non-cluster VMs (any other role, or no role)
 #     Any image in var.images, or a blank disk when image is empty. No
-#     guestinfo config is set. These VMs appear in the `instances` output but
+#     guestinfo metadata is set. These VMs appear in the `instances` output but
 #     not in `controlplanes` or `workers`.
 #
 # Dependency chain in a vSphere blueprint:
@@ -105,77 +105,18 @@ data "vsphere_host" "this" {
 }
 
 # =============================================================================
-# Cluster Identity & Per-node Machineconfigs
+# Cluster Identity
 # =============================================================================
-
-locals {
-  has_cluster_nodes = length([
-    for k, v in local.instances_by_name : k
-    if v.role == "controlplane" || v.role == "worker"
-  ]) > 0
-
-  # Empty cluster_endpoint skips the GuestInfo bake (DHCP).
-  bake_machineconfig = local.has_cluster_nodes && var.cluster_endpoint != ""
-
-  controlplane_nodes = {
-    for k, v in local.instances_by_name : k => v
-    if v.role == "controlplane"
-  }
-
-  worker_nodes = {
-    for k, v in local.instances_by_name : k => v
-    if v.role == "worker"
-  }
-
-  # Shared control-plane VIP: the cluster_endpoint host when it is an IPv4 address no control plane uses.
-  cluster_endpoint_host = try(regex("^https://([^:/]+)", var.cluster_endpoint)[0], "")
-  vip                   = var.controlplane_vip && can(cidrhost("${local.cluster_endpoint_host}/32", 0)) && !contains([for v in local.controlplane_nodes : v.ipv4 if v.ipv4 != null], local.cluster_endpoint_host) ? local.cluster_endpoint_host : ""
-  vip_patch = local.vip != "" ? yamlencode({
-    machine = { network = { interfaces = [{ deviceSelector = { physical = true }, vip = { ip = local.vip } }] } }
-  }) : ""
-}
-
-locals {
-  # kubelet extraMounts on each volume's path, the part after ':' in host:dest.
-  controlplane_extra_mounts       = [for v in var.controlplane_volumes : { source = length(split(":", v)) > 1 ? split(":", v)[1] : v, destination = length(split(":", v)) > 1 ? split(":", v)[1] : v, type = "bind", options = ["rbind", "rw"] }]
-  worker_extra_mounts             = [for v in var.worker_volumes : { source = length(split(":", v)) > 1 ? split(":", v)[1] : v, destination = length(split(":", v)) > 1 ? split(":", v)[1] : v, type = "bind", options = ["rbind", "rw"] }]
-  controlplane_extra_mounts_patch = length(var.controlplane_volumes) > 0 ? yamlencode({ machine = { kubelet = { extraMounts = local.controlplane_extra_mounts } } }) : ""
-  worker_extra_mounts_patch       = length(var.worker_volumes) > 0 ? yamlencode({ machine = { kubelet = { extraMounts = local.worker_extra_mounts } } }) : ""
-
-  # UserVolumeConfig documents for the pool-level disks.
-  controlplane_block_docs = [for i, d in var.controlplane_disks :
-    try(d.device, "") != "" ? yamlencode({
-      apiVersion = "v1alpha1", kind = "UserVolumeConfig", name = try(d.name, "disk-${i}"),
-      volumeType = "disk", provisioning = { diskSelector = { match = "disk.dev_path == '${d.device}'" } }
-      }) : yamlencode({
-      apiVersion   = "v1alpha1", kind = "UserVolumeConfig", name = try(d.name, "disk-${i}"),
-      provisioning = { diskSelector = { match = try(d.selector, "") != "" ? d.selector : "!system_disk && disk.size == ${d.size}u * GB" } },
-      filesystem   = { type = "xfs" }
-    })
-    if try(d.device, "") != "" || try(d.selector, "") != "" || try(d.size, null) != null
-  ]
-  worker_block_docs = [for i, d in var.worker_disks :
-    try(d.device, "") != "" ? yamlencode({
-      apiVersion = "v1alpha1", kind = "UserVolumeConfig", name = try(d.name, "disk-${i}"),
-      volumeType = "disk", provisioning = { diskSelector = { match = "disk.dev_path == '${d.device}'" } }
-      }) : yamlencode({
-      apiVersion   = "v1alpha1", kind = "UserVolumeConfig", name = try(d.name, "disk-${i}"),
-      provisioning = { diskSelector = { match = try(d.selector, "") != "" ? d.selector : "!system_disk && disk.size == ${d.size}u * GB" } },
-      filesystem   = { type = "xfs" }
-    })
-    if try(d.device, "") != "" || try(d.selector, "") != "" || try(d.size, null) != null
-  ]
-}
 
 locals {
   # var.talos_version as major * 10^6 + minor * 10^3 + patch.
   talos_version_number = try(sum([for i, p in split(".", var.talos_version) : tonumber(p) * pow(1000, 2 - i)]), 0)
 }
 
-# The talos_machine_secrets is the cluster PKI and bootstrap tokens.
+# The talos_machine_secrets is the cluster PKI and bootstrap tokens that cluster/talos renders the machine configs with.
 # It keeps the Talos version it was created with and rejects a lower var.talos_version.
 resource "talos_machine_secrets" "this" {
-  count         = local.bake_machineconfig ? 1 : 0
+  count         = var.generate_machine_secrets && length(local.cluster_nodes) > 0 ? 1 : 0
   talos_version = "v${var.talos_version}"
 
   lifecycle {
@@ -188,53 +129,58 @@ resource "talos_machine_secrets" "this" {
   }
 }
 
-data "talos_machine_configuration" "controlplane" {
-  for_each = local.bake_machineconfig ? local.controlplane_nodes : {}
-
-  cluster_name       = var.cluster_name
-  cluster_endpoint   = var.cluster_endpoint
-  machine_type       = "controlplane"
-  machine_secrets    = talos_machine_secrets.this[0].machine_secrets
-  talos_version      = "v${var.talos_version}"
-  kubernetes_version = trimprefix(var.kubernetes_version, "v")
-
-  config_patches = compact(concat([
-    var.common_config_patches,
-    lookup(var.per_node_config_patches, each.key, null),
-    local.vip_patch,
-    local.controlplane_extra_mounts_patch,
-  ], local.controlplane_block_docs, [var.controlplane_config_patches]))
-
-  lifecycle {
-    precondition {
-      condition     = !var.controlplane_vip || local.vip != ""
-      error_message = "controlplane_vip needs a cluster_endpoint host that is an IPv4 address no control plane uses."
-    }
-  }
-}
-
-data "talos_machine_configuration" "worker" {
-  for_each = local.bake_machineconfig ? local.worker_nodes : {}
-
-  cluster_name       = var.cluster_name
-  cluster_endpoint   = var.cluster_endpoint
-  machine_type       = "worker"
-  machine_secrets    = talos_machine_secrets.this[0].machine_secrets
-  talos_version      = "v${var.talos_version}"
-  kubernetes_version = trimprefix(var.kubernetes_version, "v")
-
-  config_patches = compact(concat([
-    var.common_config_patches,
-    lookup(var.per_node_config_patches, each.key, null),
-    local.worker_extra_mounts_patch,
-  ], local.worker_block_docs, [var.worker_config_patches]))
-}
+# =============================================================================
+# Node Network
+# =============================================================================
 
 locals {
-  guestinfo_configs = merge(
-    { for k, v in data.talos_machine_configuration.controlplane : k => base64encode(v.machine_configuration) },
-    { for k, v in data.talos_machine_configuration.worker : k => base64encode(v.machine_configuration) },
-  )
+  # The controlplane and worker instances.
+  cluster_nodes      = { for k, v in local.instances_by_name : k => v if v.role == "controlplane" || v.role == "worker" }
+  controlplane_nodes = { for k, v in local.cluster_nodes : k => v if v.role == "controlplane" }
+
+  network_prefix_length = tonumber(split("/", var.network_cidr)[1])
+
+  # Talos guestinfo metadata per cluster node. A node without ipv4 uses DHCP. The Talos vmware image names the NIC eth0.
+  node_metadata = {
+    for k, v in local.cluster_nodes : k => yamlencode({
+      "instance-id"    = k
+      "local-hostname" = k
+      network = {
+        version = 2
+        ethernets = {
+          eth0 = merge(
+            { nameservers = { addresses = var.network_nameservers } },
+            v.ipv4 == null ? { dhcp4 = true } : null,
+            v.ipv4 != null ? { addresses = ["${v.ipv4}/${local.network_prefix_length}"], gateway4 = var.network_gateway } : null,
+          )
+        }
+      }
+    })
+  }
+
+  # Per-node address patch for cluster/talos to apply.
+  node_network_patches = {
+    for k, v in local.cluster_nodes : k => v.ipv4 == null ? yamlencode({
+      machine = {
+        network = merge(
+          { interfaces = [{ deviceSelector = { physical = true }, dhcp = true }] },
+          length(var.network_nameservers) > 0 ? { nameservers = var.network_nameservers } : {}
+        )
+      }
+      }) : yamlencode({
+      machine = {
+        network = {
+          interfaces = [{
+            deviceSelector = { physical = true }
+            dhcp           = false
+            addresses      = ["${v.ipv4}/${local.network_prefix_length}"]
+            routes         = [{ network = "0.0.0.0/0", gateway = var.network_gateway }]
+          }]
+          nameservers = var.network_nameservers
+        }
+      }
+    })
+  }
 }
 
 # =============================================================================
@@ -264,10 +210,7 @@ locals {
   instances_by_name = { for inst in local.expanded_instances : inst.name => inst }
 
   # Wait on guest.net per DHCP cluster VM (no static ipv4).
-  wait_for_guest_net = {
-    for k, v in local.instances_by_name : k =>
-    v.ipv4 == null && v.role != null && contains(["controlplane", "worker"], v.role)
-  }
+  wait_for_guest_net = { for k, v in local.instances_by_name : k => v.ipv4 == null && contains(keys(local.cluster_nodes), k) }
 
   # Resolve image key → OVA URL. Blank or absent image key means no OVF deploy.
   instance_image_urls = {
@@ -287,10 +230,8 @@ locals {
 # image key that resolves to a URL in var.images. Non-Talos VMs with no image
 # (or an image referencing a non-OVA artifact) get a blank disk instead.
 #
-# extra_config seeds the Talos machineconfig at VM creation only when the role
-# is controlplane or worker AND a config exists in local.guestinfo_configs.
-# The map is generated inside this module from talos_machine_configuration
-# data sources. Non-cluster VMs receive an empty extra_config map.
+# extra_config holds the Talos guestinfo metadata of a cluster node. Other VMs
+# get an empty map.
 #
 # lifecycle.ignore_changes holds ovf_deploy, guest_id, firmware, disk, and
 # extra_config at their create-time values.
@@ -346,14 +287,8 @@ resource "vsphere_virtual_machine" "instances" {
     }
   }
 
-  # Machineconfig via VMware GuestInfo — Talos cluster nodes only.
-  # The base64-encoded config is generated inside this module via
-  # local.guestinfo_configs. guestinfo.talos.config.base64 = "true" instructs
-  # Talos to decode before applying. Non-cluster VMs receive an empty map.
-  extra_config = contains(["controlplane", "worker"], each.value.role != null ? each.value.role : "") && lookup(local.guestinfo_configs, each.key, null) != null ? {
-    "guestinfo.talos.config"        = local.guestinfo_configs[each.key]
-    "guestinfo.talos.config.base64" = "true"
-  } : {}
+  # Talos reads guestinfo.metadata as base64.
+  extra_config = contains(keys(local.cluster_nodes), each.key) ? { "guestinfo.metadata" = base64encode(local.node_metadata[each.key]) } : {}
 
   wait_for_guest_ip_timeout   = -1
   wait_for_guest_net_timeout  = local.wait_for_guest_net[each.key] ? 10 : -1
@@ -395,17 +330,22 @@ resource "vsphere_compute_cluster_vm_anti_affinity_rule" "controlplane" {
 # IP Derivation
 # =============================================================================
 #
-# Prefer vmtoolsd guest IP; fall back to the declared static ipv4.
+# A VM's address is its declared ipv4 when the guest reports it or reports none,
+# else the first IPv4 that the guest reports, without var.vip.
 
 locals {
+  guest_ipv4s = {
+    for k, v in vsphere_virtual_machine.instances : k => [
+      for ip in v.guest_ip_addresses : ip
+      if !can(regex(":", ip)) && ip != "127.0.0.1" && ip != var.vip
+    ]
+  }
+
   instance_ips = {
-    for k, v in vsphere_virtual_machine.instances : k => (
-      length([
-        for ip in v.guest_ip_addresses : ip
-        if !can(regex(":", ip)) && ip != "127.0.0.1"
-      ]) > 0
-      ? [for ip in v.guest_ip_addresses : ip if !can(regex(":", ip)) && ip != "127.0.0.1"][0]
-      : local.instances_by_name[k].ipv4
+    for k, ips in local.guest_ipv4s : k => (
+      length(ips) == 0 || contains(ips, coalesce(local.instances_by_name[k].ipv4, "none"))
+      ? local.instances_by_name[k].ipv4
+      : ips[0]
     )
   }
 
@@ -417,43 +357,48 @@ locals {
 
   instances_output = [
     for k, v in vsphere_virtual_machine.instances : {
-      name     = v.name
-      hostname = k
-      ipv4     = local.instance_ips[k]
-      ipv6     = local.instance_ipv6s[k]
-      status   = v.power_state
-      type     = "virtual-machine"
-      image    = local.instances_by_name[k].image != null ? local.instances_by_name[k].image : ""
-      role     = local.instances_by_name[k].role
+      name        = v.name
+      hostname    = k
+      ipv4        = local.instance_ips[k]
+      ipv6        = local.instance_ipv6s[k]
+      status      = v.power_state
+      type        = "virtual-machine"
+      image       = local.instances_by_name[k].image != null ? local.instances_by_name[k].image : ""
+      role        = local.instances_by_name[k].role
+      instance_id = v.id
     }
   ]
 
   controlplanes_output = [
     for k, v in vsphere_virtual_machine.instances : {
-      hostname = k
-      endpoint = local.instance_ips[k] != null ? "${local.instance_ips[k]}:50000" : null
-      node     = local.instance_ips[k]
-      name     = v.name
-      ipv4     = local.instance_ips[k]
-      ipv6     = local.instance_ipv6s[k]
-      status   = v.power_state
-      type     = "virtual-machine"
-      image    = local.instances_by_name[k].image != null ? local.instances_by_name[k].image : ""
+      hostname      = k
+      endpoint      = local.instance_ips[k] != null ? "${local.instance_ips[k]}:50000" : null
+      node          = local.instance_ips[k]
+      name          = v.name
+      ipv4          = local.instance_ips[k]
+      ipv6          = local.instance_ipv6s[k]
+      status        = v.power_state
+      type          = "virtual-machine"
+      image         = local.instances_by_name[k].image != null ? local.instances_by_name[k].image : ""
+      instance_id   = v.id
+      network_patch = local.node_network_patches[k]
     }
     if local.instances_by_name[k].role == "controlplane" && local.instance_ips[k] != null
   ]
 
   workers_output = [
     for k, v in vsphere_virtual_machine.instances : {
-      hostname = k
-      endpoint = local.instance_ips[k] != null ? "${local.instance_ips[k]}:50000" : null
-      node     = local.instance_ips[k]
-      name     = v.name
-      ipv4     = local.instance_ips[k]
-      ipv6     = local.instance_ipv6s[k]
-      status   = v.power_state
-      type     = "virtual-machine"
-      image    = local.instances_by_name[k].image != null ? local.instances_by_name[k].image : ""
+      hostname      = k
+      endpoint      = local.instance_ips[k] != null ? "${local.instance_ips[k]}:50000" : null
+      node          = local.instance_ips[k]
+      name          = v.name
+      ipv4          = local.instance_ips[k]
+      ipv6          = local.instance_ipv6s[k]
+      status        = v.power_state
+      type          = "virtual-machine"
+      image         = local.instances_by_name[k].image != null ? local.instances_by_name[k].image : ""
+      instance_id   = v.id
+      network_patch = local.node_network_patches[k]
     }
     if local.instances_by_name[k].role == "worker" && local.instance_ips[k] != null
   ]
