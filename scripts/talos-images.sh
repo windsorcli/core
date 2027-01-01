@@ -13,7 +13,7 @@
 # contexts/_template/facets. The images come from the Talos source at each tag:
 # pkg/images/list.go and pkg/machinery/constants/constants.go. The Kubernetes images
 # are not in the table, because core pins the Kubernetes version and tags them there.
-# The images that build a Talos image have no artifact tag.
+# The images that build a Talos image have an `artifact: none` tag.
 # --verify downloads talosctl for each pinned version, unless the talosctl on PATH is
 # that version, and fails when its default images differ from the table. It skips the
 # images that build a Talos image.
@@ -165,6 +165,7 @@ table=$(mktemp)
     builder_images "$version" > "$entries"
     echo "        # Images that build a Talos image."
     while read -r key reference; do
+      echo "        # artifact: none"
       echo "        $key: \"$reference\""
     done < "$entries"
   done
