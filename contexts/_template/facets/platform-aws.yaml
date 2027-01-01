@@ -190,7 +190,11 @@ terraform:
       # The host of the EKS cluster_endpoint output.
       k8s_service_host: "${split(split(terraform_output(\"cluster\", \"cluster_endpoint\") ?? \"https://localhost:443\", \"://\")[1], \":\")[0]}"
       k8s_service_port: 443
-      chart_repository: "${terraform_chart_repository}"
+      chart_repository: "${chart_registry != '' ? chart_registry : null}"
+      chart_registry_plain_http: ${chart_registry_insecure}
+      chart_registry_username: "${chart_registry_auth.login ? registries['*'].username : ''}"
+      chart_registry_password: "${chart_registry_auth.login ? registries['*'].password : ''}"
+      chart_registry_ca: "${chart_registry_auth.ca}"
       image_tags: ${cilium_image_tags}
 
   - name: compute

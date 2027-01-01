@@ -58,6 +58,24 @@ cases:
             substitutions:
               k8s_service_host: localhost
 
+  # Only the control planes serve the node registry, so the install Job runs on them.
+  - name: the cilium install job runs on a control plane with the node registry
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        registry:
+          enabled: true
+    expect:
+      terraform:
+        - name: cni
+          inputs:
+            node_selector:
+              node-role.kubernetes.io/control-plane: ""
+
   # gcp uses GKE Dataplane V2 (Google's managed Cilium integration), wired
   # inline on cluster/gcp-gke — cluster.cni.driver stays empty, same as
   # aws/azure, so Windsor's own cni/cilium component never installs.

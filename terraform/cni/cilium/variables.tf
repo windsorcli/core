@@ -20,6 +20,54 @@ variable "chart_repository" {
   }
 }
 
+variable "chart_registry_username" {
+  description = "Username for an oci:// chart_repository. Empty means no login."
+  type        = string
+  default     = ""
+  nullable    = false
+}
+
+variable "chart_registry_password" {
+  description = "Password for chart_registry_username."
+  type        = string
+  default     = ""
+  nullable    = false
+  sensitive   = true
+}
+
+variable "chart_registry_ca" {
+  description = "PEM bundle of the CAs that sign the chart registry certificate. The install Job trusts them and the public CAs."
+  type        = string
+  default     = ""
+  nullable    = false
+}
+
+variable "chart_registry_plain_http" {
+  description = "Read an oci:// chart_repository over plain HTTP."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "helm_image" {
+  description = "Image for the Job that installs the chart. It must provide helm, kubectl, jq, and sh."
+  type        = string
+  # artifact: type=image name=ghcr.io/windsorcli/utils
+  default  = "ghcr.io/windsorcli/utils:1.37.4-r1@sha256:d19a38b1f6e539fe6ca601b3880eb714a0843b8abf1ee7c06b3a2fef4a20f9a8"
+  nullable = false
+  validation {
+    condition     = length(trimspace(var.helm_image)) > 0 && !can(regex("://", var.helm_image))
+    error_message = "helm_image must be an image reference with no scheme."
+  }
+}
+
+variable "node_selector" {
+  description = "Node labels that select where the install Job runs."
+  type        = map(string)
+  default     = {}
+  nullable    = false
+}
+
 variable "image_registry" {
   description = "Registry path the Cilium images are pulled from, without a scheme or trailing slash (e.g. registry.example.com/cilium). The agent, operator, envoy, and certgen images are read from <image_registry>/<image>."
   type        = string
@@ -43,7 +91,7 @@ variable "image_tags" {
 }
 
 variable "k8s_service_host" {
-  description = "API server host Cilium reaches before its eBPF service rules are active. Required when kube_proxy_replacement is true."
+  description = "API server host Cilium and the install Job reach before the eBPF service rules are active. Required when kube_proxy_replacement is true."
   type        = string
   default     = ""
   validation {

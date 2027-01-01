@@ -1,21 +1,21 @@
 ---
 title: CNI
-description: Out-of-band Cilium bootstrap for Talos clusters before Flux.
+description: Cilium bootstrap with a Job in the cluster before Flux.
 stack_name: CNI
 stack_backing: Cilium bootstrap
 ---
 
-The cni category has one driver, `cilium`, which only runs when
-`cluster.driver: talos` and `cluster.cni.driver: cilium`. Managed
-clusters bring their own CNI (VPC CNI on EKS, in-box Cilium on AKS),
-so this category doesn't run for them. Talos with the default
-`flannel` driver also skips it.
+The cni category has one driver, `cilium`, which runs when
+`cluster.cni.driver` is `cilium`. That is the default on Talos, except
+on Hyper-V and Docker Desktop, where it is `flannel`. EKS keeps the VPC
+CNI unless you set the driver. Azure and GCP always use the Cilium of
+the provider, so this category doesn't run there.
 
-The module exists because Talos starts with `kubeProxyReplacement:
-true` and no built-in CNI when Cilium is chosen, and Flux can't
-reconcile until Pods can network. So this module installs Cilium
-directly via Helm against the Talos API. Flux then adopts the running
-release through `kustomize/cni/` so day-2 changes flow through GitOps.
+Talos starts with no CNI when Cilium is chosen, and Flux can't
+reconcile until pods can network. This module therefore creates a Job
+on the host network that installs the Cilium chart with Helm. Flux then
+adopts the running release through `kustomize/cni/`, so day-2 changes
+flow through GitOps.
 
 ## Recipe
 
@@ -28,13 +28,15 @@ flowchart LR
   end
 
   subgraph kubesys[kube-system namespace]
+    job[Job cilium-install]
     cilium[Cilium pods<br/>agent + operator]
   end
 
   flux[Flux helm-controller]
   kCni[kustomize/cni/]
 
-  tf -.installs via Talos API.-> hr
+  tf --> job
+  job -.helm install.-> cilium
   hr --> cilium
   flux ==adopts==> hr
   kCni --> flux
@@ -55,38 +57,37 @@ substitutions rather than through this module.
 
 ## Operations
 
-If the module runs but Cilium pods crash on Talos, the `cilium/talos`
-kustomize component (the capabilities patch) hasn't been applied yet.
-The terraform module only installs the base release; Talos-specific
-patches live in `kustomize/cni/cilium/talos/`.
+When the install fails, Terraform says only that the Job failed. Read the
+reason in the log of the Job, correct the cause, and run `windsor apply`
+again:
 
-The module sets the chart version and values only when it creates the
-release. To change them on a running cluster, change the HelmRelease in
+```sh
+windsor exec -- kubectl logs --namespace kube-system job/cilium-install
+```
+
+The Job sets the chart version and values only at the first install. It
+changes nothing when `HelmRelease/cilium` exists or when Cilium works, so a
+new chart version in Terraform replaces the Job and leaves Cilium alone. To
+change Cilium on a running cluster, change the HelmRelease in
 `kustomize/cni/`.
 
-If `terraform plan` fails with `Unable to locate chart`, the release
-records a chart version with a digest suffix, such as
-`1.20.5+873a782bf106`. Blueprint v0.9.0 causes this. Upgrade the
-cluster to v0.9.2 first.
+The Job reads the chart from `charts.registry` or from the `*` entry in
+`registries`, with the login of that entry and the CAs in
+`pki.trusted_cas`. The registry needs the chart only for the install. A
+later plan or destroy does not read it.
 
-A change to any other argument of the release, such as
-`chart_repository`, still makes Terraform update it. That update sends
-the values in Terraform state, so on a cluster that Flux has upgraded,
-the agents run the earlier images until Flux reconciles
-`HelmRelease/cilium`.
+`windsor destroy` leaves Cilium in the cluster. On a platform where Windsor
+does not delete the machines, such as `metal`, Cilium stays on the nodes
+until you reset them.
 
-An apply on a release in the `failed` state has the same effect and
-exits with `Provider produced inconsistent result after apply`. Fix
-`HelmRelease/cilium` before you run `windsor apply`.
-
-Leaving `cluster.cni.driver` unset (or `flannel`) skips this module
-entirely. Flannel is the Talos built-in and needs no bootstrap.
+Setting `cluster.cni.driver` to `flannel` skips this module. Flannel is
+the Talos built-in and needs no bootstrap.
 
 <!-- BEGIN_TERRAFORM_MODULES -->
 
 ## Modules
 
-- [cilium](cilium/) — Out-of-band Cilium bootstrap for Talos clusters.
+- [cilium](cilium/) — Installs Cilium with a Job in the cluster before Flux.
 <!-- END_TERRAFORM_MODULES -->
 
 ## See also

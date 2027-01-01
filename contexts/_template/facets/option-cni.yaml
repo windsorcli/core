@@ -21,7 +21,7 @@ config:
 
 # Terraform
 # =============================================================================
-# Flux requires pod networking, so Terraform bootstraps Cilium through the Talos API.
+# Flux requires pod networking, so Terraform installs Cilium with a Job in the cluster.
 # Flux adopts the same HelmRelease below.
 terraform:
 
@@ -39,7 +39,13 @@ terraform:
       cgroup_auto_mount: false
       # Matches the Flux HelmRelease's operator_replicas, so re-applies don't flap.
       operator_replicas: "${topology == 'single-node' ? 1 : 2}"
-      chart_repository: "${terraform_chart_repository}"
+      chart_repository: "${chart_registry != '' ? chart_registry : null}"
+      chart_registry_plain_http: ${chart_registry_insecure}
+      chart_registry_username: "${chart_registry_auth.login ? registries['*'].username : ''}"
+      chart_registry_password: "${chart_registry_auth.login ? registries['*'].password : ''}"
+      chart_registry_ca: "${chart_registry_auth.ca}"
+      # Only the control planes serve the node registry at 127.0.0.1:5000.
+      node_selector: "${cluster.registry.enabled == true ? {'node-role.kubernetes.io/control-plane': ''} : {}}"
       image_tags: ${cilium_image_tags}
 
   - name: gitops

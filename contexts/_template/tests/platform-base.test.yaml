@@ -1562,6 +1562,11 @@ cases:
         - name: cni
           inputs:
             chart_repository: oci://registry.example.com/windsor
+            chart_registry_plain_http: false
+            chart_registry_username: ""
+            chart_registry_password: ""
+            chart_registry_ca: ""
+            node_selector: {}
         - name: gitops
           inputs:
             chart_repository: oci://registry.example.com/windsor
@@ -1651,6 +1656,14 @@ cases:
         chart_registry: oci://registry.example.com:5000/windsor
         chart_registry_insecure: true
         terraform_chart_registry: ""
+      terraform:
+        - name: cni
+          inputs:
+            chart_repository: oci://registry.example.com:5000/windsor
+            chart_registry_plain_http: true
+        - name: gitops
+          inputs:
+            chart_repository: null
 
   # A TLS registry keeps chart sources on TLS.
   - name: chart registry keeps TLS by default
