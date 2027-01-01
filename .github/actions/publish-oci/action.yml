@@ -9,6 +9,7 @@
 # digest with cosign and the GitHub OIDC identity of the calling workflow,
 # attests an SPDX SBOM, verifies all three, and then moves the tags to the digest.
 # A `v*` tag that exists in the registry is refused.
+# A `v*` tag sets `upgrade.from` to the newest release below its minor.
 #
 # Permissions of the calling job:
 #   packages: write
