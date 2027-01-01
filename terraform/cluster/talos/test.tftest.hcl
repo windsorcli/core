@@ -1,3 +1,4 @@
+
 # Verifies that the module creates machine secrets with the correct Talos version
 # and generates the necessary configuration files for cluster access using minimal configuration
 run "minimal_configuration" {
@@ -1151,9 +1152,14 @@ run "registry_on_each_controlplane" {
     registry_enabled = true
     registry_ca_cert = "invented-ca-cert\n"
     registry_ca_key  = "invented-ca-key\n"
+    registry_mirrors = {
+      "*"       = ["http://cache.test:5000/v2/windsor"]
+      "ghcr.io" = ["http://ghcr.test:5000"]
+    }
     controlplanes = [
       { hostname = "cp1", node = "10.0.0.10", endpoint = "203.0.113.10:50000" },
       { hostname = "cp2", node = "10.0.0.11" },
+      { hostname = "cp3", node = "10.0.0.12" },
     ]
     workers = [
       { hostname = "w1", node = "10.0.0.20" },
@@ -1200,20 +1206,40 @@ run "registry_on_each_controlplane" {
     error_message = "A control plane should run the registry image on the host network"
   }
   assert {
-    condition     = [for p in slice(local.controlplane_config_patches[0], 1, 5) : yamldecode(p).name] == ["10.0.0.10:5000", "10.0.0.11:5000", "127.0.0.1:5000", "203.0.113.10:5000"]
+    condition     = [for p in slice(local.controlplane_config_patches[0], 1, 6) : yamldecode(p).name] == ["10.0.0.10:5000", "10.0.0.11:5000", "10.0.0.12:5000", "127.0.0.1:5000", "203.0.113.10:5000"]
     error_message = "A control plane should trust each registry and its own at loopback"
   }
   assert {
-    condition     = [for p in local.worker_config_patches[0] : yamldecode(p)] == [for h in ["10.0.0.10", "203.0.113.10", "10.0.0.11"] : { apiVersion = "v1alpha1", kind = "RegistryTLSConfig", name = "${h}:5000", ca = "invented-ca-cert\n" }]
+    condition     = [for p in slice(local.worker_config_patches[0], 0, 4) : yamldecode(p)] == [for h in ["10.0.0.10", "203.0.113.10", "10.0.0.11", "10.0.0.12"] : { apiVersion = "v1alpha1", kind = "RegistryTLSConfig", name = "${h}:5000", ca = "invented-ca-cert\n" }]
     error_message = "A worker should trust each control plane's registry and run none"
   }
   assert {
-    condition     = local.controlplane_apply_patches[1][0] == local.registry_machine_patches[1] && length(local.controlplane_apply_patches[1]) == 5
+    condition     = local.controlplane_apply_patches[1][0] == local.registry_machine_patches[1] && length(local.controlplane_apply_patches[1]) == 8
     error_message = "A control plane with a pre-rendered configuration should still get the registry"
   }
   assert {
-    condition     = length(local.worker_apply_patches[1]) == 4 && local.worker_apply_patches[1][3] == var.workers[1].config_patches
+    condition     = length(local.worker_apply_patches[1]) == 7 && local.worker_apply_patches[1][6] == var.workers[1].config_patches
     error_message = "A worker with a pre-rendered configuration should trust the registries and keep its own patches last"
+  }
+  assert {
+    condition = [for p in slice(local.controlplane_config_patches[1], 6, 8) : yamldecode(p)] == [
+      { apiVersion = "v1alpha1", kind = "RegistryMirrorConfig", name = "*", skipFallback = true, endpoints = [
+        { url = "https://127.0.0.1:5000" }, { url = "https://10.0.0.10:5000" }, { url = "https://10.0.0.12:5000" },
+        { url = "http://cache.test:5000/v2/windsor", overridePath = true },
+      ] },
+      { apiVersion = "v1alpha1", kind = "RegistryMirrorConfig", name = "ghcr.io", skipFallback = true, endpoints = [
+        { url = "https://127.0.0.1:5000" }, { url = "https://10.0.0.10:5000" }, { url = "https://10.0.0.12:5000" },
+        { url = "http://ghcr.test:5000" },
+      ] },
+    ]
+    error_message = "A control plane should ask its own registry, then the other control planes, then the endpoints in registry_mirrors"
+  }
+  assert {
+    condition = [for p in slice(local.worker_config_patches[0], 4, 6) : yamldecode(p).endpoints[*].url] == [
+      ["https://10.0.0.10:5000", "https://10.0.0.11:5000", "https://10.0.0.12:5000", "http://cache.test:5000/v2/windsor"],
+      ["https://10.0.0.10:5000", "https://10.0.0.11:5000", "https://10.0.0.12:5000", "http://ghcr.test:5000"],
+    ]
+    error_message = "A worker should ask the control planes in order, then the endpoints in registry_mirrors"
   }
   assert {
     condition     = output.registry_password == random_password.registry[0].result
@@ -1268,6 +1294,96 @@ run "registry_data_volume" {
     condition     = contains(local.controlplane_config_patches[0], local.registry_volume_docs[1]) && !contains(local.worker_config_patches[0], local.registry_volume_docs[1])
     error_message = "Only a control plane should get the data volume"
   }
+  assert {
+    condition = [
+      for p in [local.controlplane_config_patches[0], local.worker_config_patches[0]] : [for d in p : yamldecode(d) if strcontains(d, "RegistryMirrorConfig")]
+      ] == [for url in ["https://127.0.0.1:5000", "https://10.0.0.10:5000"] : [
+        { apiVersion = "v1alpha1", kind = "RegistryMirrorConfig", name = "*", skipFallback = true, endpoints = [{ url = url }] }
+    ]]
+    error_message = "Without registry_mirrors, each node should pull every image from the control plane"
+  }
+}
+
+# Installs a cluster without the data volume. The next run changes registry_data_volume in the same state.
+run "installed_without_registry" {
+  command   = apply
+  state_key = "installed_without_registry"
+
+  plan_options {
+    target = [terraform_data.endpoint_check]
+  }
+  variables {
+    controlplanes = [{ node = "10.0.0.10" }]
+  }
+}
+
+# Verifies that an installed cluster rejects the data volume
+run "installed_cluster_rejects_registry_data_volume" {
+  command   = plan
+  state_key = "installed_without_registry"
+
+  plan_options {
+    target = [terraform_data.endpoint_check]
+  }
+  variables {
+    registry_enabled     = true
+    registry_data_volume = true
+    registry_ca_cert     = "invented-ca-cert"
+    registry_ca_key      = "invented-ca-key"
+    controlplanes        = [{ node = "10.0.0.10" }]
+  }
+
+  expect_failures = [terraform_data.endpoint_check]
+}
+
+# Installs a cluster with the data volume, then turns the registry off and on in the same state
+run "installed_with_registry" {
+  command   = apply
+  state_key = "installed_with_registry"
+
+  plan_options {
+    target = [terraform_data.endpoint_check]
+  }
+  variables {
+    registry_enabled     = true
+    registry_data_volume = true
+    registry_ca_cert     = "invented-ca-cert"
+    registry_ca_key      = "invented-ca-key"
+    controlplanes        = [{ node = "10.0.0.10" }]
+  }
+}
+
+run "registry_turned_off" {
+  command   = apply
+  state_key = "installed_with_registry"
+
+  plan_options {
+    target = [terraform_data.endpoint_check]
+  }
+  variables {
+    controlplanes = [{ node = "10.0.0.10" }]
+  }
+}
+
+run "registry_turned_on_again" {
+  command   = plan
+  state_key = "installed_with_registry"
+
+  plan_options {
+    target = [terraform_data.endpoint_check]
+  }
+  variables {
+    registry_enabled     = true
+    registry_data_volume = true
+    registry_ca_cert     = "invented-ca-cert"
+    registry_ca_key      = "invented-ca-key"
+    controlplanes        = [{ node = "10.0.0.10" }]
+  }
+
+  assert {
+    condition     = terraform_data.endpoint_check.triggers_replace == true
+    error_message = "A cluster installed with the data volume should accept it again"
+  }
 }
 
 # Verifies that the registry is rejected when another module delivers the machine configuration
@@ -1275,6 +1391,7 @@ run "registry_rejects_skipped_config_apply" {
   command = plan
 
   variables {
+    upgrade_nodes             = false
     registry_enabled          = true
     skip_machine_config_apply = true
     controlplanes             = [{ node = "10.0.0.10" }]

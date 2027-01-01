@@ -27,6 +27,8 @@ requires:
     message: Entries in registries with the same endpoint host need the same username and password.
   - when: cluster.registry.enabled == true && platform == 'hyperv'
     message: cluster.registry.enabled is not supported on platform hyperv.
+  - when: cluster.registry.enabled == true && node_registry.mirror_conflict == true
+    message: With cluster.registry.enabled, the nodes pull only from the control planes; remove each endpoint from registries, except one in the workstation domain on docker or incus.
   # Registry mode copies only the images of the Talos versions in talos_images.
   - when: (charts.registry ?? '') != '' && !(talos.talos_version in talos_images)
     message: charts.registry supports only the Talos versions this blueprint pins; unset charts.registry.
@@ -64,6 +66,14 @@ config:
       auths: "${filter(talos_registries.endpoints, (registries[#.key].username ?? '') != '')}"
       # True when the entries of one host differ in username or password. A secret() reference compares as its text.
       credentials_conflict: "${len(uniq(map(talos_registries.auths, #.host + ' ' + registries[#.key].username + ' ' + (registries[#.key].password ?? '')))) > len(uniq(map(talos_registries.auths, #.host)))}"
+
+  - name: node_registry
+    value:
+      # True when registries has an endpoint outside the workstation domain, or any endpoint without a docker or incus workstation.
+      mirror_conflict: >-
+        ${let domain = (dns.domain ?? '') != '' ? dns.domain : (dns.private_domain ?? '');
+        let workstation_nodes = platform in ['docker', 'incus'] && (workstation.runtime ?? '') != '' && domain != '';
+        any(talos_registries.endpoints, !(workstation_nodes && split(#.host, ':')[0] endsWith ('.' + domain)))}
 
   # Schedulable nodes take the windsorcli.dev/local-storage label and the local_base_path mount.
   # Per-node patches on a virtualized platform with an opt-out, else the role patch.
@@ -177,11 +187,11 @@ config:
       # The extensions every node's schematic holds. Scoped GPU extensions go to their own nodes.
       module_extensions: "${talos_node_devices.scoped ? talos_common.storage_extensions : talos_common.extensions}"
 
-      # RegistryMirrorConfig documents for the registries endpoints and the resolved workstation caches.
+      # RegistryMirrorConfig documents for the registries endpoints and the resolved workstation caches, none with cluster.registry.enabled.
       registry_mirror_documents: >-
         ${let caches = type(talos_registry_mirrors.mirrors) == 'map' ? talos_registry_mirrors.mirrors : {};
         let endpoints = map(talos_registries.endpoints, [#.registry, { endpoints: [#.url], skipFallback: true }]);
-        map(sortBy(toPairs(fromPairs(concat(toPairs(caches), endpoints))), get(#, 0)), string(fromPairs(concat([
+        cluster.registry.enabled == true ? [] : map(sortBy(toPairs(fromPairs(concat(toPairs(caches), endpoints))), get(#, 0)), string(fromPairs(concat([
           ['apiVersion', 'v1alpha1'],
           ['kind', 'RegistryMirrorConfig'],
           ['name', get(#, 0)],

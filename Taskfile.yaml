@@ -156,8 +156,8 @@ tasks:
                 if [ $TEST_EXIT -ne 0 ]; then
                   echo "FAILED: $testfile" >> "$TEMP_DIR/failures"
                 fi
-                # Check for warnings (case-insensitive)
-                if echo "$OUTPUT" | grep -qi "Warning:"; then
+                # Check for warnings (case-insensitive), except the two that plan_options.target prints
+                if echo "$OUTPUT" | grep -i "Warning:" | grep -qv "Resource targeting is in effect\|Applied changes may be incomplete"; then
                   echo "WARNINGS: $testfile" >> "$TEMP_DIR/warnings"
                 fi
               ' _

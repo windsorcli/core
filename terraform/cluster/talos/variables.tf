@@ -303,13 +303,13 @@ variable "volume_quota" {
 }
 
 variable "registry_enabled" {
-  description = "Run a registry on port 5000 of each control plane and make every node trust it. A change restarts each control plane."
+  description = "Run a registry on port 5000 of each control plane, which every node trusts and pulls its images from. A change restarts each control plane."
   type        = bool
   default     = false
 }
 
 variable "registry_data_volume" {
-  description = "Keep the registry data on a 10 GB volume of each control plane's system disk. Talos creates it when it installs the node. Needs registry_enabled and a node that is not a container."
+  description = "Keep the registry data on a 10 GB volume of each control plane's system disk. Talos creates it when it installs the node, so the module rejects a change to true after the first apply. Needs registry_enabled and a node that is not a container."
   type        = bool
   default     = false
 }
@@ -325,6 +325,12 @@ variable "registry_ca_key" {
   type        = string
   default     = ""
   sensitive   = true
+}
+
+variable "registry_mirrors" {
+  description = "Endpoint URLs that every node asks after the registries on the control planes, by image registry. The * entry covers each image registry without its own entry. Used only with registry_enabled."
+  type        = map(list(string))
+  default     = {}
 }
 
 variable "registry_image" {
