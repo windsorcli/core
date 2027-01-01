@@ -470,6 +470,66 @@ run "role_and_node_config_patches_apply_last" {
   }
 }
 
+# Verifies that a node's network patch applies before the role patches, so a role patch can replace its values
+run "network_patch_applies_before_role_patches" {
+  command = plan
+
+  variables {
+    common_config_patches       = "machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n"
+    controlplane_config_patches = "machine:\n  network:\n    nameservers: [9.9.9.9]\n"
+    worker_config_patches       = "machine:\n  network:\n    nameservers: [9.9.9.9]\n"
+    controlplanes = [
+      {
+        endpoint      = "10.0.0.10:50000"
+        node          = "10.0.0.10"
+        network_patch = "machine:\n  network:\n    nameservers: [1.1.1.1]\n"
+      }
+    ]
+    workers = [
+      {
+        endpoint      = "10.0.0.20:50000"
+        node          = "10.0.0.20"
+        network_patch = "machine:\n  network:\n    nameservers: [8.8.8.8]\n"
+      }
+    ]
+  }
+
+  assert {
+    condition     = local.controlplane_config_patches[0] == [var.common_config_patches, var.controlplanes[0].network_patch, var.controlplane_config_patches]
+    error_message = "A control plane's network patch should come after the common patches and before the role patches"
+  }
+  assert {
+    condition     = local.worker_config_patches[0] == [var.common_config_patches, var.workers[0].network_patch, var.worker_config_patches]
+    error_message = "A worker's network patch should come after the common patches and before the role patches"
+  }
+}
+
+# Verifies that a malformed network patch is rejected
+run "network_patch_rejects_malformed_document" {
+  command = plan
+  expect_failures = [
+    var.controlplanes,
+    var.workers,
+  ]
+
+  variables {
+    controlplanes = [
+      {
+        endpoint      = "10.0.0.10:50000"
+        node          = "10.0.0.10"
+        network_patch = "not: valid: yaml: ["
+      }
+    ]
+    workers = [
+      {
+        endpoint      = "10.0.0.20:50000"
+        node          = "10.0.0.20"
+        network_patch = "not: valid: yaml: ["
+      }
+    ]
+  }
+}
+
 # Verifies that a malformed document in role or node config patches is rejected
 run "role_and_node_config_patches_reject_malformed_document" {
   command = plan

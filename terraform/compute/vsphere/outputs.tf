@@ -13,12 +13,12 @@ output "instances" {
 }
 
 output "controlplanes" {
-  description = "Controlplane VMs formatted for cluster/talos (hostname, endpoint, node, config_patches). Populated once vmtoolsd reports a guest IP to vCenter"
+  description = "Controlplane VMs formatted for cluster/talos (hostname, endpoint, node, network_patch). Populated once vmtoolsd reports a guest IP to vCenter"
   value       = local.controlplanes_output
 }
 
 output "workers" {
-  description = "Worker VMs formatted for cluster/talos (hostname, endpoint, node, config_patches). Populated once vmtoolsd reports a guest IP to vCenter"
+  description = "Worker VMs formatted for cluster/talos (hostname, endpoint, node, network_patch). Populated once vmtoolsd reports a guest IP to vCenter"
   value       = local.workers_output
 }
 

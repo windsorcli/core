@@ -111,7 +111,7 @@ variable "talos_schematic_id" {
 }
 
 variable "controlplanes" {
-  description = "A list of machine configuration details for control planes. endpoint defaults to node. platform replaces var.platform for the node."
+  description = "A list of machine configuration details for control planes. endpoint defaults to node. platform replaces var.platform for the node. network_patch applies before the role patches, and config_patches applies after them."
   type = list(object({
     hostname = optional(string)
     endpoint = optional(string)
@@ -141,6 +141,7 @@ variable "controlplanes" {
       name  = string
       image = string
     }))
+    network_patch  = optional(string, "")
     config_patches = optional(string, "")
     instance_id    = optional(string)
   }))
@@ -152,13 +153,18 @@ variable "controlplanes" {
   }
 
   validation {
+    condition     = alltrue([for n in var.controlplanes : n.network_patch == "" || can(yamldecode(n.network_patch))])
+    error_message = "Each controlplane's network_patch must be an empty string or a valid YAML document."
+  }
+
+  validation {
     condition     = alltrue([for n in var.controlplanes : n.platform == null || contains(["metal", "nocloud"], n.platform)])
     error_message = "Each controlplane's platform must be \"metal\" or \"nocloud\"."
   }
 }
 
 variable "workers" {
-  description = "A list of machine configuration details. endpoint defaults to node. platform replaces var.platform for the node."
+  description = "A list of machine configuration details. endpoint defaults to node. platform replaces var.platform for the node. network_patch applies before the role patches, and config_patches applies after them."
   type = list(object({
     hostname = optional(string)
     endpoint = optional(string)
@@ -188,6 +194,7 @@ variable "workers" {
       name  = string
       image = string
     }))
+    network_patch  = optional(string, "")
     config_patches = optional(string, "")
     instance_id    = optional(string)
   }))
@@ -196,6 +203,11 @@ variable "workers" {
   validation {
     condition     = alltrue([for worker in var.workers : alltrue([for doc in split("\n---\n", worker.config_patches) : doc == "" || can(yamldecode(doc))])])
     error_message = "Each worker's config_patches must be an empty string or valid YAML documents."
+  }
+
+  validation {
+    condition     = alltrue([for n in var.workers : n.network_patch == "" || can(yamldecode(n.network_patch))])
+    error_message = "Each worker's network_patch must be an empty string or a valid YAML document."
   }
 
   validation {

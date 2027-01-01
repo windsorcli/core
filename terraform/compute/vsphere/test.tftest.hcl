@@ -756,7 +756,7 @@ run "network_patch_per_node" {
   }
 
   assert {
-    condition = yamldecode(output.controlplanes[0].config_patches) == {
+    condition = yamldecode(output.controlplanes[0].network_patch) == {
       machine = {
         network = {
           interfaces = [{
@@ -773,7 +773,7 @@ run "network_patch_per_node" {
   }
 
   assert {
-    condition     = [for w in output.workers : yamldecode(w.config_patches).machine.network.interfaces[0].addresses[0]] == ["10.5.0.20/20", "10.5.0.21/20"]
+    condition     = [for w in output.workers : yamldecode(w.network_patch).machine.network.interfaces[0].addresses[0]] == ["10.5.0.20/20", "10.5.0.21/20"]
     error_message = "Each worker patch should set its own static address"
   }
 

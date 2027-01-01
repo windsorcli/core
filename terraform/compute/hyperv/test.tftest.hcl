@@ -873,7 +873,7 @@ run "existing_cluster_addresses_unchanged" {
   }
 }
 
-# Each cluster node carries its address in config_patches, and a non-cluster VM carries none.
+# Each cluster node carries its address in network_patch, and a non-cluster VM carries none.
 run "outputs_carry_network_patches" {
   command = apply
 
@@ -891,7 +891,7 @@ run "outputs_carry_network_patches" {
   }
 
   assert {
-    condition = yamldecode(output.controlplanes[0].config_patches) == {
+    condition = yamldecode(output.controlplanes[0].network_patch) == {
       machine = {
         network = {
           interfaces = [{
@@ -908,7 +908,7 @@ run "outputs_carry_network_patches" {
   }
 
   assert {
-    condition     = [for w in output.workers : yamldecode(w.config_patches).machine.network.interfaces[0].addresses[0]] == ["10.5.0.20/16", "10.5.0.21/16"]
+    condition     = [for w in output.workers : yamldecode(w.network_patch).machine.network.interfaces[0].addresses[0]] == ["10.5.0.20/16", "10.5.0.21/16"]
     error_message = "Each worker patch should set its own static address"
   }
 

@@ -13,7 +13,7 @@ Pairs with the `cluster/talos` module.
 A Talos VM boots into maintenance mode at a known address. Its seed ISO
 holds `meta-data` and `network-config` only, so the module takes no
 machine configuration. Each node in the `controlplanes` and `workers`
-outputs carries a `config_patches` document that sets the same network
+outputs carries a `network_patch` document that sets the same network
 in the installed config. Pass the outputs to `cluster/talos`, which
 renders and applies the config.
 
@@ -102,7 +102,7 @@ No modules.
 | Name | Description |
 |------|-------------|
 | <a name="output_client_configuration"></a> [client\_configuration](#output\_client\_configuration) | Talos client configuration (CA cert + admin cert/key). Pass to cluster/talos as var.client\_configuration. |
-| <a name="output_controlplanes"></a> [controlplanes](#output\_controlplanes) | Controlplane VMs formatted for cluster/talos (hostname, endpoint, node, config\_patches). Empty list until the guest reports an IP via Hyper-V integration services |
+| <a name="output_controlplanes"></a> [controlplanes](#output\_controlplanes) | Controlplane VMs formatted for cluster/talos (hostname, endpoint, node, network\_patch). Empty list until the guest reports an IP via Hyper-V integration services |
 | <a name="output_instances"></a> [instances](#output\_instances) | Flat list of all VMs. Generic shape (name, hostname, ipv4, ipv6, status, type, image, role) matching compute/incus and compute/docker |
 | <a name="output_machine_secrets"></a> [machine\_secrets](#output\_machine\_secrets) | Talos cluster identity. Pass to cluster/talos as var.machine\_secrets so it shares the same cluster CA. |
 | <a name="output_network_managed"></a> [network\_managed](#output\_network\_managed) | True when the virtual switch was created by this module |
@@ -110,5 +110,5 @@ No modules.
 | <a name="output_network_type"></a> [network\_type](#output\_network\_type) | Hyper-V switch type (External, Internal, Private). Null when create\_network is false |
 | <a name="output_tcp_port_forwards"></a> [tcp\_port\_forwards](#output\_tcp\_port\_forwards) | Map of installed TCP NAT port forwards keyed by bench-side external\_port. Empty when no port\_forwards are configured (e.g. non-NAT switch types) |
 | <a name="output_udp_port_forwards"></a> [udp\_port\_forwards](#output\_udp\_port\_forwards) | Map of installed UDP NAT port forwards keyed by bench-side external\_port |
-| <a name="output_workers"></a> [workers](#output\_workers) | Worker VMs formatted for cluster/talos (hostname, endpoint, node, config\_patches). Empty list until the guest reports an IP via Hyper-V integration services |
+| <a name="output_workers"></a> [workers](#output\_workers) | Worker VMs formatted for cluster/talos (hostname, endpoint, node, network\_patch). Empty list until the guest reports an IP via Hyper-V integration services |
 <!-- END_TF_DOCS -->

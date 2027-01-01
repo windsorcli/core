@@ -796,18 +796,18 @@ cases:
             node: 10.20.0.11
             hostname: controlplane-2
             instance_id: vm-2
-            config_patches: "machine: {type: cp-2}"
+            network_patch: "machine: {type: cp-2}"
           - endpoint: 10.20.0.10:50000
             node: 10.20.0.10
             hostname: controlplane-1
             instance_id: vm-1
-            config_patches: "machine: {type: cp-1}"
+            network_patch: "machine: {type: cp-1}"
         workers:
           - endpoint: 10.20.0.20:50000
             node: 10.20.0.20
             hostname: worker-1
             instance_id: vm-3
-            config_patches: "machine: {type: worker-1}"
+            network_patch: "machine: {type: worker-1}"
         machine_secrets:
           cluster:
             id: existing
@@ -829,16 +829,16 @@ cases:
               - node: 10.20.0.11
                 endpoint: 192.0.2.77:40001
                 instance_id: vm-2
-                config_patches: "machine: {type: cp-2}"
+                network_patch: "machine: {type: cp-2}"
               - node: 10.20.0.10
                 endpoint: 192.0.2.77:40000
                 instance_id: vm-1
-                config_patches: "machine: {type: cp-1}"
+                network_patch: "machine: {type: cp-1}"
             workers:
               - node: 10.20.0.20
                 endpoint: 192.0.2.77:40100
                 instance_id: vm-3
-                config_patches: "machine: {type: worker-1}"
+                network_patch: "machine: {type: worker-1}"
 
   # Custom network.cidr_block: when the operator pins a non-default cluster
   # network (collision with another routed range on the bench), every derived
@@ -1150,7 +1150,7 @@ cases:
             node: 10.41.0.30
             hostname: controlplane
             instance_id: vm-1
-            config_patches: "machine: {network: {nameservers: [1.1.1.1]}}"
+            network_patch: "machine: {network: {nameservers: [1.1.1.1]}}"
         workers:
           - endpoint: 10.41.0.40:50000
             node: 10.41.0.40
@@ -1190,7 +1190,7 @@ cases:
               - node: 10.41.0.30
                 endpoint: 10.41.0.30:50000
                 instance_id: vm-1
-                config_patches: "machine: {network: {nameservers: [1.1.1.1]}}"
+                network_patch: "machine: {network: {nameservers: [1.1.1.1]}}"
             workers:
               - node: 10.41.0.40
                 endpoint: 10.41.0.40:50000

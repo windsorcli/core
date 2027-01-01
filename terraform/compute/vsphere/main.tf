@@ -366,34 +366,34 @@ locals {
 
   controlplanes_output = [
     for k, v in vsphere_virtual_machine.instances : {
-      hostname       = k
-      endpoint       = local.instance_ips[k] != null ? "${local.instance_ips[k]}:50000" : null
-      node           = local.instance_ips[k]
-      name           = v.name
-      ipv4           = local.instance_ips[k]
-      ipv6           = local.instance_ipv6s[k]
-      status         = v.power_state
-      type           = "virtual-machine"
-      image          = local.instances_by_name[k].image != null ? local.instances_by_name[k].image : ""
-      instance_id    = v.id
-      config_patches = local.node_network_patches[k]
+      hostname      = k
+      endpoint      = local.instance_ips[k] != null ? "${local.instance_ips[k]}:50000" : null
+      node          = local.instance_ips[k]
+      name          = v.name
+      ipv4          = local.instance_ips[k]
+      ipv6          = local.instance_ipv6s[k]
+      status        = v.power_state
+      type          = "virtual-machine"
+      image         = local.instances_by_name[k].image != null ? local.instances_by_name[k].image : ""
+      instance_id   = v.id
+      network_patch = local.node_network_patches[k]
     }
     if local.instances_by_name[k].role == "controlplane" && local.instance_ips[k] != null
   ]
 
   workers_output = [
     for k, v in vsphere_virtual_machine.instances : {
-      hostname       = k
-      endpoint       = local.instance_ips[k] != null ? "${local.instance_ips[k]}:50000" : null
-      node           = local.instance_ips[k]
-      name           = v.name
-      ipv4           = local.instance_ips[k]
-      ipv6           = local.instance_ipv6s[k]
-      status         = v.power_state
-      type           = "virtual-machine"
-      image          = local.instances_by_name[k].image != null ? local.instances_by_name[k].image : ""
-      instance_id    = v.id
-      config_patches = local.node_network_patches[k]
+      hostname      = k
+      endpoint      = local.instance_ips[k] != null ? "${local.instance_ips[k]}:50000" : null
+      node          = local.instance_ips[k]
+      name          = v.name
+      ipv4          = local.instance_ips[k]
+      ipv6          = local.instance_ipv6s[k]
+      status        = v.power_state
+      type          = "virtual-machine"
+      image         = local.instances_by_name[k].image != null ? local.instances_by_name[k].image : ""
+      instance_id   = v.id
+      network_patch = local.node_network_patches[k]
     }
     if local.instances_by_name[k].role == "worker" && local.instance_ips[k] != null
   ]
