@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Resolves the review threads listed in /tmp/resolve-thread-ids.txt, one GraphQL
-# thread node ID per line. Only IDs of this PR's unresolved bot threads resolve.
+# thread node ID per line. Only IDs of this PR's unresolved bot threads with no
+# human reply resolve.
 #
 # Required env: GH_TOKEN, GH_REPO (owner/repo), PR_NUMBER.
 set -euo pipefail
@@ -22,18 +23,19 @@ allowed="$(gh api graphql -f query='
     repository(owner:$owner,name:$repo){
       pullRequest(number:$num){
         reviewThreads(first:100){ nodes{ id isResolved
-          comments(first:1){ nodes{ author{ login } } } } } } } }' \
+          comments(first:100){ nodes{ author{ __typename login } } } } } } } }' \
   -F owner="$owner" -F repo="$repo" -F num="$PR_NUMBER" \
   --jq '.data.repository.pullRequest.reviewThreads.nodes[]
         | select(.isResolved==false)
-        | select(.comments.nodes[0].author.login | test("\\[bot\\]$|^github-actions|^claude$"))
+        | select(all(.comments.nodes[].author;
+            .__typename == "Bot" and (.login | test("^(github-actions|claude)$"))))
         | .id')"
 
 failed=0
-while IFS= read -r tid; do
+while IFS= read -r tid || [ -n "$tid" ]; do
   [ -n "$tid" ] || continue
   if ! grep -qxF "$tid" <<< "$allowed"; then
-    echo "Skipping $tid: not an unresolved bot thread on PR #${PR_NUMBER}"
+    echo "Skipping $tid: not an unresolved bot thread with no human reply on PR #${PR_NUMBER}"
     continue
   fi
   # shellcheck disable=SC2016  # $id is a GraphQL variable, passed via -F
