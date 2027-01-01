@@ -58,28 +58,6 @@ variable "host_system" {
   default     = ""
 }
 
-variable "cluster_name" {
-  description = "Talos cluster name. Baked into every per-node machineconfig."
-  type        = string
-  default     = "talos"
-}
-
-variable "cluster_endpoint" {
-  description = "Cluster control-plane API endpoint baked into every per-node machineconfig (e.g. https://192.168.0.10:6443). Empty skips GuestInfo bake so cluster/talos can apply after DHCP leases exist."
-  type        = string
-  default     = ""
-  validation {
-    condition     = var.cluster_endpoint == "" || can(regex("^https://", var.cluster_endpoint))
-    error_message = "cluster_endpoint must be empty or start with https://"
-  }
-}
-
-variable "controlplane_vip" {
-  description = "When true, bake the cluster_endpoint host into the control planes as the shared VIP. The host MUST be an IPv4 address no control plane uses."
-  type        = bool
-  default     = false
-}
-
 variable "talos_version" {
   description = "Pinned Talos version (semver, no v-prefix). Required when instances include controlplane or worker roles."
   type        = string
@@ -90,49 +68,38 @@ variable "talos_version" {
   }
 }
 
-variable "kubernetes_version" {
-  description = "Kubernetes version to install, with or without a leading v. The v form is the tag of the Kubernetes images."
-  type        = string
-  # artifact: type=image name=registry.k8s.io/kube-apiserver
-  # artifact: type=image name=registry.k8s.io/kube-controller-manager
-  # artifact: type=image name=registry.k8s.io/kube-scheduler
-  # artifact: type=image name=ghcr.io/siderolabs/kubelet
-  default = "v1.37.4"
+variable "generate_machine_secrets" {
+  description = "Whether this module generates the Talos machine secrets. When false, cluster/talos generates them."
+  type        = bool
+  default     = true
 }
 
-variable "common_config_patches" {
-  description = "Cluster-wide Talos machine config patch (YAML string). Applied to every node's machineconfig."
+variable "network_cidr" {
+  description = "CIDR block of the port group. Its prefix length goes into each static node address."
   type        = string
-  default     = ""
-  sensitive   = true
-}
-
-variable "controlplane_config_patches" {
-  description = "Controlplane-only Talos config patches, baked after common_config_patches and the module's own patches, so they win wherever both set the same key. An empty string, valid YAML, or several YAML documents separated by --- lines."
-  type        = string
-  default     = ""
+  default     = "10.5.0.0/16"
 
   validation {
-    condition     = alltrue([for doc in split("\n---\n", var.controlplane_config_patches) : doc == "" || can(yamldecode(doc))])
-    error_message = "controlplane_config_patches must be an empty string or valid YAML documents."
+    condition     = can(cidrhost(var.network_cidr, 0))
+    error_message = "network_cidr must be a CIDR block such as 10.5.0.0/16."
   }
 }
 
-variable "worker_config_patches" {
-  description = "Worker-only Talos config patches, baked after common_config_patches and the module's own patches, so they win wherever both set the same key. An empty string, valid YAML, or several YAML documents separated by --- lines."
+variable "network_gateway" {
+  description = "Default gateway of each static cluster node. Required when a controlplane or worker instance sets ipv4."
   type        = string
-  default     = ""
+  default     = null
 
   validation {
-    condition     = alltrue([for doc in split("\n---\n", var.worker_config_patches) : doc == "" || can(yamldecode(doc))])
-    error_message = "worker_config_patches must be an empty string or valid YAML documents."
+    condition     = var.network_gateway != null || !anytrue([for i in var.instances : i.ipv4 != null && contains(["controlplane", "worker"], coalesce(i.role, "none"))])
+    error_message = "network_gateway is required when a controlplane or worker instance sets ipv4."
   }
 }
 
-variable "per_node_config_patches" {
-  description = "Per-node Talos machineconfig patches as YAML strings, keyed by VM name. Built by the facet from network topology (static IP, gateway, nameservers). Threaded into each node's talos_machine_configuration config_patches."
-  type        = map(string)
-  default     = {}
+variable "network_nameservers" {
+  description = "DNS resolvers of each cluster node. Empty leaves a DHCP node with the resolvers of its lease."
+  type        = list(string)
+  default     = ["1.1.1.1", "8.8.8.8"]
 }
 
 variable "images" {
@@ -151,7 +118,7 @@ variable "images" {
 }
 
 variable "instances" {
-  description = "List of VM definitions. Use count > 1 to create pools (named {name}-1, {name}-2, …). ipv4 is the starting address; sequential instances increment the host octet. Omit ipv4 for DHCP so the module waits for vmtoolsd to report a guest address. Set image to a key in var.images to deploy from OVA; leave empty for a blank-disk VM. GuestInfo machineconfig is generated inside this module for controlplane and worker roles."
+  description = "List of VM definitions. Use count > 1 to create pools (named {name}-1, {name}-2, …). ipv4 is the starting address; sequential instances increment the host octet. Omit ipv4 for DHCP so the module waits for vmtoolsd to report a guest address. Set image to a key in var.images to deploy from OVA; leave empty for a blank-disk VM. A controlplane or worker instance gets its hostname and address through guestinfo metadata."
   type = list(object({
     name           = string
     count          = optional(number, 1)
@@ -173,28 +140,4 @@ variable "instances" {
     ])
     error_message = "instances: ipv4 starting octet plus (count - 1) must not exceed 255"
   }
-}
-
-variable "controlplane_volumes" {
-  description = "Raw volume strings (path or host:dest) baked as control-plane kubelet extraMounts on the path (part after ':' if present)."
-  type        = list(string)
-  default     = []
-}
-
-variable "worker_volumes" {
-  description = "Raw volume strings (path or host:dest) baked as worker kubelet extraMounts on the path (part after ':' if present)."
-  type        = list(string)
-  default     = []
-}
-
-variable "controlplane_disks" {
-  description = "Pool-level control-plane disks baked as UserVolumeConfig documents. Each entry sets device, selector, or size (GB), plus an optional name."
-  type        = list(any)
-  default     = []
-}
-
-variable "worker_disks" {
-  description = "Pool-level worker disks baked as UserVolumeConfig documents. Each entry sets device, selector, or size (GB), plus an optional name."
-  type        = list(any)
-  default     = []
 }

@@ -96,6 +96,12 @@ NAT switch (private to the host) and a Windows NetNat rule forwards
 the host's port 6443 to the control plane VM, so `cluster.endpoint`
 can reach the apiserver from outside the host.
 
+Each cluster VM boots into Talos maintenance mode. A small seed ISO
+gives it a hostname and its network settings, and holds no machine
+configuration or secrets. `cluster/talos` applies the machine
+configuration over the Talos API, through the host's port forwards on
+a NAT switch, and applies later changes to the running nodes.
+
 ### Proxmox VE
 
 ```mermaid

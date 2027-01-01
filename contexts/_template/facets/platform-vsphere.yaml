@@ -129,11 +129,10 @@ config:
 
 # Terraform
 # =============================================================================
-# Compute generates the machine secrets and machine configs, since guestinfo is set at VM creation.
 terraform:
 
-  # The guestinfo machine config is baked when cluster.endpoint is set.
-  # Otherwise compute waits for vmtoolsd and cluster/talos applies to the leased IP.
+  # guestinfo.metadata holds each node's hostname and address. The module generates the machine secrets.
+  # With DHCP, compute waits for vmtoolsd to report each node's leased IP.
   # Connects to vSphere through the VSPHERE_* environment variables.
   - name: compute
     path: compute/vsphere
@@ -147,56 +146,12 @@ terraform:
       name_suffix: "${vsphere_effective.name_suffix}"
       resource_pool: "${vsphere_effective.resource_pool}"
       host_system: "${vsphere_effective.host_system}"
-      cluster_name: talos
-      # cluster.endpoint, else the first control plane's static IP. Empty with DHCP.
-      cluster_endpoint: "${(cluster.endpoint ?? '') != '' ? cluster.endpoint : (vsphere_effective.dhcp ? '' : ('https://' + vsphere_controlplanes.nodes[0].ipv4 + ':6443'))}"
-      controlplane_vip: ${cluster.vip == true}
       talos_version: ${talos.talos_version}
-      common_config_patches: ${talos_common.common_config_patches}
-      controlplane_config_patches: ${talos_common.controlplane_config_patches}
-      worker_config_patches: ${talos_common.worker_config_patches}
-      controlplane_volumes: ${talos_common.controlplane_volumes ?? []}
-      worker_volumes: ${talos_common.worker_volumes ?? []}
-      controlplane_disks: ${talos_common.controlplane_disks}
-      worker_disks: ${talos_common.worker_disks}
-      # A network patch per node: DHCP on the physical interface, or its static IP with a default route.
-      per_node_config_patches: >-
-        ${fromPairs(concat(
-          map(vsphere_controlplanes.nodes, [
-            get(#, "name"),
-            vsphere_effective.dhcp
-              ? string({machine: {network: fromPairs(concat(
-                  [["interfaces", [{deviceSelector: {physical: true}, dhcp: true}]]],
-                  len(network.nameservers ?? []) > 0 ? [["nameservers", network.nameservers]] : []
-                ))}})
-              : string({machine: {network: {
-                  interfaces: [{
-                    deviceSelector: {physical: true},
-                    dhcp: false,
-                    addresses: [get(#, "ipv4") + "/" + split(network.cidr_block ?? '10.5.0.0/16', "/")[1]],
-                    routes: [{network: "0.0.0.0/0", gateway: network_effective.gateway}]
-                  }],
-                  nameservers: network.nameservers
-                }}})
-          ]),
-          map(vsphere_workers.nodes, [
-            get(#, "name"),
-            vsphere_effective.dhcp
-              ? string({machine: {network: fromPairs(concat(
-                  [["interfaces", [{deviceSelector: {physical: true}, dhcp: true}]]],
-                  len(network.nameservers ?? []) > 0 ? [["nameservers", network.nameservers]] : []
-                ))}})
-              : string({machine: {network: {
-                  interfaces: [{
-                    deviceSelector: {physical: true},
-                    dhcp: false,
-                    addresses: [get(#, "ipv4") + "/" + split(network.cidr_block ?? '10.5.0.0/16', "/")[1]],
-                    routes: [{network: "0.0.0.0/0", gateway: network_effective.gateway}]
-                  }],
-                  nameservers: network.nameservers
-                }}})
-          ])
-        ))}
+      # False with DHCP and no cluster.endpoint, where cluster/talos generates the machine secrets.
+      generate_machine_secrets: ${(cluster.endpoint ?? '') != '' || vsphere_effective.dhcp != true}
+      network_cidr: ${network.cidr_block ?? '10.5.0.0/16'}
+      network_gateway: ${network_effective.gateway}
+      network_nameservers: ${network.nameservers ?? []}
       images:
         talos:
           url: ${vsphere_effective.image_url}
@@ -235,20 +190,22 @@ terraform:
     parallelism: 1
     inputs:
       cluster_endpoint: "${(cluster.endpoint ?? '') != '' ? cluster.endpoint : cluster_endpoint_fallback.endpoint}"
+      vip_interface: "${cluster.vip == true ? {deviceSelector: {physical: true}} : null}"
       cluster_name: talos
       talos_version: ${talos.talos_version}
       volume_quota: "${talos_common.csi_local_volume_quota}"
       upgrade_nodes: ${len(talos_common.extensions ?? []) == 0}
-      # Compute's control planes, else declared nodes unless DHCP.
+      # Compute's control planes, else declared nodes unless DHCP, each with the pool's disks and its device patch.
       controlplanes: >-
         ${map(
           len(terraform_output("compute", "controlplanes") ?? []) > 0
             ? terraform_output("compute", "controlplanes")
             : (vsphere_effective.dhcp ? [] : filter(cluster_node_entries.controlplanes, # != null)),
           let n = #; let x = #index < len(talos_node_devices.controlplane_patches) ? talos_node_devices.controlplane_patches[#index] : '';
-          x == '' ? n : fromPairs(concat(filter(toPairs(n), get(#, 0) != 'config_patches'),
-            [['config_patches', join(filter([get(n, 'config_patches') ?? '', x], # != ''), '\n---\n')]])))}
-      # Compute's workers, else declared nodes unless DHCP, then the metal workers.
+          fromPairs(concat(toPairs(n),
+            [["disks", talos_common.controlplane_disks]],
+            [["config_patches", join(filter([get(n, "config_patches") ?? '', x], # != ''), '\n---\n')]])))}
+      # The VM workers, built like the control planes, then the metal workers.
       workers: >-
         ${concat(
           map(
@@ -257,19 +214,18 @@ terraform:
               : (vsphere_effective.dhcp ? [] : ((cluster.workers.count ?? 0) > 0
                 ? filter(cluster_node_entries.workers, # != null) : [])),
             let n = #; let x = #index < len(metal_workers.vm_extra) ? metal_workers.vm_extra[#index] : '';
-            x == '' ? n : fromPairs(concat(filter(toPairs(n), get(#, 0) != 'config_patches'),
-              [['config_patches', join(filter([get(n, 'config_patches') ?? '', x], # != ''), '\n---\n')]]))),
+            fromPairs(concat(toPairs(n),
+              [["disks", talos_common.worker_disks]],
+              [["config_patches", join(filter([get(n, "config_patches") ?? '', x], # != ''), '\n---\n')]]))),
           metal_workers.entries)}
       common_config_patches: ${talos_common.common_config_patches}
       controlplane_config_patches: ${talos_common.controlplane_config_patches}
       worker_config_patches: ${talos_common.worker_config_patches}
       controlplane_volumes: ${talos_common.controlplane_volumes ?? []}
       worker_volumes: ${talos_common.worker_volumes ?? []}
-      # Compute's cluster identity, set when compute bakes the machine config into guestinfo.
+      # The cluster identity in compute's state, null when generate_machine_secrets is false.
       machine_secrets: ${terraform_output("compute", "machine_secrets")}
       client_configuration: ${terraform_output("compute", "client_configuration")}
-      # Compute's baked machine config per node name, applied in place of a config rendered here.
-      machine_configurations: ${terraform_output("compute", "machine_configurations") ?? {}}
       skip_machine_config_apply: false
 
   - name: gitops

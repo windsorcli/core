@@ -968,69 +968,110 @@ run "platform_rejects_unknown_value" {
   expect_failures = [var.controlplanes]
 }
 
-# Verifies that a node with a machine_configurations entry applies it with only its own config_patches
-run "machine_configurations_replace_rendered_config_per_node" {
+# Verifies that nodes which already hold a config take the full render, signed by the supplied secrets
+run "supplied_secrets_apply_rendered_config" {
   command = plan
 
+  override_data {
+    target = data.talos_client_configuration.this
+    values = { talos_config = "dummy" }
+  }
+  override_data {
+    target = module.controlplane_bootstrap.data.talos_machine_configuration.this
+    values = { machine_configuration = "version: v1alpha1\n" }
+  }
+  override_data {
+    target = module.workers[0].data.talos_machine_configuration.this
+    values = { machine_configuration = "version: v1alpha1\n" }
+  }
+
   variables {
-    common_config_patches = "machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n"
-    machine_configurations = {
-      cp1 = "machine:\n  type: controlplane\n  kubelet:\n    image: ghcr.io/siderolabs/kubelet:v1.37.4\n"
-      w1  = "machine:\n  type: worker\n  kubelet:\n    image: ghcr.io/siderolabs/kubelet:v1.37.4\n"
+    skip_machine_config_apply = false
+    machine_secrets = {
+      certs = {
+        etcd               = { cert = "dummy", key = "dummy" }
+        k8s                = { cert = "dummy", key = "dummy" }
+        k8s_aggregator     = { cert = "dummy", key = "dummy" }
+        k8s_serviceaccount = { key = "dummy" }
+        os                 = { cert = "dummy", key = "dummy" }
+      }
+      cluster    = { id = "dummy", secret = "dummy" }
+      secrets    = { bootstrap_token = "dummy", secretbox_encryption_secret = "dummy" }
+      trustdinfo = { token = "dummy" }
     }
+    client_configuration = {
+      ca_certificate     = "dummy"
+      client_certificate = "dummy"
+      client_key         = "dummy"
+    }
+    common_config_patches = "machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n"
     controlplanes = [
       {
-        hostname = "cp1"
-        node     = "10.0.0.10"
+        hostname       = "cp1"
+        node           = "10.0.0.10"
+        endpoint       = "192.0.2.77:40000"
+        config_patches = "machine:\n  network:\n    nameservers:\n      - 10.0.0.1\n"
       }
     ]
     workers = [
       {
         hostname       = "w1"
         node           = "10.0.0.20"
-        config_patches = "machine:\n  sysctls:\n    vm.nr_hugepages: \"1024\"\n"
-      },
-      {
-        hostname = "metal1"
-        node     = "10.0.0.30"
+        endpoint       = "192.0.2.77:40100"
+        config_patches = "machine:\n  network:\n    nameservers:\n      - 10.0.0.1\n"
       }
     ]
   }
 
   assert {
-    condition     = local.controlplane_prerendered[0] && local.worker_prerendered[0] && !local.worker_prerendered[1]
-    error_message = "Only nodes whose hostname has a machine_configurations entry should use it"
+    condition     = length(talos_machine_secrets.this) == 0
+    error_message = "Supplied machine_secrets should leave talos_machine_secrets uncreated"
   }
   assert {
-    condition     = length(local.controlplane_apply_patches[0]) == 0
-    error_message = "A pre-rendered control plane without node config_patches should take no patches"
+    condition     = nonsensitive(local.machine_secrets.cluster.id == "dummy" && local.client_configuration.client_key == "dummy")
+    error_message = "The nodes should be configured with the supplied secrets"
   }
   assert {
-    condition     = length(local.worker_apply_patches[0]) == 1 && local.worker_apply_patches[0][0] == var.workers[0].config_patches
-    error_message = "A pre-rendered worker should take only its own config_patches"
+    condition     = nonsensitive(local.skip_machine_config_apply) == false
+    error_message = "skip_machine_config_apply = false should apply the config beside supplied secrets"
   }
   assert {
-    condition     = length(local.worker_apply_patches[1]) == 1 && local.worker_apply_patches[1][0] == var.common_config_patches
-    error_message = "A worker without an entry should keep the full rendered patch list"
+    condition     = join("|", local.controlplane_config_patches[0]) == join("|", [var.common_config_patches, var.controlplanes[0].config_patches])
+    error_message = "A control plane should take the common patches, then its own network patch"
+  }
+  assert {
+    condition     = join("|", local.worker_config_patches[0]) == join("|", [var.common_config_patches, var.workers[0].config_patches])
+    error_message = "A worker should take the common patches, then its own network patch"
+  }
+  assert {
+    condition     = module.controlplane_bootstrap.endpoint == "192.0.2.77:40000" && module.controlplane_bootstrap.node == "10.0.0.10"
+    error_message = "The config apply should dial the forwarded endpoint for the node address"
   }
 }
 
-# Verifies that a machine_configurations key with no matching node hostname is rejected
-run "machine_configurations_rejects_unmatched_hostname" {
+# Verifies that supplied secrets skip the config apply when skip_machine_config_apply is unset
+run "supplied_secrets_skip_apply_by_default" {
   command = plan
 
-  variables {
-    machine_configurations = {
-      cp1 = "machine:\n  type: controlplane\n"
-    }
-    controlplanes = [
-      {
-        node = "10.0.0.10"
-      }
-    ]
+  override_data {
+    target = data.talos_client_configuration.this
+    values = { talos_config = "dummy" }
+  }
+  override_data {
+    target = module.controlplane_bootstrap.data.talos_machine_configuration.this
+    values = { machine_configuration = "version: v1alpha1\n" }
   }
 
-  expect_failures = [var.machine_configurations]
+  variables {
+    machine_secrets      = { cluster = { id = "dummy", secret = "dummy" }, secrets = { bootstrap_token = "dummy", secretbox_encryption_secret = "dummy" }, trustdinfo = { token = "dummy" }, certs = { etcd = { cert = "dummy", key = "dummy" }, k8s = { cert = "dummy", key = "dummy" }, k8s_aggregator = { cert = "dummy", key = "dummy" }, k8s_serviceaccount = { key = "dummy" }, os = { cert = "dummy", key = "dummy" } } }
+    client_configuration = { ca_certificate = "dummy", client_certificate = "dummy", client_key = "dummy" }
+    controlplanes        = [{ node = "10.0.0.10" }]
+  }
+
+  assert {
+    condition     = nonsensitive(local.skip_machine_config_apply) == true
+    error_message = "Supplied machine_secrets should skip the config apply when skip_machine_config_apply is null"
+  }
 }
 
 # Verifies that one API server readiness check follows the control planes
@@ -1165,10 +1206,6 @@ run "registry_on_each_controlplane" {
       { hostname = "w1", node = "10.0.0.20" },
       { hostname = "w2", node = "10.0.0.21", config_patches = "machine: {}\n" },
     ]
-    machine_configurations = {
-      cp2 = "machine:\n  type: controlplane\n"
-      w2  = "machine:\n  type: worker\n"
-    }
   }
 
   assert {
@@ -1192,7 +1229,7 @@ run "registry_on_each_controlplane" {
     error_message = "Only root should read the registry files"
   }
   assert {
-    condition     = !anytrue([for p in flatten([local.controlplane_apply_patches, local.worker_apply_patches]) : strcontains(p, "invented-password") || strcontains(p, "invented-ca-key")])
+    condition     = !anytrue([for p in flatten([local.controlplane_config_patches, local.worker_config_patches]) : strcontains(p, "invented-password") || strcontains(p, "invented-ca-key")])
     error_message = "The password and the CA key must not reach a node"
   }
   assert {
@@ -1214,11 +1251,11 @@ run "registry_on_each_controlplane" {
     error_message = "A worker should trust each control plane's registry and run none"
   }
   assert {
-    condition     = local.controlplane_apply_patches[1][0] == local.registry_machine_patches[1] && length(local.controlplane_apply_patches[1]) == 8
+    condition     = local.controlplane_config_patches[1][0] == local.registry_machine_patches[1] && length(local.controlplane_config_patches[1]) == 8
     error_message = "A control plane with a pre-rendered configuration should still get the registry"
   }
   assert {
-    condition     = length(local.worker_apply_patches[1]) == 7 && local.worker_apply_patches[1][6] == var.workers[1].config_patches
+    condition     = length(local.worker_config_patches[1]) == 7 && local.worker_config_patches[1][6] == var.workers[1].config_patches
     error_message = "A worker with a pre-rendered configuration should trust the registries and keep its own patches last"
   }
   assert {

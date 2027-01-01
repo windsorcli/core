@@ -33,23 +33,17 @@ mock_provider "vsphere" {
   }
 }
 
-mock_provider "talos" {
-  mock_resource "talos_machine_secrets" {}
-  mock_data "talos_machine_configuration" {
-    defaults = {
-      machine_configuration = "version: v1alpha1\nmachine:\n  type: controlplane\n"
-    }
-  }
-}
+mock_provider "talos" {}
 
 # Top-level variables shared across all runs.
 variables {
-  context_id    = "test"
-  datacenter    = "dc-prod"
-  cluster       = "cluster-01"
-  datastore     = "datastore-01"
-  network       = "VM Network"
-  talos_version = "1.12.6"
+  context_id      = "test"
+  datacenter      = "dc-prod"
+  cluster         = "cluster-01"
+  datastore       = "datastore-01"
+  network         = "VM Network"
+  talos_version   = "1.12.6"
+  network_gateway = "10.5.0.1"
 }
 
 # No instances: confirms the module produces no VMs.
@@ -63,17 +57,13 @@ run "empty_module" {
 }
 
 # Single controlplane from OVA: verifies CPU propagation, GiB→MiB memory
-# conversion, vmxnet3 NIC type, guestinfo extra_config delivery, and OVF
+# conversion, vmxnet3 NIC type, guestinfo metadata, and OVF
 # deploy block engagement.
 run "controlplane_from_ova" {
   command = plan
 
   variables {
-    talos_version    = "1.12.6"
-    cluster_endpoint = "https://10.5.0.10:6443"
-    per_node_config_patches = {
-      "controlplane" = "machine:\n  network:\n    interfaces: []\n"
-    }
+    talos_version = "1.12.6"
     images = {
       talos = {
         url = "https://factory.talos.dev/image/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40/v1.10.3/vmware-amd64.ova"
@@ -130,74 +120,27 @@ run "controlplane_from_ova" {
   }
 
   assert {
-    condition     = contains(keys(vsphere_virtual_machine.instances["controlplane"].extra_config), "guestinfo.talos.config")
-    error_message = "Controlplane VM extra_config should include guestinfo.talos.config"
+    condition     = vsphere_virtual_machine.instances["controlplane"].extra_config == tomap({ "guestinfo.metadata" = base64encode(local.node_metadata["controlplane"]) })
+    error_message = "extra_config should hold only the base64 guestinfo metadata"
   }
 
   assert {
-    condition     = contains(keys(vsphere_virtual_machine.instances["controlplane"].extra_config), "guestinfo.talos.config.base64")
-    error_message = "Controlplane VM extra_config should include guestinfo.talos.config.base64"
-  }
-
-  assert {
-    condition     = vsphere_virtual_machine.instances["controlplane"].wait_for_guest_ip_timeout == -1
-    error_message = "Static ipv4 should skip the guest-IP waiter"
-  }
-
-  assert {
-    condition     = vsphere_virtual_machine.instances["controlplane"].wait_for_guest_net_timeout == -1
-    error_message = "Static ipv4 should skip the guest-net waiter"
-  }
-}
-
-# An endpoint IP no control plane uses bakes into the control planes as the shared VIP
-run "controlplane_vip_baked" {
-  command = plan
-
-  variables {
-    talos_version    = "1.12.6"
-    cluster_endpoint = "https://10.5.0.5:6443"
-    controlplane_vip = true
-    images = {
-      talos = {
-        url = "https://factory.talos.dev/image/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40/v1.10.3/vmware-amd64.ova"
+    condition = yamldecode(local.node_metadata["controlplane"]) == {
+      "instance-id"    = "controlplane"
+      "local-hostname" = "controlplane"
+      network = {
+        version = 2
+        ethernets = {
+          eth0 = {
+            addresses   = ["10.5.0.10/16"]
+            gateway4    = "10.5.0.1"
+            nameservers = { addresses = ["1.1.1.1", "8.8.8.8"] }
+          }
+        }
       }
     }
-    instances = [
-      { name = "controlplane", role = "controlplane", count = 2, image = "talos", ipv4 = "10.5.0.10" },
-    ]
+    error_message = "The metadata should hold the hostname and the static address"
   }
-
-  assert {
-    condition     = local.vip == "10.5.0.5"
-    error_message = "VIP should be the cluster_endpoint host"
-  }
-
-  assert {
-    condition     = alltrue([for k, v in data.talos_machine_configuration.controlplane : contains(v.config_patches, local.vip_patch)])
-    error_message = "Every control-plane machineconfig should carry the VIP patch"
-  }
-}
-
-# controlplane_vip with an endpoint that is a control-plane IP fails the plan
-run "controlplane_vip_rejects_node_ip" {
-  command = plan
-
-  variables {
-    talos_version    = "1.12.6"
-    cluster_endpoint = "https://10.5.0.11:6443"
-    controlplane_vip = true
-    images = {
-      talos = {
-        url = "https://factory.talos.dev/image/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40/v1.10.3/vmware-amd64.ova"
-      }
-    }
-    instances = [
-      { name = "controlplane", role = "controlplane", count = 2, image = "talos", ipv4 = "10.5.0.10" },
-    ]
-  }
-
-  expect_failures = [data.talos_machine_configuration.controlplane]
 }
 
 # Worker role: guestinfo is delivered to the VM.
@@ -205,11 +148,7 @@ run "worker_role" {
   command = plan
 
   variables {
-    talos_version    = "1.12.6"
-    cluster_endpoint = "https://10.5.0.10:6443"
-    per_node_config_patches = {
-      "worker" = "machine:\n  network:\n    interfaces: []\n"
-    }
+    talos_version = "1.12.6"
     images = {
       talos = {
         url = "https://factory.talos.dev/image/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40/v1.10.3/vmware-amd64.ova"
@@ -230,8 +169,8 @@ run "worker_role" {
   }
 
   assert {
-    condition     = length(keys(vsphere_virtual_machine.instances["worker"].extra_config)) == 2
-    error_message = "Worker VM should receive guestinfo extra_config"
+    condition     = keys(vsphere_virtual_machine.instances["worker"].extra_config) == tolist(["guestinfo.metadata"])
+    error_message = "Worker VM should receive the guestinfo metadata"
   }
 }
 
@@ -240,13 +179,7 @@ run "count_expansion" {
   command = plan
 
   variables {
-    talos_version    = "1.12.6"
-    cluster_endpoint = "https://10.5.0.10:6443"
-    per_node_config_patches = {
-      "worker-1" = "machine:\n  network:\n    interfaces: []\n"
-      "worker-2" = "machine:\n  network:\n    interfaces: []\n"
-      "worker-3" = "machine:\n  network:\n    interfaces: []\n"
-    }
+    talos_version = "1.12.6"
     images = {
       talos = {
         url = "https://factory.talos.dev/image/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40/v1.10.3/vmware-amd64.ova"
@@ -535,12 +468,7 @@ run "validation_ipv4_octet_at_boundary" {
   command = plan
 
   variables {
-    talos_version    = "1.12.6"
-    cluster_endpoint = "https://10.5.0.10:6443"
-    per_node_config_patches = {
-      "worker-1" = "machine:\n  network:\n    interfaces: []\n"
-      "worker-2" = "machine:\n  network:\n    interfaces: []\n"
-    }
+    talos_version = "1.12.6"
     instances = [
       {
         name  = "worker"
@@ -562,11 +490,7 @@ run "dhcp_waits_for_guest_net" {
   command = plan
 
   variables {
-    talos_version    = "1.12.6"
-    cluster_endpoint = "https://talos.plant.local:6443"
-    per_node_config_patches = {
-      "controlplane" = "machine:\n  network:\n    interfaces:\n    - dhcp: true\n"
-    }
+    talos_version = "1.12.6"
     images = {
       talos = {
         url = "https://factory.talos.dev/image/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40/v1.10.3/vmware-amd64.ova"
@@ -601,54 +525,43 @@ run "dhcp_waits_for_guest_net" {
   }
 }
 
-# Empty cluster_endpoint: no GuestInfo bake; cluster/talos applies after lease.
-run "dhcp_empty_endpoint_skips_guestinfo" {
+# A DHCP node requests a lease in its metadata, and cluster/talos can own the machine secrets.
+run "dhcp_without_generated_secrets" {
   command = plan
 
   variables {
-    cluster_endpoint = ""
-    images = {
-      talos = {
-        url = "https://factory.talos.dev/image/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40/v1.10.3/vmware-amd64.ova"
-      }
-    }
-    instances = [
-      {
-        name           = "controlplane"
-        role           = "controlplane"
-        count          = 1
-        image          = "talos"
-        cpu            = 4
-        memory         = 8
-        root_disk_size = 30
-      }
-    ]
+    generate_machine_secrets = false
+    network_gateway          = null
+    network_nameservers      = []
+    instances                = [{ name = "controlplane", role = "controlplane" }]
   }
 
   assert {
-    condition     = length(talos_machine_secrets.this) == 0
-    error_message = "Empty cluster_endpoint should skip talos_machine_secrets"
+    condition     = length(talos_machine_secrets.this) == 0 && nonsensitive(output.machine_secrets == null && output.client_configuration == null)
+    error_message = "generate_machine_secrets = false should create no secrets and output null"
   }
 
   assert {
-    condition     = length(keys(vsphere_virtual_machine.instances["controlplane"].extra_config)) == 0
-    error_message = "Empty cluster_endpoint should skip GuestInfo extra_config"
+    condition     = yamldecode(local.node_metadata["controlplane"]).network.ethernets.eth0 == { dhcp4 = true, nameservers = { addresses = [] } }
+    error_message = "The metadata of a node without ipv4 should request DHCP"
   }
 
   assert {
-    condition     = vsphere_virtual_machine.instances["controlplane"].wait_for_guest_ip_timeout == -1
-    error_message = "DHCP must not use the legacy guest.ipAddress waiter"
+    condition     = yamldecode(local.node_network_patches["controlplane"]) == { machine = { network = { interfaces = [{ deviceSelector = { physical = true }, dhcp = true }] } } }
+    error_message = "The patch of a node without ipv4 should request DHCP and set no resolvers"
+  }
+}
+
+# A static cluster node needs a gateway.
+run "validation_static_node_without_gateway" {
+  command = plan
+
+  variables {
+    network_gateway = null
+    instances       = [{ name = "controlplane", role = "controlplane", ipv4 = "10.5.0.10" }]
   }
 
-  assert {
-    condition     = vsphere_virtual_machine.instances["controlplane"].wait_for_guest_net_timeout == 10
-    error_message = "DHCP (no ipv4) should wait 10 minutes for guest net"
-  }
-
-  assert {
-    condition     = vsphere_virtual_machine.instances["controlplane"].wait_for_guest_net_routable == false
-    error_message = "Net waiter must not require a routable/default-gateway match"
-  }
+  expect_failures = [var.network_gateway]
 }
 
 # Mixed static + DHCP: the waiter is per-VM, so a DHCP worker does not re-arm
@@ -657,7 +570,6 @@ run "mixed_static_and_dhcp_waits_per_vm" {
   command = plan
 
   variables {
-    cluster_endpoint = "https://10.5.0.10:6443"
     images = {
       talos = {
         url = "https://factory.talos.dev/image/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40/v1.10.3/vmware-amd64.ova"
@@ -709,130 +621,6 @@ run "mixed_static_and_dhcp_waits_per_vm" {
   assert {
     condition     = vsphere_virtual_machine.instances["worker"].wait_for_guest_net_routable == false
     error_message = "Net waiter must not require a routable/default-gateway match"
-  }
-}
-
-# Verifies that common_config_patches may hold several YAML documents
-run "common_config_patches_accepts_several_documents" {
-  command = plan
-
-  variables {
-    talos_version    = "1.12.6"
-    cluster_endpoint = "https://10.5.0.5:6443"
-    images = {
-      talos = {
-        url = "https://factory.talos.dev/image/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40/v1.10.3/vmware-amd64.ova"
-      }
-    }
-    instances = [
-      { name = "controlplane", role = "controlplane", count = 1, image = "talos", ipv4 = "10.5.0.10" },
-      { name = "worker", role = "worker", count = 1, image = "talos", ipv4 = "10.5.0.20" },
-    ]
-    common_config_patches = "machine: {}\n---\napiVersion: v1alpha1\nkind: RegistryAuthConfig\nname: registry.example.com\nusername: robot\npassword: secret\n"
-  }
-}
-
-# Role config patches bake last into each role's machineconfig, so they win over the common and network patches
-run "role_config_patches_bake_last" {
-  command = plan
-
-  variables {
-    talos_version               = "1.12.6"
-    cluster_endpoint            = "https://10.5.0.10:6443"
-    common_config_patches       = "machine:\n  sysctls:\n    vm.max_map_count: \"262144\"\n"
-    controlplane_config_patches = "machine:\n  sysctls:\n    vm.swappiness: \"1\"\n"
-    worker_config_patches       = "machine:\n  sysctls:\n    vm.swappiness: \"10\"\n"
-    images = {
-      talos = {
-        url = "https://factory.talos.dev/image/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40/v1.10.3/vmware-amd64.ova"
-      }
-    }
-    instances = [
-      { name = "controlplane", role = "controlplane", count = 1, image = "talos", ipv4 = "10.5.0.10" },
-      { name = "worker", role = "worker", count = 1, image = "talos", ipv4 = "10.5.0.20" },
-    ]
-  }
-
-  assert {
-    condition     = data.talos_machine_configuration.controlplane["controlplane"].config_patches[0] == var.common_config_patches && data.talos_machine_configuration.controlplane["controlplane"].config_patches[length(data.talos_machine_configuration.controlplane["controlplane"].config_patches) - 1] == var.controlplane_config_patches
-    error_message = "The control-plane role patches should bake last"
-  }
-  assert {
-    condition     = data.talos_machine_configuration.worker["worker"].config_patches[0] == var.common_config_patches && data.talos_machine_configuration.worker["worker"].config_patches[length(data.talos_machine_configuration.worker["worker"].config_patches) - 1] == var.worker_config_patches
-    error_message = "The worker role patches should bake last"
-  }
-}
-
-# A malformed role patch fails the plan at compute, where it bakes
-run "role_config_patches_reject_malformed_document" {
-  command = plan
-
-  variables {
-    talos_version               = "1.12.6"
-    cluster_endpoint            = "https://10.5.0.10:6443"
-    controlplane_config_patches = "machine: {}\n---\nmachine: [unclosed"
-    worker_config_patches       = "machine: [unclosed"
-    images = {
-      talos = {
-        url = "https://factory.talos.dev/image/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40/v1.10.3/vmware-amd64.ova"
-      }
-    }
-    instances = [
-      { name = "controlplane", role = "controlplane", count = 1, image = "talos", ipv4 = "10.5.0.10" },
-    ]
-  }
-
-  expect_failures = [
-    var.controlplane_config_patches,
-    var.worker_config_patches,
-  ]
-}
-
-# Verifies that volumes and disks bake as kubelet extraMounts and UserVolumeConfig documents per role
-run "volumes_and_disks_baked" {
-  command = plan
-
-  variables {
-    talos_version    = "1.12.6"
-    cluster_endpoint = "https://10.5.0.5:6443"
-    images = {
-      talos = {
-        url = "https://factory.talos.dev/image/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40/v1.10.3/vmware-amd64.ova"
-      }
-    }
-    instances = [
-      { name = "controlplane", role = "controlplane", count = 1, image = "talos", ipv4 = "10.5.0.10" },
-      { name = "worker", role = "worker", count = 1, image = "talos", ipv4 = "10.5.0.20" },
-    ]
-    controlplane_volumes = ["/var/mnt/cp"]
-    worker_volumes       = ["/data:/var/local"]
-    controlplane_disks   = [{ name = "cp-data", size = 20 }]
-    worker_disks         = [{ name = "raw", device = "/dev/sdb" }, { selector = "disk.serial == 'abc'" }]
-  }
-
-  assert {
-    condition     = contains(data.talos_machine_configuration.controlplane["controlplane"].config_patches, yamlencode({ machine = { kubelet = { extraMounts = [{ source = "/var/mnt/cp", destination = "/var/mnt/cp", type = "bind", options = ["rbind", "rw"] }] } } }))
-    error_message = "Control-plane volumes should bake as kubelet extraMounts"
-  }
-
-  assert {
-    condition     = contains(data.talos_machine_configuration.worker["worker"].config_patches, yamlencode({ machine = { kubelet = { extraMounts = [{ source = "/var/local", destination = "/var/local", type = "bind", options = ["rbind", "rw"] }] } } }))
-    error_message = "Worker volumes should bake as kubelet extraMounts on the destination path"
-  }
-
-  assert {
-    condition     = length([for p in data.talos_machine_configuration.controlplane["controlplane"].config_patches : p if try(yamldecode(p).kind, "") == "UserVolumeConfig" && try(yamldecode(p).provisioning.diskSelector.match, "") == "!system_disk && disk.size == 20u * GB"]) == 1
-    error_message = "Control-plane size-only disk should bake as a size-matched UserVolumeConfig"
-  }
-
-  assert {
-    condition     = [for p in data.talos_machine_configuration.worker["worker"].config_patches : yamldecode(p).name if try(yamldecode(p).kind, "") == "UserVolumeConfig"] == ["raw", "disk-1"]
-    error_message = "Worker disks should bake one UserVolumeConfig each"
-  }
-
-  assert {
-    condition     = length([for p in data.talos_machine_configuration.worker["worker"].config_patches : p if try(yamldecode(p).volumeType, "") == "disk"]) == 1
-    error_message = "Worker device disk should bake as a raw block volume"
   }
 }
 
@@ -898,50 +686,27 @@ run "annotation_context_id" {
   }
 }
 
-# A baked control plane applied at Talos 1.12.6, the starting state for the runs below.
-run "baked_controlplane_applied" {
+# A control plane applied at Talos 1.12.6, the starting state for the runs below.
+run "controlplane_applied" {
   command = apply
 
   variables {
-    cluster_endpoint = "https://10.5.0.10:6443"
-    instances = [
-      { name = "controlplane", role = "controlplane", count = 1, ipv4 = "10.5.0.10" },
-    ]
-  }
-
-  assert {
-    condition     = vsphere_virtual_machine.instances["controlplane"].extra_config["guestinfo.talos.config"] == base64encode("version: v1alpha1\nmachine:\n  type: controlplane\n")
-    error_message = "Applied VM should carry the rendered machineconfig in guestinfo"
+    instances = [{ name = "controlplane", role = "controlplane", ipv4 = "10.5.0.10" }]
   }
 }
 
-# A changed machineconfig leaves the applied guestinfo in place.
-run "machineconfig_change_keeps_extra_config" {
+# Changed metadata leaves the guestinfo of an existing VM in place.
+run "metadata_change_keeps_extra_config" {
   command = plan
 
   variables {
-    cluster_endpoint   = "https://10.5.0.10:6443"
-    kubernetes_version = "1.35.1"
-    instances = [
-      { name = "controlplane", role = "controlplane", count = 1, ipv4 = "10.5.0.10" },
-    ]
-  }
-
-  override_data {
-    target = data.talos_machine_configuration.controlplane
-    values = {
-      machine_configuration = "version: v1alpha1\nmachine:\n  type: controlplane\n  kubelet: {}\n"
-    }
+    network_nameservers = ["10.5.0.2"]
+    instances           = [{ name = "controlplane", role = "controlplane", ipv4 = "10.5.0.10" }]
   }
 
   assert {
-    condition     = local.guestinfo_configs["controlplane"] == base64encode("version: v1alpha1\nmachine:\n  type: controlplane\n  kubelet: {}\n")
-    error_message = "The rendered machineconfig should reflect the override"
-  }
-
-  assert {
-    condition     = vsphere_virtual_machine.instances["controlplane"].extra_config["guestinfo.talos.config"] == base64encode("version: v1alpha1\nmachine:\n  type: controlplane\n")
-    error_message = "extra_config should keep the create-time machineconfig"
+    condition     = strcontains(local.node_metadata["controlplane"], "10.5.0.2") && !strcontains(base64decode(vsphere_virtual_machine.instances["controlplane"].extra_config["guestinfo.metadata"]), "10.5.0.2")
+    error_message = "extra_config should keep the create-time metadata"
   }
 }
 
@@ -950,8 +715,7 @@ run "talos_upgrade_accepted" {
   command = plan
 
   variables {
-    talos_version    = "1.12.10"
-    cluster_endpoint = "https://10.5.0.10:6443"
+    talos_version = "1.12.10"
     instances = [
       { name = "controlplane", role = "controlplane", count = 1, ipv4 = "10.5.0.10" },
     ]
@@ -968,8 +732,7 @@ run "talos_downgrade_rejected" {
   command = plan
 
   variables {
-    talos_version    = "1.11.5"
-    cluster_endpoint = "https://10.5.0.10:6443"
+    talos_version = "1.11.5"
     instances = [
       { name = "controlplane", role = "controlplane", count = 1, ipv4 = "10.5.0.10" },
     ]
@@ -978,49 +741,49 @@ run "talos_downgrade_rejected" {
   expect_failures = [talos_machine_secrets.this]
 }
 
-# machine_configurations carries each baked node's rendered machineconfig.
-run "machine_configurations_per_baked_node" {
+# Each cluster node carries the address patch that cluster/talos applies.
+run "network_patch_per_node" {
   command = apply
 
   variables {
-    cluster_endpoint = "https://10.5.0.10:6443"
+    network_cidr        = "10.5.0.0/20"
+    network_nameservers = ["10.5.0.2"]
     instances = [
-      { name = "controlplane", role = "controlplane", count = 1, ipv4 = "10.5.0.10" },
-      { name = "worker", role = "worker", count = 1, ipv4 = "10.5.0.20" },
+      { name = "controlplane", role = "controlplane", ipv4 = "10.5.0.10" },
+      { name = "worker", role = "worker", count = 2, ipv4 = "10.5.0.20" },
+      { name = "historian", role = "historian", ipv4 = "10.5.0.30" },
     ]
   }
 
-  override_data {
-    target = data.talos_machine_configuration.worker
-    values = {
-      machine_configuration = "version: v1alpha1\nmachine:\n  type: worker\n"
+  assert {
+    condition = yamldecode(output.controlplanes[0].config_patches) == {
+      machine = {
+        network = {
+          interfaces = [{
+            deviceSelector = { physical = true }
+            dhcp           = false
+            addresses      = ["10.5.0.10/20"]
+            routes         = [{ network = "0.0.0.0/0", gateway = "10.5.0.1" }]
+          }]
+          nameservers = ["10.5.0.2"]
+        }
+      }
     }
+    error_message = "The control plane patch should set its static address"
   }
 
   assert {
-    condition     = nonsensitive(output.machine_configurations["controlplane"]) == "version: v1alpha1\nmachine:\n  type: controlplane\n"
-    error_message = "machine_configurations should hold the control plane's rendered config"
+    condition     = [for w in output.workers : yamldecode(w.config_patches).machine.network.interfaces[0].addresses[0]] == ["10.5.0.20/20", "10.5.0.21/20"]
+    error_message = "Each worker patch should set its own static address"
   }
 
   assert {
-    condition     = nonsensitive(output.machine_configurations["worker"]) == "version: v1alpha1\nmachine:\n  type: worker\n"
-    error_message = "machine_configurations should hold the worker's rendered config"
-  }
-}
-
-# machine_configurations is empty without a baked machineconfig.
-run "machine_configurations_empty_without_endpoint" {
-  command = plan
-
-  variables {
-    cluster_endpoint = ""
-    instances = [
-      { name = "controlplane", role = "controlplane", count = 1 },
-    ]
+    condition     = output.controlplanes[0].instance_id == vsphere_virtual_machine.instances["controlplane"].id && output.workers[1].instance_id == vsphere_virtual_machine.instances["worker-2"].id
+    error_message = "Each node should carry the ID of its VM"
   }
 
   assert {
-    condition     = length(nonsensitive(output.machine_configurations)) == 0
-    error_message = "machine_configurations should be empty when cluster_endpoint is empty"
+    condition     = !contains(keys(local.node_metadata), "historian")
+    error_message = "A VM outside the cluster should have no metadata"
   }
 }

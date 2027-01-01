@@ -61,7 +61,10 @@ cases:
             cluster: cluster-01
             datastore: datastore-01
             network: VM Network
-            cluster_name: talos
+            generate_machine_secrets: true
+            network_cidr: 10.10.0.0/24
+            network_gateway: 10.10.0.1
+            network_nameservers: ["1.1.1.1", "8.8.8.8"]
         - name: cluster
           path: cluster/talos
           dependsOn:
@@ -69,6 +72,8 @@ cases:
           parallelism: 1
           inputs:
             cluster_name: talos
+            vip_interface: null
+            skip_machine_config_apply: false
         - name: gitops
           path: gitops/flux
           dependsOn:
@@ -104,8 +109,8 @@ cases:
           inputs:
             cluster_endpoint: https://10.10.0.10:6443
 
-  # Pool config_patches bake into compute and reach the cluster step.
-  - name: pool config_patches bake into compute and reach cluster
+  # Pool config_patches reach the cluster step.
+  - name: pool config_patches reach the cluster step
     values:
       platform: vsphere
       gateway:
@@ -133,8 +138,8 @@ cases:
     terraformOutputs: *default-terraform-outputs
     expect:
       terraform:
-        - name: compute
-          path: compute/vsphere
+        - name: cluster
+          path: cluster/talos
           inputs:
             controlplane_config_patches: |-
               cluster:
@@ -183,45 +188,8 @@ cases:
               machine:
                 sysctls:
                   vm.swappiness: "10"
-        - name: cluster
-          path: cluster/talos
-          inputs:
-            controlplane_config_patches: |-
-              cluster:
-                apiServer:
-                  resources:
-                    requests:
-                      cpu: 100m
-                      memory: 128Mi
-                controllerManager:
-                  extraArgs:
-                    leader-elect: "false"
-                  resources:
-                    requests:
-                      cpu: 50m
-                      memory: 64Mi
-                etcd:
-                  extraArgs:
-                    auto-compaction-mode: revision
-                    auto-compaction-retention: "1000"
-                    max-snapshots: "3"
-                    max-wals: "3"
-                scheduler:
-                  extraArgs:
-                    leader-elect: "false"
-                  resources:
-                    requests:
-                      cpu: 50m
-                      memory: 64Mi
-              machine:
-                nodeLabels:
-                  windsorcli.dev/local-storage: "true"
-              ---
-              machine:
-                sysctls:
-                  vm.swappiness: "1"
 
-  - name: cluster.vip bakes the VIP into the control planes
+  - name: cluster.vip sets the VIP interface in the cluster step
     values:
       platform: vsphere
       gateway:
@@ -235,29 +203,13 @@ cases:
     terraformOutputs: *default-terraform-outputs
     expect:
       terraform:
-        - name: compute
-          path: compute/vsphere
+        - name: cluster
+          path: cluster/talos
           inputs:
             cluster_endpoint: https://10.10.0.5:6443
-            controlplane_vip: true
-
-  # Compute cluster_endpoint uses the first control-plane IPv4 when unset.
-  - name: compute cluster_endpoint defaults to first control-plane IP when not set
-    values:
-      platform: vsphere
-      gateway:
-        enabled: false
-      network: *default-network
-      cluster: *default-cluster
-      vsphere: *default-vsphere
-    terraformOutputs: *default-terraform-outputs
-    expect:
-      terraform:
-        - name: compute
-          path: compute/vsphere
-          inputs:
-            cluster_endpoint: https://10.10.0.10:6443
-            controlplane_vip: false
+            vip_interface:
+              deviceSelector:
+                physical: true
 
   # Cluster endpoint fallback: once vmtoolsd reports guest IPs, the compute
   # output controlplanes[0].endpoint (host:50000) is split to extract just the
@@ -478,7 +430,7 @@ cases:
         - name: compute
           path: compute/vsphere
           inputs:
-            cluster_endpoint: https://10.41.0.30:6443
+            generate_machine_secrets: true
             instances:
               - name: controlplane
                 role: controlplane
@@ -539,7 +491,7 @@ cases:
         - name: compute
           path: compute/vsphere
           inputs:
-            cluster_endpoint: https://10.41.0.30:6443
+            generate_machine_secrets: true
             instances:
               - name: controlplane-1
                 role: controlplane
@@ -655,7 +607,7 @@ cases:
         - name: compute
           path: compute/vsphere
           inputs:
-            cluster_endpoint: https://talos.plant.local:6443
+            generate_machine_secrets: true
             instances:
               - name: controlplane
                 role: controlplane
@@ -748,16 +700,15 @@ cases:
         - name: compute
           path: compute/vsphere
           inputs:
-            cluster_endpoint: https://10.41.3.50:6443
+            generate_machine_secrets: true
             instances:
               - name: controlplane
                 role: controlplane
                 count: 1
                 ipv4: null
 
-  # DHCP without cluster.endpoint: compute leaves cluster_endpoint empty so
-  # GuestInfo is not baked; cluster derives https://<first-cp>:6443 from
-  # compute's controlplanes output after vmtoolsd reports the lease.
+  # DHCP without cluster.endpoint: the cluster step generates the machine secrets
+  # and derives https://<first-cp>:6443 from compute's controlplanes output.
   - name: dhcp without cluster.endpoint derives API URL from compute output
     values:
       platform: vsphere
@@ -797,6 +748,7 @@ cases:
         - name: compute
           path: compute/vsphere
           inputs:
+            generate_machine_secrets: false
             instances:
               - name: controlplane
                 role: controlplane
@@ -925,8 +877,7 @@ cases:
     expectError: true
 
   # Network defaults: gateway and nameservers are derived from cidr_block when
-  # not explicitly set. These resolve into the network config and are baked
-  # into each node's machineconfig (per_node_config_patches) via guestinfo.
+  # not explicitly set. These resolve into the network config and reach compute.
   - name: network gateway and nameservers default from cidr_block
     values:
       platform: vsphere
@@ -983,8 +934,8 @@ cases:
         dns:
           private_domain: plant.example.com
 
-  # Compute's cluster identity and baked machine configs reach the cluster step, which applies them.
-  - name: compute identity and machine configurations flow to cluster step
+  # Compute's cluster identity reaches the cluster step.
+  - name: compute identity flows to cluster step
     values:
       platform: vsphere
       gateway:
@@ -1011,16 +962,12 @@ cases:
           ca_certificate: mock-ca-crt
           client_certificate: mock-client-crt
           client_key: mock-client-key
-        machine_configurations:
-          controlplane-1: "version: v1alpha1\nmachine:\n  type: controlplane\n"
     expect:
       terraform:
         - name: cluster
           path: cluster/talos
           inputs:
             skip_machine_config_apply: false
-            machine_configurations:
-              controlplane-1: "version: v1alpha1\nmachine:\n  type: controlplane\n"
             machine_secrets:
               certs:
                 etcd:
@@ -1034,9 +981,8 @@ cases:
               client_certificate: mock-client-crt
               client_key: mock-client-key
 
-  # Compute bakes the machineconfig, so it receives every patch input the
-  # cluster step would otherwise apply.
-  - name: compute receives role patches volumes and disks for the baked machineconfig
+  # The cluster step gets the role patches, the volumes, and each node's disks.
+  - name: role patches volumes and disks reach the cluster step
     values:
       platform: vsphere
       gateway:
@@ -1080,8 +1026,8 @@ cases:
           -----END CERTIFICATE-----
     expect:
       terraform:
-        - name: compute
-          path: compute/vsphere
+        - name: cluster
+          path: cluster/talos
           inputs:
             controlplane_config_patches: "cluster:\n  apiServer:\n    extraArgs:\n      oidc-ca-file: /etc/kubernetes/oidc-ca.crt\n      oidc-client-id: kubernetes\n      oidc-groups-claim: groups\n      oidc-issuer-url: https://keycloak.example.com/realms/windsor\n      oidc-username-claim: sub\n    extraVolumes:\n    - hostPath: /var/kubernetes/oidc-ca.crt\n      mountPath: /etc/kubernetes/oidc-ca.crt\n      readonly: true\n  controllerManager:\n    extraArgs:\n      leader-elect: \"false\"\n  etcd:\n    extraArgs:\n      auto-compaction-mode: revision\n      auto-compaction-retention: \"1000\"\n      max-snapshots: \"3\"\n      max-wals: \"3\"\n  scheduler:\n    extraArgs:\n      leader-elect: \"false\"\n---\nmachine:\n  files:\n  - op: create\n    path: /var/kubernetes/oidc-ca.crt\n    permissions: 420\n    content: |\n      \n        -----BEGIN CERTIFICATE-----\n        FAKECERT\n        -----END CERTIFICATE-----"
             worker_config_patches: |-
@@ -1104,29 +1050,14 @@ cases:
             worker_volumes:
               - /var/local
               - /var/mnt/local
-            controlplane_disks: []
-            worker_disks:
-              - name: data
-                device: /dev/sdb
-        - name: cluster
-          path: cluster/talos
-          inputs:
-            controlplane_config_patches: "cluster:\n  apiServer:\n    extraArgs:\n      oidc-ca-file: /etc/kubernetes/oidc-ca.crt\n      oidc-client-id: kubernetes\n      oidc-groups-claim: groups\n      oidc-issuer-url: https://keycloak.example.com/realms/windsor\n      oidc-username-claim: sub\n    extraVolumes:\n    - hostPath: /var/kubernetes/oidc-ca.crt\n      mountPath: /etc/kubernetes/oidc-ca.crt\n      readonly: true\n  controllerManager:\n    extraArgs:\n      leader-elect: \"false\"\n  etcd:\n    extraArgs:\n      auto-compaction-mode: revision\n      auto-compaction-retention: \"1000\"\n      max-snapshots: \"3\"\n      max-wals: \"3\"\n  scheduler:\n    extraArgs:\n      leader-elect: \"false\"\n---\nmachine:\n  files:\n  - op: create\n    path: /var/kubernetes/oidc-ca.crt\n    permissions: 420\n    content: |\n      \n        -----BEGIN CERTIFICATE-----\n        FAKECERT\n        -----END CERTIFICATE-----"
-            worker_config_patches: |-
-              machine:
-                kernel:
-                  modules:
-                  - name: nvme_tcp
-                kubelet:
-                  extraConfig:
-                    kubeReserved:
-                      cpu: 80m
-                      memory: 1843Mi
-                nodeLabels:
-                  openebs.io/engine: mayastor
-                  windsorcli.dev/local-storage: "true"
-                sysctls:
-                  vm.nr_hugepages: "1024"
+            controlplanes:
+              - node: 10.10.0.10
+                disks: []
+            workers:
+              - node: 10.10.0.20
+                disks:
+                  - name: data
+                    device: /dev/sdb
 
   # A metal worker is excluded from the VM pool and appended to the cluster step.
   - name: vsphere metal worker joins beside VM workers
@@ -1165,8 +1096,8 @@ cases:
               - node: 10.10.0.41
                 platform: metal
 
-  # Compute bakes the registry volume documents, and the cluster step applies the baked config with the registry patches.
-  - name: cluster.registry bakes the registry volumes of one control plane
+  # The cluster step applies the registry volume documents with the rest of the config.
+  - name: cluster.registry sets the registry volumes in the cluster step
     values:
       platform: vsphere
       gateway:
@@ -1201,258 +1132,14 @@ cases:
           - endpoint: 10.10.0.20:50000
             node: 10.10.0.20
             hostname: worker
-        machine_configurations:
-          controlplane: config of controlplane
-          worker: config of worker
     expect:
       terraform:
-        - name: compute
-          path: compute/vsphere
-          inputs:
-            controlplane_config_patches: |-
-              cluster:
-                controllerManager:
-                  extraArgs:
-                    leader-elect: "false"
-                etcd:
-                  extraArgs:
-                    auto-compaction-mode: revision
-                    auto-compaction-retention: "1000"
-                    max-snapshots: "3"
-                    max-wals: "3"
-                scheduler:
-                  extraArgs:
-                    leader-elect: "false"
-              ---
-              apiVersion: v1alpha1
-              kind: VolumeConfig
-              name: EPHEMERAL
-              provisioning:
-                  maxSize: -10GB
-                  grow: true
-              ---
-              apiVersion: v1alpha1
-              kind: UserVolumeConfig
-              name: windsor-registry
-              provisioning:
-                  diskSelector:
-                      match: system_disk
-                  minSize: 9GB
-                  maxSize: 10GB
         - name: cluster
           path: cluster/talos
           inputs:
             registry_enabled: true
             registry_data_volume: true
             skip_machine_config_apply: false
-            machine_configurations:
-              controlplane: config of controlplane
-              worker: config of worker
-            controlplane_config_patches: |-
-              cluster:
-                controllerManager:
-                  extraArgs:
-                    leader-elect: "false"
-                etcd:
-                  extraArgs:
-                    auto-compaction-mode: revision
-                    auto-compaction-retention: "1000"
-                    max-snapshots: "3"
-                    max-wals: "3"
-                scheduler:
-                  extraArgs:
-                    leader-elect: "false"
-              ---
-              apiVersion: v1alpha1
-              kind: VolumeConfig
-              name: EPHEMERAL
-              provisioning:
-                  maxSize: -10GB
-                  grow: true
-              ---
-              apiVersion: v1alpha1
-              kind: UserVolumeConfig
-              name: windsor-registry
-              provisioning:
-                  diskSelector:
-                      match: system_disk
-                  minSize: 9GB
-                  maxSize: 10GB
-
-  # One baked config per node name.
-  - name: cluster.registry bakes the registry volumes of three control planes
-    values:
-      platform: vsphere
-      gateway:
-        enabled: false
-      network:
-        <<: *default-network
-      cluster:
-        driver: talos
-        registry:
-          enabled: true
-        controlplanes:
-          count: 3
-          nodes:
-            controlplane-1:
-              node: 10.10.0.10
-            controlplane-2:
-              node: 10.10.0.11
-            controlplane-3:
-              node: 10.10.0.12
-        workers:
-          count: 1
-          nodes:
-            worker-1:
-              node: 10.10.0.20
-      vsphere: *default-vsphere
-    terraformOutputs:
-      pki:
-        cert: FAKECERT
-        key: FAKEKEY
-      compute:
-        controlplanes:
-          - endpoint: 10.10.0.10:50000
-            node: 10.10.0.10
-            hostname: controlplane-1
-          - endpoint: 10.10.0.11:50000
-            node: 10.10.0.11
-            hostname: controlplane-2
-          - endpoint: 10.10.0.12:50000
-            node: 10.10.0.12
-            hostname: controlplane-3
-        workers:
-          - endpoint: 10.10.0.20:50000
-            node: 10.10.0.20
-            hostname: worker
-        machine_configurations:
-          controlplane-1: config of controlplane-1
-          controlplane-2: config of controlplane-2
-          controlplane-3: config of controlplane-3
-          worker: config of worker
-    expect:
-      terraform:
-        - name: compute
-          path: compute/vsphere
-          inputs:
-            controlplane_config_patches: |-
-              apiVersion: v1alpha1
-              kind: VolumeConfig
-              name: EPHEMERAL
-              provisioning:
-                  maxSize: -10GB
-                  grow: true
-              ---
-              apiVersion: v1alpha1
-              kind: UserVolumeConfig
-              name: windsor-registry
-              provisioning:
-                  diskSelector:
-                      match: system_disk
-                  minSize: 9GB
-                  maxSize: 10GB
-        - name: cluster
-          path: cluster/talos
-          inputs:
-            registry_enabled: true
-            registry_data_volume: true
-            skip_machine_config_apply: false
-            machine_configurations:
-              controlplane-1: config of controlplane-1
-              controlplane-2: config of controlplane-2
-              controlplane-3: config of controlplane-3
-              worker: config of worker
-            controlplane_config_patches: |-
-              apiVersion: v1alpha1
-              kind: VolumeConfig
-              name: EPHEMERAL
-              provisioning:
-                  maxSize: -10GB
-                  grow: true
-              ---
-              apiVersion: v1alpha1
-              kind: UserVolumeConfig
-              name: windsor-registry
-              provisioning:
-                  diskSelector:
-                      match: system_disk
-                  minSize: 9GB
-                  maxSize: 10GB
-
-  # Compute bakes no machine config here, so the cluster step renders and applies it.
-  - name: cluster.registry with dhcp and no endpoint renders the config in the cluster step
-    values:
-      platform: vsphere
-      gateway:
-        enabled: false
-      network:
-        <<: *default-network
-        dhcp: true
-      cluster:
-        driver: talos
-        registry:
-          enabled: true
-        controlplanes:
-          count: 1
-        workers:
-          count: 1
-      vsphere: *default-vsphere
-    terraformOutputs:
-      pki:
-        cert: FAKECERT
-        key: FAKEKEY
-      compute:
-        controlplanes:
-          - endpoint: 10.10.0.10:50000
-            node: 10.10.0.10
-            hostname: controlplane
-        workers:
-          - endpoint: 10.10.0.20:50000
-            node: 10.10.0.20
-            hostname: worker
-        machine_configurations: {}
-    expect:
-      terraform:
-        - name: compute
-          path: compute/vsphere
-          inputs:
-            controlplane_config_patches: |-
-              cluster:
-                controllerManager:
-                  extraArgs:
-                    leader-elect: "false"
-                etcd:
-                  extraArgs:
-                    auto-compaction-mode: revision
-                    auto-compaction-retention: "1000"
-                    max-snapshots: "3"
-                    max-wals: "3"
-                scheduler:
-                  extraArgs:
-                    leader-elect: "false"
-              ---
-              apiVersion: v1alpha1
-              kind: VolumeConfig
-              name: EPHEMERAL
-              provisioning:
-                  maxSize: -10GB
-                  grow: true
-              ---
-              apiVersion: v1alpha1
-              kind: UserVolumeConfig
-              name: windsor-registry
-              provisioning:
-                  diskSelector:
-                      match: system_disk
-                  minSize: 9GB
-                  maxSize: 10GB
-        - name: cluster
-          path: cluster/talos
-          inputs:
-            registry_enabled: true
-            registry_data_volume: true
-            skip_machine_config_apply: false
-            machine_configurations: {}
             controlplane_config_patches: |-
               cluster:
                 controllerManager:

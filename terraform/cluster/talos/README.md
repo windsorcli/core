@@ -9,9 +9,17 @@ fully Terraform-driven through the Talos provider — no operator-side
 then `talos_machine_configuration_apply` pushes machine configs,
 `talos_machine_bootstrap` initiates etcd election on the first control
 plane, and `talos_cluster_kubeconfig` retrieves the kubeconfig once the
-cluster is healthy. The `config/` submodule stamps per-node CIDATA
-seeds; `extensions/` builds the Talos image with the required system
-extensions baked in.
+cluster is healthy. `extensions/` builds the Talos image with the
+required system extensions.
+
+## Supplied secrets
+
+The module generates the cluster secrets unless the caller sets
+`machine_secrets` and `client_configuration`. `compute/hyperv` and
+`compute/vsphere` keep the secrets in their own state and supply them.
+Supplied secrets skip the config apply unless
+`skip_machine_config_apply` is `false`. A node that already holds a
+config takes the rendered one through the Talos API.
 
 ## Metal workers
 
@@ -62,7 +70,7 @@ cluster:
 
 Each node pulls every image from these registries. A control plane asks its own registry first and then the other control planes, and a worker asks the control planes in order. A node then asks the endpoints in `registry_mirrors`, and it does not fall back to the registry that the image name gives. An image has the same path as in its own registry, so `ghcr.io/siderolabs/kubelet` is at `siderolabs/kubelet`.
 
-On a Docker or Incus workstation, the facet sets `registry_mirrors` to the pull-through caches of the workstation. An image from a registry without a cache must be in the registry on the control planes. On every other platform the nodes ask only the control planes, so the first images must already be on the nodes when they start. A context that also sets an `endpoint` in `registries` is rejected, except on a workstation when the endpoint is in the workstation domain.
+On a Docker or Incus workstation, the facet sets `registry_mirrors` to the pull-through caches of the workstation. An image from a registry without a cache must be in the registry on the control planes. On every other platform the nodes ask only the control planes. A new node cannot start etcd or the kubelet from a registry that does not run yet, so their images must already be on the node, or `registry_mirrors` must name another registry that has them. A context that also sets an `endpoint` in `registries` is rejected, except on a workstation when the endpoint is in the workstation domain.
 
 Any machine that reaches port 5000 can pull without a login. A push needs the user `windsor` and the `registry_password` output of this module. The nodes hold only the bcrypt hash of the password.
 
@@ -76,10 +84,7 @@ windsor exec -- terraform state rm module.main.terraform_data.endpoint_check
 
 The next `windsor apply terraform cluster` creates the entry again with the volume recorded. The entry is not a real resource, so the nodes do not change.
 
-The registry configuration is in `machine.files`. Talos 1.14 and newer write these files only at boot and do not restart the node when they change. Restart the control planes yourself in these cases:
-
-- On vSphere, after the first install. The nodes start from an installed image, so the registry configuration arrives after their boot. Until the restart, `node-registry` is in `CrashLoopBackOff` with `open /etc/zot/config.json: no such file or directory`. A Hyper-V node restarts at the end of its install and needs this only when it shows the same error.
-- On every platform, after the registry configuration changes, such as with a new certificate.
+The registry configuration is in `machine.files`. Talos 1.14 and newer write these files only at boot and do not restart the node when they change. The first install writes them before the registry starts. After a later change, such as a new certificate, restart the control planes yourself.
 
 Restart one control plane at a time. The second command ends when etcd on the node is healthy again:
 
@@ -102,8 +107,6 @@ Workers do not restart. A change of `registry_mirrors` or of the list of control
 Outside platforms `docker` and `hyperv`, the setting also turns on the [Talos image cache](https://www.talos.dev/latest/talos-guides/configuration/image-cache/) on every node, on a 2 GB `IMAGECACHE` partition of the system disk. Talos creates the partition when it installs the node, so turn the setting on before the first install. An installed node has no free space for it: its `IMAGECACHE` volume reports `failed` and the node runs without a cache. To change the size, add a `VolumeConfig` document named `IMAGECACHE` to `cluster.controlplanes.config_patches` and `cluster.workers.config_patches`.
 
 A node with the image cache MUST NOT install from a Talos ISO that has no `imagecache` directory, such as an ISO from `factory.talos.dev`. Talos waits for the copy of the cache, and the install does not end. Hyper-V nodes install from such an ISO, so the setting leaves the image cache off there.
-
-On vSphere and Hyper-V, a node installs from the machine configuration that the compute module gives it, unless the nodes use DHCP and `cluster.endpoint` is not set. That configuration already has the volumes. This module then applies it again with the registry, its certificate, and the mirrors. Until that apply, a node pulls its first images from the registries that the image names give. On Hyper-V, this module applies the configuration only with `cluster.registry.enabled` or when compute gives the nodes none.
 
 With both Hyper-V gateways on `NodePort`, the registries are on the private network of the VMs. Set `gateway.publish_ports: { "5000": 5000 }` to reach the registry of the first control plane on the address of the Hyper-V host.
 
@@ -168,7 +171,6 @@ With both Hyper-V gateways on `NodePort`, the registries are on the private netw
 | <a name="input_controlplane_volumes"></a> [controlplane\_volumes](#input\_controlplane\_volumes) | Raw volume strings (path or host:dest). Talos extraMounts use the path (part after ':' if present). | `list(string)` | `[]` | no |
 | <a name="input_controlplanes"></a> [controlplanes](#input\_controlplanes) | A list of machine configuration details for control planes. endpoint defaults to node. platform replaces var.platform for the node. | <pre>list(object({<br/>    hostname = optional(string)<br/>    endpoint = optional(string)<br/>    node     = string<br/>    disks = optional(list(object({<br/>      name     = optional(string)<br/>      size     = optional(number)<br/>      selector = optional(string)<br/>      device   = optional(string)<br/>    })), [])<br/>    disk_selector = optional(object({<br/>      busPath  = optional(string)<br/>      modalias = optional(string)<br/>      model    = optional(string)<br/>      name     = optional(string)<br/>      serial   = optional(string)<br/>      size     = optional(string)<br/>      type     = optional(string)<br/>      uuid     = optional(string)<br/>      wwid     = optional(string)<br/>    }))<br/>    wipe_disk         = optional(bool, true)<br/>    extra_kernel_args = optional(list(string), [])<br/>    install_image     = optional(string)<br/>    platform          = optional(string)<br/>    overlay = optional(object({<br/>      name  = string<br/>      image = string<br/>    }))<br/>    config_patches = optional(string, "")<br/>    instance_id    = optional(string)<br/>  }))</pre> | `[]` | no |
 | <a name="input_kubernetes_version"></a> [kubernetes\_version](#input\_kubernetes\_version) | The kubernetes version to deploy, with or without a leading v. The v form is the tag of the Kubernetes images. | `string` | `"v1.37.4"` | no |
-| <a name="input_machine_configurations"></a> [machine\_configurations](#input\_machine\_configurations) | Pre-rendered machine configurations by node hostname. A node with an entry applies it plus its own config\_patches. | `map(string)` | `{}` | no |
 | <a name="input_machine_secrets"></a> [machine\_secrets](#input\_machine\_secrets) | Pre-generated Talos machine\_secrets (output of an upstream cluster/talos-secrets module). When null (default), cluster/talos generates its own. Must be supplied together with client\_configuration. | `any` | `null` | no |
 | <a name="input_platform"></a> [platform](#input\_platform) | Talos platform of the nodes, which picks the Image Factory installer for a node without install\_image or overlay. | `string` | `"metal"` | no |
 | <a name="input_powercycle_reboot"></a> [powercycle\_reboot](#input\_powercycle\_reboot) | Use a full ACPI power-cycle reboot instead of kexec during the node upgrade. | `bool` | `false` | no |
@@ -178,7 +180,7 @@ With both Hyper-V gateways on `NodePort`, the registries are on the private netw
 | <a name="input_registry_enabled"></a> [registry\_enabled](#input\_registry\_enabled) | Run a registry on port 5000 of each control plane, which every node trusts and pulls its images from. A change takes effect when each control plane restarts. | `bool` | `false` | no |
 | <a name="input_registry_image"></a> [registry\_image](#input\_registry\_image) | Image of the registry on the control planes. | `string` | `"ghcr.io/project-zot/zot-minimal:v2.1.24@sha256:a28ce4b659c680e367de58595122805028b6d73b5487fb48c7219b46f6a82430"` | no |
 | <a name="input_registry_mirrors"></a> [registry\_mirrors](#input\_registry\_mirrors) | Endpoint URLs that every node asks after the registries on the control planes, by image registry. The * entry covers each image registry without its own entry. Used only with registry\_enabled. | `map(list(string))` | `{}` | no |
-| <a name="input_skip_machine_config_apply"></a> [skip\_machine\_config\_apply](#input\_skip\_machine\_config\_apply) | Skip talos\_machine\_configuration\_apply because the machineconfig reached the nodes out of band (hyperv CIDATA). Null (default) infers it from machine\_secrets being supplied. | `bool` | `null` | no |
+| <a name="input_skip_machine_config_apply"></a> [skip\_machine\_config\_apply](#input\_skip\_machine\_config\_apply) | Skip talos\_machine\_configuration\_apply because the machineconfig reached the nodes out of band. Null (default) infers it from machine\_secrets being supplied. | `bool` | `null` | no |
 | <a name="input_talos_node_image"></a> [talos\_node\_image](#input\_talos\_node\_image) | Literal Talos node image reference used to pin the image for mirror hydration. | `string` | `"ghcr.io/siderolabs/talos:v1.14.7"` | no |
 | <a name="input_talos_schematic_id"></a> [talos\_schematic\_id](#input\_talos\_schematic\_id) | Image Factory schematic ID of the platform installer. Null uses the stock schematic with no extensions. | `string` | `null` | no |
 | <a name="input_talos_version"></a> [talos\_version](#input\_talos\_version) | The talos version to deploy. Must match the node image tag (e.g. 1.12.1 for ghcr.io/siderolabs/talos:v1.12.1). | `string` | `"1.14.8"` | no |

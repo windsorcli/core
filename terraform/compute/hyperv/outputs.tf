@@ -50,32 +50,34 @@ locals {
 
   controlplanes = [
     for k, v in hyperv_vm.instances : {
-      hostname    = k
-      endpoint    = local.instance_ips[k] != null ? "${local.instance_ips[k]}:50000" : null
-      node        = local.instance_ips[k]
-      name        = v.name
-      ipv4        = local.instance_ips[k]
-      ipv6        = local.instance_ipv6s[k]
-      status      = try(v.state.current, null)
-      type        = "virtual-machine"
-      image       = local.instances_by_name[k].image
-      instance_id = v.vm_id
+      hostname       = k
+      endpoint       = local.instance_ips[k] != null ? "${local.instance_ips[k]}:50000" : null
+      node           = local.instance_ips[k]
+      name           = v.name
+      ipv4           = local.instance_ips[k]
+      ipv6           = local.instance_ipv6s[k]
+      status         = try(v.state.current, null)
+      type           = "virtual-machine"
+      image          = local.instances_by_name[k].image
+      instance_id    = v.vm_id
+      config_patches = local.node_network_patches[k]
     }
     if local.instance_roles[k] == "controlplane" && local.instance_ips[k] != null
   ]
 
   workers = [
     for k, v in hyperv_vm.instances : {
-      hostname    = k
-      endpoint    = local.instance_ips[k] != null ? "${local.instance_ips[k]}:50000" : null
-      node        = local.instance_ips[k]
-      name        = v.name
-      ipv4        = local.instance_ips[k]
-      ipv6        = local.instance_ipv6s[k]
-      status      = try(v.state.current, null)
-      type        = "virtual-machine"
-      image       = local.instances_by_name[k].image
-      instance_id = v.vm_id
+      hostname       = k
+      endpoint       = local.instance_ips[k] != null ? "${local.instance_ips[k]}:50000" : null
+      node           = local.instance_ips[k]
+      name           = v.name
+      ipv4           = local.instance_ips[k]
+      ipv6           = local.instance_ipv6s[k]
+      status         = try(v.state.current, null)
+      type           = "virtual-machine"
+      image          = local.instances_by_name[k].image
+      instance_id    = v.vm_id
+      config_patches = local.node_network_patches[k]
     }
     if local.instance_roles[k] == "worker" && local.instance_ips[k] != null
   ]
@@ -106,12 +108,12 @@ output "instances" {
 }
 
 output "controlplanes" {
-  description = "Controlplane VMs formatted for cluster/talos (hostname, endpoint, node). Empty list until the guest reports an IP via Hyper-V integration services"
+  description = "Controlplane VMs formatted for cluster/talos (hostname, endpoint, node, config_patches). Empty list until the guest reports an IP via Hyper-V integration services"
   value       = local.controlplanes
 }
 
 output "workers" {
-  description = "Worker VMs formatted for cluster/talos (hostname, endpoint, node). Empty list until the guest reports an IP via Hyper-V integration services"
+  description = "Worker VMs formatted for cluster/talos (hostname, endpoint, node, config_patches). Empty list until the guest reports an IP via Hyper-V integration services"
   value       = local.workers
 }
 
@@ -134,11 +136,5 @@ output "machine_secrets" {
 output "client_configuration" {
   description = "Talos client configuration (CA cert + admin cert/key). Pass to cluster/talos as var.client_configuration."
   value       = length(talos_machine_secrets.this) > 0 ? talos_machine_secrets.this[0].client_configuration : null
-  sensitive   = true
-}
-
-output "machine_configurations" {
-  description = "Rendered Talos machineconfig per cluster node name, as baked into the CIDATA seed. Empty when cluster_endpoint is empty."
-  value       = local.machineconfigs
   sensitive   = true
 }

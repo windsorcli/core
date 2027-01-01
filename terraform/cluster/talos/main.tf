@@ -26,8 +26,8 @@ terraform {
 #-----------------------------------------------------------------------------------------------------------------------
 # Cluster identity (CA, etcd CA, k8s CA, bootstrap token, encryption secret).
 # Generated locally when no upstream secrets are supplied — the default for
-# incus/metal/docker/aws/azure paths. On the hyperv CIDATA path, compute/hyperv
-# generates and exports them; they flow back here via
+# incus/metal/docker/aws/azure paths. compute/hyperv and compute/vsphere
+# generate and export them; they flow back here via
 # var.machine_secrets / var.client_configuration and the count-gated resource
 # below stays at zero. local.machine_secrets / local.client_configuration pick
 # whichever source is active.
@@ -59,7 +59,7 @@ moved {
 # Endpoint precondition. terraform_data is the standard "vehicle for preconditions"
 # pattern used elsewhere in this repo (e.g. compute/incus). Hosted on a separate
 # resource rather than the talos_machine_secrets lifecycle so it still fires when
-# the secrets resource is count-gated off (hyperv path with upstream secrets).
+# the secrets resource is count-gated off by upstream secrets.
 # triggers_replace keeps the registry_data_volume of the first apply, when Talos made the volumes.
 resource "terraform_data" "endpoint_check" {
   lifecycle {
@@ -109,8 +109,7 @@ locals {
   vip_patch             = local.vip != "" ? yamlencode({ machine = { network = { interfaces = [merge(var.vip_interface, { vip = { ip = local.vip } })] } } }) : ""
 
 
-  # Callers that deliver the machineconfig out of band (hyperv CIDATA) can skip the
-  # apply, which would otherwise wipe the per-node static IP back to DHCP.
+  # Supplied machine_secrets skip the apply unless skip_machine_config_apply is set.
   skip_machine_config_apply = var.skip_machine_config_apply != null ? var.skip_machine_config_apply : var.machine_secrets != null
 
   # extraMounts from raw volume strings (path or host:dest; path = part after ":" if present).
@@ -164,18 +163,6 @@ locals {
     local.worker_registry_patches,
     [var.worker_config_patches, w.config_patches],
   )) : p if p != "null"]]
-
-  # A node whose hostname has an entry in var.machine_configurations applies it with only the registry patches and its
-  # own config_patches.
-  prerendered_hosts        = nonsensitive(toset(keys(var.machine_configurations)))
-  controlplane_prerendered = [for cp in var.controlplanes : cp.hostname != null && contains(local.prerendered_hosts, cp.hostname)]
-  worker_prerendered       = [for w in var.workers : w.hostname != null && contains(local.prerendered_hosts, w.hostname)]
-  controlplane_apply_patches = [for i, cp in var.controlplanes :
-    local.controlplane_prerendered[i] ? compact(concat(local.controlplane_registry_patches[i], [cp.config_patches])) : local.controlplane_config_patches[i]
-  ]
-  worker_apply_patches = [for i, w in var.workers :
-    local.worker_prerendered[i] ? compact(concat(local.worker_registry_patches, [w.config_patches])) : local.worker_config_patches[i]
-  ]
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -395,8 +382,7 @@ module "controlplane_bootstrap" {
   enable_health_check       = true
   skip_machine_config_apply = local.skip_machine_config_apply
   instance_id               = var.controlplanes[0].instance_id
-  config_patches            = local.controlplane_apply_patches[0]
-  machine_configuration     = local.controlplane_prerendered[0] ? var.machine_configurations[var.controlplanes[0].hostname] : null
+  config_patches            = local.controlplane_config_patches[0]
 }
 
 module "controlplanes" {
@@ -423,8 +409,7 @@ module "controlplanes" {
   skip_machine_config_apply = local.skip_machine_config_apply
   instance_id               = var.controlplanes[count.index + 1].instance_id
   apply_after               = module.controlplane_bootstrap.health_check_id
-  config_patches            = local.controlplane_apply_patches[count.index + 1]
-  machine_configuration     = local.controlplane_prerendered[count.index + 1] ? var.machine_configurations[var.controlplanes[count.index + 1].hostname] : null
+  config_patches            = local.controlplane_config_patches[count.index + 1]
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -454,8 +439,7 @@ module "workers" {
   skip_machine_config_apply = local.skip_machine_config_apply
   instance_id               = var.workers[count.index].instance_id
   apply_after               = module.controlplane_bootstrap.health_check_id
-  config_patches            = local.worker_apply_patches[count.index]
-  machine_configuration     = local.worker_prerendered[count.index] ? var.machine_configurations[var.workers[count.index].hostname] : null
+  config_patches            = local.worker_config_patches[count.index]
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
