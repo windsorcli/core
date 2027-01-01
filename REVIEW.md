@@ -1,6 +1,6 @@
 # Review rules
 
-Core is a blueprint that running clusters upgrade to in place. CI tests an upgrade from `main` on a few local setups, so a cloud or metal upgrade can break with CI green.
+Core is a blueprint that running clusters upgrade to in place. CI tests the upgrade from the base branch on one local setup, so a cloud or metal upgrade can break with CI green.
 
 Report as important:
 
@@ -13,6 +13,6 @@ Report as important:
 - A HelmRelease or chart source that breaks a MUST in `kustomize/GUIDELINES.md`.
 - A test that now passes without a check of the behavior it names.
 
-The shared workflow that `claude-code-review.yaml` calls sets the job conditions, permissions, concurrency, and credential scan. Do not report one as missing from the caller.
+The shared workflow that `claude-code-review.yaml` calls sets the job conditions, concurrency, credential scan, and the permissions of each job. Do not report one as missing from the caller. The caller MUST grant each permission that a shared job asks for.
 
-Do not review the content of `kustomize/crds/`, which `task vendor` writes from `vendor.yaml`.
+`task vendor` writes `kustomize/crds/` from `vendor.yaml`. Review it only for a removed CRD, a removed served version, or a changed immutable field.
