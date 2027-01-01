@@ -357,6 +357,130 @@ cases:
           path: cluster/talos
           inputs: *node-registry-inputs
 
+  - name: cluster.registry fails with a mirror in registries
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        registry:
+          enabled: true
+      registries:
+        ghcr.io:
+          endpoint: ghcr.mirror.example.com
+    expectError: true
+
+  - name: cluster.registry on a docker workstation asks the workstation caches last
+    values: &node-registry-docker-values
+      platform: docker
+      workstation:
+        runtime: colima
+      dns: *registry-dns
+      gateway:
+        enabled: false
+      network: *registry-network
+      cluster:
+        <<: *registry-cluster
+        registry:
+          enabled: true
+    terraformOutputs: &node-registry-docker-outputs
+      <<: *node-registry-outputs
+      workstation:
+        registries:
+          ghcr.io:
+            remote: https://ghcr.io
+            hostname: ghcr.test.local
+          registry-1.docker.io:
+            remote: https://registry-1.docker.io
+            local: docker.io
+            hostname: registry-1.docker.test.local
+          registry:
+            hostname: registry.test.local
+    expect:
+      config:
+        talos_common:
+          registry_mirror_documents: []
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            registry_enabled: true
+            registry_mirrors:
+              docker.io: ["http://registry-1.docker.test.local:5000"]
+              ghcr.io: ["http://ghcr.test.local:5000"]
+
+  - name: cluster.registry on an incus workstation asks the workstation caches last
+    values:
+      <<: *node-registry-docker-values
+      platform: incus
+    terraformOutputs: *node-registry-docker-outputs
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          dependsOn: [compute, pki]
+          inputs:
+            registry_enabled: true
+            registry_data_volume: true
+            registry_mirrors:
+              docker.io: ["http://registry-1.docker.test.local:5000"]
+              ghcr.io: ["http://ghcr.test.local:5000"]
+
+  # An endpoint in the workstation domain adds one more server, such as a cache for a test.
+  - name: cluster.registry on a docker workstation asks an endpoint in the workstation domain last
+    values:
+      <<: *node-registry-docker-values
+      registries:
+        '*':
+          endpoint: http://cache.test.local:5000
+    terraformOutputs:
+      <<: *node-registry-docker-outputs
+      workstation:
+        registries: {}
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            registry_enabled: true
+            registry_mirrors:
+              "*": ["http://cache.test.local:5000"]
+
+  - name: cluster.registry on a docker workstation fails with a mirror outside the workstation domain
+    values:
+      <<: *node-registry-docker-values
+      registries:
+        '*':
+          endpoint: harbor.example.com
+    expectError: true
+
+  # The host only ends with the workstation domain as text, without the dot.
+  - name: cluster.registry on a docker workstation fails with a mirror on a similar domain
+    values:
+      <<: *node-registry-docker-values
+      registries:
+        '*':
+          endpoint: http://nottest.local:5000
+    expectError: true
+
+  - name: cluster.registry on metal fails with a mirror in the cluster domain
+    values:
+      platform: metal
+      dns: *registry-dns
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        registry:
+          enabled: true
+      registries:
+        '*':
+          endpoint: http://cache.test.local:5000
+    expectError: true
+
   - name: cluster.registry fails on hyperv
     values:
       platform: hyperv

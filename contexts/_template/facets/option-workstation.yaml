@@ -377,6 +377,21 @@ terraform:
       controlplane_volumes: ${talos_common.controlplane_volumes ?? []}
       worker_volumes: ${talos_common.worker_volumes ?? []}
 
+  # The pull-through caches by image registry, overridden by the endpoints in registries.
+  - name: cluster
+    when: cluster.registry.enabled == true && cluster.driver == 'talos' && (cluster.enabled ?? true)
+    path: cluster/talos
+    ordinal: 500
+    inputs:
+      # Reads terraform_output here, since a config entry holds its placeholder text at compose time.
+      registry_mirrors: >-
+        ${fromPairs(concat(
+          map(
+            filter(toPairs(terraform_output("workstation", "registries") ?? {}),
+              (get(get(#, 1), "remote") ?? "") != "" && (get(get(#, 1), "hostname") ?? "") != ""),
+            [(get(get(#, 1), "local") ?? "") != "" ? get(get(#, 1), "local") : get(#, 0), ["http://" + get(get(#, 1), "hostname") + ":5000"]]),
+          map(talos_registries.endpoints, [#.registry, [#.url]])))}
+
   # Adds the compute dependency to platform-docker's cluster stack.
   - name: cluster
     when: "cluster.enabled == true && platform == 'docker'"

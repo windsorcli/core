@@ -60,6 +60,7 @@ moved {
 # pattern used elsewhere in this repo (e.g. compute/incus). Hosted on a separate
 # resource rather than the talos_machine_secrets lifecycle so it still fires when
 # the secrets resource is count-gated off (hyperv path with upstream secrets).
+# triggers_replace keeps the registry_data_volume of the first apply, when Talos made the volumes.
 resource "terraform_data" "endpoint_check" {
   lifecycle {
     precondition {
@@ -70,8 +71,14 @@ resource "terraform_data" "endpoint_check" {
       condition     = var.vip_interface == null || local.vip != ""
       error_message = "vip_interface needs a cluster_endpoint host that is an IPv4 address no control plane uses."
     }
+    ignore_changes = [triggers_replace]
+    postcondition {
+      condition     = !var.registry_data_volume || self.triggers_replace == true
+      error_message = "cluster.registry.enabled needs a new install of the nodes, because Talos makes the registry volume only when it installs a node. Unset cluster.registry.enabled, or destroy the cluster and install it again."
+    }
   }
-  input = local.cluster_endpoint
+  input            = local.cluster_endpoint
+  triggers_replace = var.registry_data_volume
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -271,10 +278,23 @@ locals {
     apiVersion = "v1alpha1", kind = "RegistryTLSConfig", name = "${h}:5000", ca = var.registry_ca_cert
   }) }
 
+  # The registries each node asks, in order: a control plane its own at loopback and then the others, a worker each control plane.
+  registry_urls              = [for cp in local.registry_controlplanes : "https://${cp.node}:5000"]
+  registry_controlplane_urls = [for i, url in local.registry_urls : concat(["https://127.0.0.1:5000"], [for j, u in local.registry_urls : u if j != i])]
+
+  # RegistryMirrorConfig documents per node: "*" for every registry, and one for each other name in var.registry_mirrors.
+  registry_mirrors = var.registry_enabled ? merge({ "*" = [] }, var.registry_mirrors) : {}
+  registry_mirror_docs = [for urls in concat(local.registry_controlplane_urls, [local.registry_urls]) : [
+    for name, extra in local.registry_mirrors : yamlencode({
+      apiVersion = "v1alpha1", kind = "RegistryMirrorConfig", name = name, skipFallback = true
+      endpoints  = [for url in concat(urls, extra) : merge({ url = url }, can(regex("^https?://[^/]+/.", url)) ? { overridePath = true } : {})]
+    })
+  ]]
+
   controlplane_registry_patches = [for i, cp in var.controlplanes :
-    var.registry_enabled ? concat([local.registry_machine_patches[i]], values(local.registry_trust_docs), local.registry_volume_docs) : []
+    var.registry_enabled ? concat([local.registry_machine_patches[i]], values(local.registry_trust_docs), local.registry_mirror_docs[i], local.registry_volume_docs) : []
   ]
-  worker_registry_patches = [for h in local.registry_trust_hosts : local.registry_trust_docs[h]]
+  worker_registry_patches = concat([for h in local.registry_trust_hosts : local.registry_trust_docs[h]], var.registry_enabled ? local.registry_mirror_docs[length(var.controlplanes)] : [])
 }
 
 # The random_password is the push password of the windsor user. Only its bcrypt hash reaches the nodes.
