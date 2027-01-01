@@ -1251,6 +1251,7 @@ run "registry_on_each_controlplane" {
   variables {
     cluster_endpoint = "https://api.example.com:6443"
     registry_enabled = true
+    registry_image   = "registry.example.com/zot:v1.2.3"
     registry_ca_cert = "invented-ca-cert\n"
     registry_ca_key  = "invented-ca-key\n"
     registry_mirrors = {
@@ -1372,6 +1373,7 @@ run "registry_data_volume" {
 
   variables {
     registry_enabled     = true
+    registry_image       = "registry.example.com/zot:v1.2.3"
     registry_data_volume = true
     registry_ca_cert     = "invented-ca-cert\n"
     registry_ca_key      = "invented-ca-key\n"
@@ -1416,6 +1418,7 @@ run "installed_cluster_rejects_registry_data_volume" {
   }
   variables {
     registry_enabled     = true
+    registry_image       = "registry.example.com/zot:v1.2.3"
     registry_data_volume = true
     registry_ca_cert     = "invented-ca-cert"
     registry_ca_key      = "invented-ca-key"
@@ -1435,6 +1438,7 @@ run "installed_with_registry" {
   }
   variables {
     registry_enabled     = true
+    registry_image       = "registry.example.com/zot:v1.2.3"
     registry_data_volume = true
     registry_ca_cert     = "invented-ca-cert"
     registry_ca_key      = "invented-ca-key"
@@ -1463,6 +1467,7 @@ run "registry_turned_on_again" {
   }
   variables {
     registry_enabled     = true
+    registry_image       = "registry.example.com/zot:v1.2.3"
     registry_data_volume = true
     registry_ca_cert     = "invented-ca-cert"
     registry_ca_key      = "invented-ca-key"
@@ -1482,9 +1487,22 @@ run "registry_rejects_skipped_config_apply" {
   variables {
     upgrade_nodes             = false
     registry_enabled          = true
+    registry_image            = "registry.example.com/zot:v1.2.3"
     skip_machine_config_apply = true
     controlplanes             = [{ node = "10.0.0.10" }]
   }
 
   expect_failures = [random_password.registry]
+}
+
+# Verifies that the registry is rejected without an image
+run "registry_requires_image" {
+  command = plan
+
+  variables {
+    registry_enabled = true
+    controlplanes    = [{ node = "10.0.0.10" }]
+  }
+
+  expect_failures = [var.registry_image]
 }

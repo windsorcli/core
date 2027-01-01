@@ -79,3 +79,13 @@ EKS and AKS use the cloud CSI driver. On those clusters `driver` still resolves 
 An empty `app_data` means the claim omits `storageClassName` and takes the default class.
 
 `replicated` keeps three copies on three different nodes. On a cluster with fewer storage nodes, set the layer's `storage_class` to `single`.
+
+## talos_node_images
+
+Core defines this block only on clusters with `cluster.driver: talos`.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `preload` | list of strings | References of the images that a node needs before a registry in the cluster has content, sorted. The same on every platform for one Talos version, network driver and `cluster.registry.enabled` setting |
+
+`preload` has the Kubernetes images of the Talos version, `kubelet-csr-approver`, and the images of the network driver. With `cluster.registry.enabled`, it also has the registry image.

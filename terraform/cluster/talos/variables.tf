@@ -329,8 +329,11 @@ variable "registry_mirrors" {
 }
 
 variable "registry_image" {
-  description = "Image of the registry on the control planes."
+  description = "Image of the registry on the control planes. Required with registry_enabled."
   type        = string
-  # artifact: type=image name=ghcr.io/project-zot/zot-minimal
-  default = "ghcr.io/project-zot/zot-minimal:v2.1.24@sha256:a28ce4b659c680e367de58595122805028b6d73b5487fb48c7219b46f6a82430"
+  default     = ""
+  validation {
+    condition     = !var.registry_enabled || var.registry_image != ""
+    error_message = "registry_image must be set when registry_enabled is true."
+  }
 }

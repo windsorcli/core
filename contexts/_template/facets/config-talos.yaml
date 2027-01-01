@@ -712,12 +712,19 @@ config:
               ${terraform_output('pki', 'cert')}
               ${join(pki.trusted_cas, '\n')}
 
-  # Pinned Talos version.
+  # Pinned Talos and Kubernetes versions.
   - name: talos
     value:
       # artifact: type=image name=ghcr.io/siderolabs/talos
       talos_image_tag: "v1.14.7"
       talos_version: "${trimPrefix(talos.talos_image_tag, 'v')}"
+      # artifact: type=image name=registry.k8s.io/kube-apiserver
+      # artifact: type=image name=registry.k8s.io/kube-controller-manager
+      # artifact: type=image name=registry.k8s.io/kube-scheduler
+      # artifact: type=image name=ghcr.io/siderolabs/kubelet
+      # artifact: type=image name=registry.k8s.io/kube-proxy
+      kubernetes_image_tag: "v1.37.4"
+      kubernetes_version: "${trimPrefix(talos.kubernetes_image_tag, 'v')}"
 
   - name: talos
     when: platform == 'docker' && workstation.runtime == 'colima'
@@ -788,12 +795,58 @@ config:
         overlays: "ghcr.io/siderolabs/overlays:v1.14.7@sha256:c05e3176f682c62fd3c8be016e8ea2c3a3e3982856c8dea1188de1d25f04a916"
   # END talos_images
 
+  # Registry image on the control planes with cluster.registry.enabled.
+  - name: node_registry
+    value:
+      # artifact: type=image name=ghcr.io/project-zot/zot-minimal
+      image: "ghcr.io/project-zot/zot-minimal:v2.1.24@sha256:a28ce4b659c680e367de58595122805028b6d73b5487fb48c7219b46f6a82430"
+
+  # Images each node needs before a registry in the cluster has content. Each key holds a list.
+  - name: talos_preload
+    value:
+      kubernetes:
+        - "ghcr.io/siderolabs/kubelet:${talos.kubernetes_image_tag}"
+        - "registry.k8s.io/kube-apiserver:${talos.kubernetes_image_tag}"
+        - "registry.k8s.io/kube-controller-manager:${talos.kubernetes_image_tag}"
+        - "registry.k8s.io/kube-scheduler:${talos.kubernetes_image_tag}"
+        - "registry.k8s.io/kube-proxy:${talos.kubernetes_image_tag}"
+        - "${talos_images[talos.talos_version].etcd}"
+        - "${talos_images[talos.talos_version].coredns}"
+        - "${talos_images[talos.talos_version].pause}"
+      # The image field of the kubelet-csr-approver manifest.
+      kubelet-csr-approver:
+        - "${split(split(file('../manifests/kubelet-csr-approver.yaml'), 'image: \"')[1], '\"')[0]}"
+
+  - name: talos_preload
+    when: cluster.registry.enabled == true
+    value:
+      registry:
+        - "${node_registry.image}"
+
+  - name: talos_preload
+    when: cluster.cni.driver == 'flannel'
+    value:
+      flannel:
+        - "${talos_images[talos.talos_version].flannel}"
+
+  - name: talos_node_images
+    value:
+      # Every image in talos_preload, sorted, without duplicates.
+      preload: "${sort(uniq(flatten(values(talos_preload))))}"
+
 # Terraform
 # =============================================================================
 terraform:
 
-  # The pki stack's CA signs the certificate of the registry on each control plane.
   # ordinal 500 merges these inputs after the platform and workstation cluster stacks.
+  - name: cluster
+    path: cluster/talos
+    ordinal: 500
+    when: cluster_provisioned
+    inputs:
+      kubernetes_version: ${talos.kubernetes_version}
+
+  # The pki stack's CA signs the certificate of the registry on each control plane.
   - name: cluster
     path: cluster/talos
     ordinal: 500
@@ -802,6 +855,7 @@ terraform:
       - pki
     inputs:
       registry_enabled: true
+      registry_image: ${node_registry.image}
       registry_ca_cert: ${terraform_output('pki', 'cert')}
       registry_ca_key: ${terraform_output('pki', 'key')}
 
