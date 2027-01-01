@@ -1574,8 +1574,8 @@ properties:
             description: >
               Run a container registry on port 5000 of each control plane, with a certificate from the pki CA. Every node pulls
               its images from these registries, then on docker and incus from the workstation caches, and from no other registry.
-              Talos only. A pull needs no login. A change takes effect when each control plane restarts, which can interrupt the cluster API.
-              Outside platform docker, a new install also keeps a 10 GB registry volume on each control plane and, except on hyperv, a 2 GB image cache partition on each node.
+              Talos only, except on Hyper-V. A pull needs no login. A change takes effect when each control plane restarts, which can interrupt the cluster API.
+              Outside platform docker, a new install also keeps a 10 GB registry volume on each control plane and a 2 GB image cache partition on each node.
               There, a cluster installed without the setting needs a new install before it can turn it on.
               Without workstation caches, a new node cannot pull its etcd and kubelet images from these registries, because they do not run yet.
               Put the images on the node, or add a registry that has them with a RegistryMirrorConfig document in config_patches.

@@ -25,6 +25,8 @@ requires:
     message: The username and password of an entry in registries must be set together.
   - when: talos_registries.credentials_conflict == true
     message: Entries in registries with the same endpoint host need the same username and password.
+  - when: cluster.registry.enabled == true && platform == 'hyperv'
+    message: cluster.registry.enabled is not supported on platform hyperv.
   - when: cluster.registry.enabled == true && node_registry.mirror_conflict == true
     message: With cluster.registry.enabled, the nodes pull only from the control planes; remove each endpoint from registries, except one in the workstation domain on docker or incus.
   # Registry mode copies only the images of the Talos versions in talos_images.
@@ -259,9 +261,8 @@ config:
             disabled: true
 
   # The node registry turns on the Talos image cache, on a 2 GB partition of the system disk.
-  # Talos waits without end for a cache to copy when it boots from an ISO that has none, as on Hyper-V.
   - name: talos_common
-    when: cluster.registry.enabled == true && platform != 'docker' && platform != 'hyperv'
+    when: cluster.registry.enabled == true && platform != 'docker'
     value:
       common_patch:
         machine:

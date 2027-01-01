@@ -558,6 +558,18 @@ cases:
           endpoint: http://cache.test.local:5000
     expectError: true
 
+  - name: cluster.registry fails on hyperv
+    values:
+      platform: hyperv
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *registry-cluster
+        registry:
+          enabled: true
+    expectError: true
+
   - name: cluster.registry adds no cluster stack without a provisioned cluster
     values:
       platform: docker

@@ -1876,86 +1876,8 @@ cases:
               - hostname: worker-9
                 config_patches: *local-volume-patch
 
-  # The cluster step applies the registry volume documents with the rest of the config.
-  - name: cluster.registry sets the registry volumes in the cluster step
-    values:
-      platform: hyperv
-      gateway:
-        enabled: false
-      network:
-        <<: *default-network
-      cluster:
-        driver: talos
-        registry:
-          enabled: true
-        controlplanes:
-          count: 1
-          nodes:
-            controlplane-1:
-              node: 10.20.0.10
-        workers:
-          count: 1
-          nodes:
-            worker-1:
-              node: 10.20.0.20
-    terraformOutputs:
-      pki:
-        cert: FAKECERT
-        key: FAKEKEY
-      compute:
-        controlplanes:
-          - endpoint: 10.20.0.10:50000
-            node: 10.20.0.10
-            hostname: controlplane
-        workers:
-          - endpoint: 10.20.0.20:50000
-            node: 10.20.0.20
-            hostname: worker
-    expect:
-      terraform:
-        - name: cluster
-          path: cluster/talos
-          inputs:
-            registry_enabled: true
-            registry_data_volume: true
-            skip_machine_config_apply: false
-            controlplane_config_patches: |-
-              cluster:
-                controllerManager:
-                  extraArgs:
-                    leader-elect: "false"
-                etcd:
-                  extraArgs:
-                    auto-compaction-mode: revision
-                    auto-compaction-retention: "1000"
-                    max-snapshots: "3"
-                    max-wals: "3"
-                scheduler:
-                  extraArgs:
-                    leader-elect: "false"
-              ---
-              apiVersion: v1alpha1
-              kind: VolumeConfig
-              name: EPHEMERAL
-              provisioning:
-                  maxSize: -10GB
-                  grow: true
-              ---
-              apiVersion: v1alpha1
-              kind: UserVolumeConfig
-              name: windsor-registry
-              provisioning:
-                  diskSelector:
-                      match: system_disk
-                  minSize: 9GB
-                  maxSize: 10GB
-      # The VMs install from an ISO with no image cache.
-      config:
-        talos_common:
-          image_cache_documents: []
-
   # In NAT mode each node keeps its private address, and its endpoint is the host forward.
-  - name: cluster.registry on NodePort applies the config through the host forwards
+  - name: NodePort applies the config through the host forwards
     values:
       platform: hyperv
       gateway:
@@ -1966,16 +1888,11 @@ cases:
       cluster:
         driver: talos
         endpoint: https://203.0.113.5:6443
-        registry:
-          enabled: true
         controlplanes:
           count: 3
         workers:
           count: 1
     terraformOutputs:
-      pki:
-        cert: FAKECERT
-        key: FAKEKEY
       compute:
         controlplanes:
           - endpoint: 10.20.0.10:50000
@@ -1996,25 +1913,7 @@ cases:
         - name: cluster
           path: cluster/talos
           inputs:
-            registry_enabled: true
-            registry_data_volume: true
             skip_machine_config_apply: false
-            controlplane_config_patches: |-
-              apiVersion: v1alpha1
-              kind: VolumeConfig
-              name: EPHEMERAL
-              provisioning:
-                  maxSize: -10GB
-                  grow: true
-              ---
-              apiVersion: v1alpha1
-              kind: UserVolumeConfig
-              name: windsor-registry
-              provisioning:
-                  diskSelector:
-                      match: system_disk
-                  minSize: 9GB
-                  maxSize: 10GB
             controlplanes:
               - hostname: controlplane-1
                 node: 10.20.0.10

@@ -110,11 +110,11 @@ Before 1.14, Talos itself restarts a control plane when the registry configurati
 
 Workers do not restart. A change of `registry_mirrors` or of the list of control planes only changes the mirrors, which needs no restart. Turning the setting off leaves the data on the disk.
 
-Outside platforms `docker` and `hyperv`, the setting also turns on the [Talos image cache](https://www.talos.dev/latest/talos-guides/configuration/image-cache/) on every node, on a 2 GB `IMAGECACHE` partition of the system disk. Talos creates the partition when it installs the node, so turn the setting on before the first install. An installed node has no free space for it: its `IMAGECACHE` volume reports `failed` and the node runs without a cache. To change the size, add a `VolumeConfig` document named `IMAGECACHE` to `cluster.controlplanes.config_patches` and `cluster.workers.config_patches`.
+Outside platform `docker`, the setting also turns on the [Talos image cache](https://www.talos.dev/latest/talos-guides/configuration/image-cache/) on every node, on a 2 GB `IMAGECACHE` partition of the system disk. Talos creates the partition when it installs the node, so turn the setting on before the first install. An installed node has no free space for it: its `IMAGECACHE` volume reports `failed` and the node runs without a cache. To change the size, add a `VolumeConfig` document named `IMAGECACHE` to `cluster.controlplanes.config_patches` and `cluster.workers.config_patches`.
 
-A node with the image cache MUST NOT install from a Talos ISO that has no `imagecache` directory, such as an ISO from `factory.talos.dev`. Talos waits for the copy of the cache, and the install does not end. Hyper-V nodes install from such an ISO, so the setting leaves the image cache off there.
+A node with the image cache MUST NOT install from a Talos ISO that has no `imagecache` directory, such as an ISO from `factory.talos.dev`. Talos waits for the copy of the cache, and the install does not end.
 
-With both Hyper-V gateways on `NodePort`, the registries are on the private network of the VMs. Set `gateway.publish_ports: { "5000": 5000 }` to reach the registry of the first control plane on the address of the Hyper-V host.
+The facet rejects the setting on Hyper-V, where a new node has no source for its etcd and kubelet images.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
