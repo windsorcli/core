@@ -273,14 +273,10 @@ config:
           ]))
         )}
 
-  # Installs and upgrades keep hyperv-guest-agent and the nocloud platform.
+  # Extension upgrades keep the nocloud platform.
   - name: talos_common
     value:
       talos_platform: nocloud
-      common_patch:
-        machine:
-          install:
-            image: ${hyperv_effective.install_image}
 
   # In NAT mode, the bench IP is added to the Talos and apiserver certSANs.
   - name: talos_common
@@ -400,7 +396,7 @@ terraform:
       volume_quota: "${talos_common.csi_local_volume_quota}"
       upgrade_nodes: ${len(talos_common.extensions ?? []) == 0}
       # Compute's nodes, else the NAT endpoints, else declared nodes unless DHCP.
-      # A VM without its own install_image upgrades to the Hyper-V installer.
+      # A VM without its own install_image installs and upgrades with the Hyper-V installer.
       # Each node takes the pool's disks, its device patch, and in NAT mode its bench IP endpoint.
       controlplanes: >-
         ${map(

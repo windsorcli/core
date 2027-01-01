@@ -1509,25 +1509,8 @@ cases:
             create_network: true
             switch_type: NAT
 
-  # The machineconfig installs from the factory image so the schematic's
-  # hyperv-guest-agent survives the first reboot.
-  - name: install image pins the hyperv schematic
-    values:
-      platform: hyperv
-      gateway:
-        enabled: false
-      network: *default-network
-      cluster: *default-cluster
-    terraformOutputs: *default-terraform-outputs
-    expect:
-      config:
-        talos_common:
-          common_patch:
-            machine:
-              install:
-                image: "factory.talos.dev/installer/a1f179c391c4f2dafe593c0a3d3fe95ce74e526c6e2e3120d46f230a2d24907b:v1.14.7"
-
-  - name: VM nodes upgrade to the hyperv installer
+  # The installer image is a field of each VM node, and common_config_patches has no machine.install.image.
+  - name: VM nodes install from the hyperv installer and metal workers from their own
     values:
       platform: hyperv
       gateway:
@@ -1543,6 +1526,8 @@ cases:
           nodes:
             worker-1: {endpoint: "10.20.0.20:50000", node: 10.20.0.20}
             minisforum-1: {platform: metal, endpoint: "10.20.0.41:50000", node: 10.20.0.41}
+            rpi-1: {platform: metal, board: rpi_5, endpoint: "10.20.0.42:50000", node: 10.20.0.42}
+            nuc-1: {platform: metal, install_image: "registry.test/installer:v1.14.7", endpoint: "10.20.0.43:50000", node: 10.20.0.43}
     terraformOutputs:
       compute:
         controlplanes:
@@ -1560,8 +1545,22 @@ cases:
             workers:
               - node: 10.20.0.20
                 install_image: "factory.talos.dev/installer/a1f179c391c4f2dafe593c0a3d3fe95ce74e526c6e2e3120d46f230a2d24907b:v1.14.7"
+              - node: 10.20.0.43
+                platform: metal
+                install_image: "registry.test/installer:v1.14.7"
+              - node: 10.20.0.42
+                platform: metal
+                overlay:
+                  name: rpi_5
               - node: 10.20.0.41
                 platform: metal
+    exclude:
+      config:
+        talos_common:
+          common_patch:
+            machine:
+              install:
+                image: "factory.talos.dev/installer/a1f179c391c4f2dafe593c0a3d3fe95ce74e526c6e2e3120d46f230a2d24907b:v1.14.7"
 
   # The extensions schematic replaces the installer, so each VM node's must hold the guest agent.
   - name: storage extensions keep the hyperv guest agent on VM nodes only
@@ -1743,10 +1742,66 @@ cases:
         - name: cluster
           path: cluster/talos
           inputs:
+            skip_machine_config_apply: false
             workers:
               - node: 10.20.0.20
               - node: 10.20.0.41
                 platform: metal
+
+  # With a metal worker, the Mayastor patch is per node, and the cluster step applies it to the VM workers.
+  - name: hyperv VM workers get their per-node patches beside a metal worker
+    values:
+      platform: hyperv
+      gateway:
+        enabled: false
+      network: *default-network
+      storage:
+        driver: mayastor
+      cluster:
+        driver: talos
+        controlplanes:
+          count: 1
+          nodes:
+            controlplane-1: {endpoint: "10.20.0.10:50000", node: 10.20.0.10}
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.20.0.20:50000", node: 10.20.0.20}
+            minisforum-1: {platform: metal, storage: false, endpoint: "10.20.0.41:50000", node: 10.20.0.41}
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.20.0.10:50000", node: 10.20.0.10}
+        workers:
+          - {endpoint: "10.20.0.20:50000", node: 10.20.0.20}
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            skip_machine_config_apply: false
+            workers:
+              - node: 10.20.0.20
+                config_patches: |-
+                  machine:
+                    kernel:
+                      modules:
+                      - name: nvme_tcp
+                    nodeLabels:
+                      openebs.io/engine: mayastor
+                    sysctls:
+                      vm.nr_hugepages: "1024"
+              - node: 10.20.0.41
+                platform: metal
+                config_patches: |-
+                  apiVersion: v1alpha1
+                  auto: "off"
+                  hostname: minisforum-1
+                  kind: HostnameConfig
+                  ---
+                  machine:
+                    kernel:
+                      modules:
+                      - name: nvme_tcp
 
   # The cluster step applies the registry volume documents with the rest of the config.
   - name: cluster.registry sets the registry volumes in the cluster step
