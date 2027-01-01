@@ -303,7 +303,7 @@ variable "volume_quota" {
 }
 
 variable "registry_enabled" {
-  description = "Run a registry on port 5000 of each control plane, which every node trusts and pulls its images from. A change restarts each control plane."
+  description = "Run a registry on port 5000 of each control plane, which every node trusts and pulls its images from. A change takes effect when each control plane restarts."
   type        = bool
   default     = false
 }

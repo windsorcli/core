@@ -325,7 +325,7 @@ resource "tls_cert_request" "registry" {
 }
 
 # The tls_locally_signed_cert is the serving certificate, signed by var.registry_ca_key.
-# It renews in the last of its ten years, which restarts the node.
+# It renews in the last of its ten years.
 resource "tls_locally_signed_cert" "registry" {
   count                 = length(local.registry_controlplanes)
   cert_request_pem      = tls_cert_request.registry[count.index].cert_request_pem

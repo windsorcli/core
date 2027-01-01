@@ -76,7 +76,28 @@ windsor exec -- terraform state rm module.main.terraform_data.endpoint_check
 
 The next `windsor apply terraform cluster` creates the entry again with the volume recorded. The entry is not a real resource, so the nodes do not change.
 
-The registry configuration is in `machine.files`, so Talos restarts a control plane when it changes. Turning the setting on or off for a running cluster restarts every control plane. The first one restarts alone, but the others can restart at the same time. A cluster with three control planes can then lose etcd quorum, and the cluster API is unavailable until one of them is back. With a single control plane, the API is unavailable during its restart. Change the setting in a maintenance window. Workers do not restart. A change of `registry_mirrors` or of the list of control planes only changes the mirrors, which restarts no node. Turning the setting off leaves the data on the disk.
+The registry configuration is in `machine.files`. Talos 1.14 and newer write these files only at boot and do not restart the node when they change. Restart the control planes yourself in these cases:
+
+- On vSphere, after the first install. The nodes start from an installed image, so the registry configuration arrives after their boot. Until the restart, `node-registry` is in `CrashLoopBackOff` with `open /etc/zot/config.json: no such file or directory`. A Hyper-V node restarts at the end of its install and needs this only when it shows the same error.
+- On every platform, after the registry configuration changes, such as with a new certificate.
+
+Restart one control plane at a time. The second command ends when etcd on the node is healthy again:
+
+```bash
+windsor exec -- talosctl reboot --wait=false --nodes <node> --endpoints <node>
+```
+
+```bash
+windsor check node-health --nodes <node> --wait-for-reboot --skip-services dashboard
+```
+
+With a single control plane, the cluster API is unavailable during the restart.
+
+When Terraform replaces a registry certificate, the first apply can stop with `Provider produced inconsistent final plan`, before it changes a node. Apply again to send the new certificate.
+
+Before 1.14, Talos itself restarts a control plane when the registry configuration changes. The first one restarts alone, but the others can restart at the same time. A cluster with three control planes can then lose etcd quorum, and the cluster API is unavailable until one of them is back. Change the setting in a maintenance window.
+
+Workers do not restart. A change of `registry_mirrors` or of the list of control planes only changes the mirrors, which needs no restart. Turning the setting off leaves the data on the disk.
 
 Outside platforms `docker` and `hyperv`, the setting also turns on the [Talos image cache](https://www.talos.dev/latest/talos-guides/configuration/image-cache/) on every node, on a 2 GB `IMAGECACHE` partition of the system disk. Talos creates the partition when it installs the node, so turn the setting on before the first install. An installed node has no free space for it: its `IMAGECACHE` volume reports `failed` and the node runs without a cache. To change the size, add a `VolumeConfig` document named `IMAGECACHE` to `cluster.controlplanes.config_patches` and `cluster.workers.config_patches`.
 
@@ -154,7 +175,7 @@ With both Hyper-V gateways on `NodePort`, the registries are on the private netw
 | <a name="input_registry_ca_cert"></a> [registry\_ca\_cert](#input\_registry\_ca\_cert) | PEM-encoded CA certificate chain that signs the registry certificates. Required with registry\_enabled. | `string` | `""` | no |
 | <a name="input_registry_ca_key"></a> [registry\_ca\_key](#input\_registry\_ca\_key) | PEM-encoded private key of registry\_ca\_cert. Required with registry\_enabled. | `string` | `""` | no |
 | <a name="input_registry_data_volume"></a> [registry\_data\_volume](#input\_registry\_data\_volume) | Keep the registry data on the windsor-registry volume, which the control-plane machine config MUST declare. Talos creates it when it installs the node, so the module rejects a change to true after the first apply. Needs registry\_enabled and a node that is not a container. | `bool` | `false` | no |
-| <a name="input_registry_enabled"></a> [registry\_enabled](#input\_registry\_enabled) | Run a registry on port 5000 of each control plane, which every node trusts and pulls its images from. A change restarts each control plane. | `bool` | `false` | no |
+| <a name="input_registry_enabled"></a> [registry\_enabled](#input\_registry\_enabled) | Run a registry on port 5000 of each control plane, which every node trusts and pulls its images from. A change takes effect when each control plane restarts. | `bool` | `false` | no |
 | <a name="input_registry_image"></a> [registry\_image](#input\_registry\_image) | Image of the registry on the control planes. | `string` | `"ghcr.io/project-zot/zot-minimal:v2.1.24@sha256:a28ce4b659c680e367de58595122805028b6d73b5487fb48c7219b46f6a82430"` | no |
 | <a name="input_registry_mirrors"></a> [registry\_mirrors](#input\_registry\_mirrors) | Endpoint URLs that every node asks after the registries on the control planes, by image registry. The * entry covers each image registry without its own entry. Used only with registry\_enabled. | `map(list(string))` | `{}` | no |
 | <a name="input_skip_machine_config_apply"></a> [skip\_machine\_config\_apply](#input\_skip\_machine\_config\_apply) | Skip talos\_machine\_configuration\_apply because the machineconfig reached the nodes out of band (hyperv CIDATA). Null (default) infers it from machine\_secrets being supplied. | `bool` | `null` | no |
