@@ -203,6 +203,10 @@ cases:
     terraformOutputs: *default-terraform-outputs
     expect:
       terraform:
+        - name: compute
+          path: compute/vsphere
+          inputs:
+            vip: 10.10.0.5
         - name: cluster
           path: cluster/talos
           inputs:
@@ -1091,8 +1095,53 @@ cases:
         - name: cluster
           path: cluster/talos
           inputs:
+            controlplanes:
+              - node: 10.10.0.10
+                install_image: "factory.talos.dev/vmware-installer/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40:v1.14.7"
             workers:
               - node: 10.10.0.20
+                install_image: "factory.talos.dev/vmware-installer/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40:v1.14.7"
+              - node: 10.10.0.41
+                platform: metal
+
+  # An extensions upgrade keeps vmtoolsd and the vmware platform on the VM nodes.
+  - name: storage extensions keep vmtoolsd and the vmware platform on VM nodes only
+    values:
+      platform: vsphere
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          count: 1
+          nodes:
+            controlplane-1: {endpoint: "10.10.0.10:50000", node: 10.10.0.10}
+        workers:
+          nodes:
+            worker-1: {endpoint: "10.10.0.20:50000", node: 10.10.0.20}
+            minisforum-1: {platform: metal, endpoint: "10.10.0.41:50000", node: 10.10.0.41}
+      storage:
+        driver: longhorn
+      vsphere: *default-vsphere
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.10.0.10:50000", node: 10.10.0.10}
+        workers:
+          - {endpoint: "10.10.0.20:50000", node: 10.10.0.20}
+    expect:
+      terraform:
+        - name: cluster-extensions
+          path: cluster/talos/extensions
+          inputs:
+            platform: vmware
+            controlplanes:
+              - node: 10.10.0.10
+                extensions: [siderolabs/vmtoolsd-guest-agent]
+            workers:
+              - node: 10.10.0.20
+                extensions: [siderolabs/vmtoolsd-guest-agent]
               - node: 10.10.0.41
                 platform: metal
 

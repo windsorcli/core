@@ -21,6 +21,12 @@ Supplied secrets skip the config apply unless
 `skip_machine_config_apply` is `false`. A node that already holds a
 config takes the rendered one through the Talos API.
 
+A plan does not see that `talosctl reset` removed the config of a node. The
+node waits in maintenance mode, and the next apply changes nothing. To send
+the config again, replace the config apply of that node with `terraform apply
+-replace`. For the first worker, the address in this module is
+`module.workers[0].talos_machine_configuration_apply.this[0]`.
+
 ## Metal workers
 
 On `incus`, `proxmox`, `vsphere`, `hyperv`, and `nutanix`, an entry in `cluster.workers.nodes` with `platform: metal` is a physical machine that joins beside the VM workers. Windsor does not create it. Boot the machine into Talos, give it a reserved address, and set `node` or `endpoint` so Windsor can apply the machine config. Control planes are always VMs.

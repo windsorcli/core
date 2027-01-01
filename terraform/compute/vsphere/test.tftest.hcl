@@ -787,3 +787,44 @@ run "network_patch_per_node" {
     error_message = "A VM outside the cluster should have no metadata"
   }
 }
+
+# Verifies that a node address is never the VIP, and that a declared address wins when the guest reports it
+run "node_address_without_vip" {
+  command = plan
+
+  override_resource {
+    target          = vsphere_virtual_machine.instances["static"]
+    override_during = plan
+    values          = { guest_ip_addresses = ["10.5.0.100", "10.5.0.11"] }
+  }
+  override_resource {
+    target          = vsphere_virtual_machine.instances["pods"]
+    override_during = plan
+    values          = { guest_ip_addresses = ["10.244.0.1", "10.5.0.12"] }
+  }
+  override_resource {
+    target          = vsphere_virtual_machine.instances["leased"]
+    override_during = plan
+    values          = { guest_ip_addresses = ["10.5.0.100", "10.5.0.57"] }
+  }
+  override_resource {
+    target          = vsphere_virtual_machine.instances["moved"]
+    override_during = plan
+    values          = { guest_ip_addresses = ["10.5.0.14"] }
+  }
+
+  variables {
+    vip = "10.5.0.100"
+    instances = [
+      { name = "static", role = "controlplane", ipv4 = "10.5.0.11" },
+      { name = "pods", role = "controlplane", ipv4 = "10.5.0.12" },
+      { name = "leased", role = "controlplane" },
+      { name = "moved", role = "controlplane", ipv4 = "10.5.0.24" },
+    ]
+  }
+
+  assert {
+    condition     = { for n in output.controlplanes : n.hostname => n.node } == { static = "10.5.0.11", pods = "10.5.0.12", leased = "10.5.0.57", moved = "10.5.0.14" }
+    error_message = "A node should have its declared address when the guest reports it, else the first guest address without the VIP"
+  }
+}

@@ -16,7 +16,9 @@ network in the installed config. Pass the outputs to `cluster/talos`,
 which renders and applies the config.
 
 The module writes GuestInfo only when it creates a VM. A later change of
-the network settings reaches the node through `cluster/talos`.
+the network settings reaches the node through `cluster/talos`. After a
+change of `ipv4`, the node has both addresses, because Talos still reads
+the old one from GuestInfo. To remove the old address, replace the VM.
 
 The module generates the cluster secrets and exports them as
 `machine_secrets` and `client_configuration`, unless
@@ -125,6 +127,7 @@ No modules.
 | <a name="input_network_nameservers"></a> [network\_nameservers](#input\_network\_nameservers) | DNS resolvers of each cluster node. Empty leaves a DHCP node with the resolvers of its lease. | `list(string)` | <pre>[<br/>  "1.1.1.1",<br/>  "8.8.8.8"<br/>]</pre> | no |
 | <a name="input_resource_pool"></a> [resource\_pool](#input\_resource\_pool) | Resource pool path relative to the compute cluster. Empty string uses the cluster's root resource pool | `string` | `""` | no |
 | <a name="input_talos_version"></a> [talos\_version](#input\_talos\_version) | Pinned Talos version (semver, no v-prefix). Required when instances include controlplane or worker roles. | `string` | `""` | no |
+| <a name="input_vip"></a> [vip](#input\_vip) | Shared IPv4 address of the control planes. The module never reports it as the address of a node. | `string` | `""` | no |
 
 ## Outputs
 

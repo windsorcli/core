@@ -260,6 +260,12 @@ variable "destination_dir" {
   default     = ""
 }
 
+variable "vip" {
+  description = "Shared IPv4 address of the control planes. The module never reports it as the address of a node."
+  type        = string
+  default     = ""
+}
+
 variable "network_gateway" {
   description = "Default route gateway written into each node's CIDATA network-config (cloud-init v2 gateway4 field). Required when destination_dir is non-empty and network_dhcp is false."
   type        = string

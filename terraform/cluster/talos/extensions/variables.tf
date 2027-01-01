@@ -30,8 +30,8 @@ variable "platform" {
   type        = string
   default     = "metal"
   validation {
-    condition     = contains(["metal", "nocloud"], var.platform)
-    error_message = "platform must be \"metal\" or \"nocloud\"."
+    condition     = contains(["metal", "nocloud", "vmware"], var.platform)
+    error_message = "platform must be \"metal\", \"nocloud\", or \"vmware\"."
   }
 }
 
@@ -51,8 +51,8 @@ variable "controlplanes" {
   default = []
 
   validation {
-    condition     = alltrue([for n in var.controlplanes : n.platform == null || contains(["metal", "nocloud"], n.platform)])
-    error_message = "Each node's platform must be \"metal\" or \"nocloud\"."
+    condition     = alltrue([for n in var.controlplanes : n.platform == null || contains(["metal", "nocloud", "vmware"], n.platform)])
+    error_message = "Each node's platform must be \"metal\", \"nocloud\", or \"vmware\"."
   }
 }
 
@@ -72,8 +72,8 @@ variable "workers" {
   default = []
 
   validation {
-    condition     = alltrue([for n in var.workers : n.platform == null || contains(["metal", "nocloud"], n.platform)])
-    error_message = "Each node's platform must be \"metal\" or \"nocloud\"."
+    condition     = alltrue([for n in var.workers : n.platform == null || contains(["metal", "nocloud", "vmware"], n.platform)])
+    error_message = "Each node's platform must be \"metal\", \"nocloud\", or \"vmware\"."
   }
 }
 

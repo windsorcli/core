@@ -96,6 +96,7 @@ No modules.
 | <a name="input_talos_version"></a> [talos\_version](#input\_talos\_version) | Talos version contract of the generated machine\_secrets (semver, no v-prefix). Required when instances include controlplane or worker roles. | `string` | `""` | no |
 | <a name="input_udp_port_forwards"></a> [udp\_port\_forwards](#input\_udp\_port\_forwards) | UDP equivalent of port\_forwards. A host port can be doubled up across protocols (e.g. DNS on tcp+udp 53) | `map(number)` | `{}` | no |
 | <a name="input_vhd_dir"></a> [vhd\_dir](#input\_vhd\_dir) | Default directory on the host where per-instance VHDXs are placed (e.g. C:\\hyperv\\vhds). Each instance gets <vhd\_dir>\\<name>.vhdx unless root\_disk\_path is set explicitly | `string` | `"C:\\hyperv\\vhds"` | no |
+| <a name="input_vip"></a> [vip](#input\_vip) | Shared IPv4 address of the control planes. The module never reports it as the address of a node. | `string` | `""` | no |
 
 ## Outputs
 

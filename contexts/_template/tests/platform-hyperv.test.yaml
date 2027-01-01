@@ -173,6 +173,10 @@ cases:
         workers: []
     expect:
       terraform:
+        - name: compute
+          path: compute/hyperv
+          inputs:
+            vip: 10.5.0.5
         - name: cluster
           path: cluster/talos
           inputs:
@@ -1802,6 +1806,75 @@ cases:
                     kernel:
                       modules:
                       - name: nvme_tcp
+
+  # Compute sorts the workers by name, and only worker-10 opts out of the local volume.
+  - name: hyperv NodePort workers get the patch of their own position
+    values:
+      platform: hyperv
+      gateway:
+        service_type: NodePort
+      network:
+        cidr_block: 10.5.0.0/24
+      cluster:
+        driver: talos
+        endpoint: https://192.168.1.10:6443
+        controlplanes:
+          count: 1
+        workers:
+          count: 10
+          nodes:
+            worker-10: {node: 10.5.0.29, local_storage: false}
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {hostname: controlplane-1, endpoint: "10.5.0.10:50000", node: 10.5.0.10}
+        workers:
+          - {hostname: worker-1, endpoint: "10.5.0.20:50000", node: 10.5.0.20}
+          - {hostname: worker-10, endpoint: "10.5.0.29:50000", node: 10.5.0.29}
+          - {hostname: worker-2, endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+          - {hostname: worker-3, endpoint: "10.5.0.22:50000", node: 10.5.0.22}
+          - {hostname: worker-4, endpoint: "10.5.0.23:50000", node: 10.5.0.23}
+          - {hostname: worker-5, endpoint: "10.5.0.24:50000", node: 10.5.0.24}
+          - {hostname: worker-6, endpoint: "10.5.0.25:50000", node: 10.5.0.25}
+          - {hostname: worker-7, endpoint: "10.5.0.26:50000", node: 10.5.0.26}
+          - {hostname: worker-8, endpoint: "10.5.0.27:50000", node: 10.5.0.27}
+          - {hostname: worker-9, endpoint: "10.5.0.28:50000", node: 10.5.0.28}
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            workers:
+              - hostname: worker-1
+                config_patches: &local-volume-patch |-
+                  machine:
+                    kubelet:
+                      extraMounts:
+                      - destination: /var/mnt/local
+                        options:
+                        - rbind
+                        - rw
+                        source: /var/mnt/local
+                        type: bind
+                    nodeLabels:
+                      windsorcli.dev/local-storage: "true"
+              - hostname: worker-10
+              - hostname: worker-2
+                config_patches: *local-volume-patch
+              - hostname: worker-3
+                config_patches: *local-volume-patch
+              - hostname: worker-4
+                config_patches: *local-volume-patch
+              - hostname: worker-5
+                config_patches: *local-volume-patch
+              - hostname: worker-6
+                config_patches: *local-volume-patch
+              - hostname: worker-7
+                config_patches: *local-volume-patch
+              - hostname: worker-8
+                config_patches: *local-volume-patch
+              - hostname: worker-9
+                config_patches: *local-volume-patch
 
   # The cluster step applies the registry volume documents with the rest of the config.
   - name: cluster.registry sets the registry volumes in the cluster step

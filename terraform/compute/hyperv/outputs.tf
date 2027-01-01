@@ -3,22 +3,22 @@ locals {
     for k, v in hyperv_vm.instances : k => coalesce(local.instances_by_name[k].role, k)
   }
 
-  # Declared ipv4 wins. DHCP uses the post-wait KVP read, then the create-time snapshot.
+  # Declared ipv4 wins. DHCP uses the post-wait KVP read, then the create-time snapshot, both without var.vip.
   instance_ips = {
     for k, v in hyperv_vm.instances : k => (
       local.instances_by_name[k].ipv4 != null ? local.instances_by_name[k].ipv4 : (
         try([
           for ip in data.hyperv_vm_state.guest[k].ip_addresses : ip
-          if length(regexall(":", ip)) == 0
+          if length(regexall(":", ip)) == 0 && ip != var.vip
         ][0], null) != null
         ? try([
           for ip in data.hyperv_vm_state.guest[k].ip_addresses : ip
-          if length(regexall(":", ip)) == 0
+          if length(regexall(":", ip)) == 0 && ip != var.vip
         ][0], null)
         : (
           try(length(v.network_adapter[0].ip_addresses) > 0 ? [
             for ip in v.network_adapter[0].ip_addresses : ip
-            if length(regexall(":", ip)) == 0
+            if length(regexall(":", ip)) == 0 && ip != var.vip
           ][0] : null, null)
         )
       )

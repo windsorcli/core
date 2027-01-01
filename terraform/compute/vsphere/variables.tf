@@ -85,6 +85,12 @@ variable "network_cidr" {
   }
 }
 
+variable "vip" {
+  description = "Shared IPv4 address of the control planes. The module never reports it as the address of a node."
+  type        = string
+  default     = ""
+}
+
 variable "network_gateway" {
   description = "Default gateway of each static cluster node. Required when a controlplane or worker instance sets ipv4."
   type        = string

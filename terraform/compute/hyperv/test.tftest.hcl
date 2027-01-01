@@ -917,3 +917,26 @@ run "outputs_carry_network_patches" {
     error_message = "A VM outside the cluster should have no patch"
   }
 }
+
+# Verifies that the address of a DHCP node is never the VIP
+run "dhcp_node_address_without_vip" {
+  command = apply
+
+  override_data {
+    target = data.hyperv_vm_state.guest["controlplane"]
+    values = { ip_addresses = ["10.5.0.100", "10.5.0.57"] }
+  }
+
+  variables {
+    network_name  = "external"
+    talos_version = "1.14.7"
+    network_dhcp  = true
+    vip           = "10.5.0.100"
+    instances     = [{ name = "controlplane", role = "controlplane", count = 1 }]
+  }
+
+  assert {
+    condition     = output.controlplanes[0].node == "10.5.0.57"
+    error_message = "A DHCP node should have the first guest address that is not the VIP"
+  }
+}

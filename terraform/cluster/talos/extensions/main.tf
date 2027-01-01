@@ -90,7 +90,7 @@ resource "talos_image_factory_schematic" "node" {
 }
 
 locals {
-  platform_installers = { metal = "installer", nocloud = "nocloud-installer" }
+  platform_installers = { metal = "installer", nocloud = "nocloud-installer", vmware = "vmware-installer" }
   upgrade_image       = length(var.extensions) > 0 ? "factory.talos.dev/${local.platform_installers[var.platform]}/${talos_image_factory_schematic.this[0].id}:v${var.talos_version}" : ""
 
   node_upgrade_images = { for n in concat(local.controlplanes, local.workers) : n.node => (

@@ -330,17 +330,22 @@ resource "vsphere_compute_cluster_vm_anti_affinity_rule" "controlplane" {
 # IP Derivation
 # =============================================================================
 #
-# Prefer vmtoolsd guest IP; fall back to the declared static ipv4.
+# A VM's address is its declared ipv4 when the guest reports it or reports none,
+# else the first IPv4 that the guest reports, without var.vip.
 
 locals {
+  guest_ipv4s = {
+    for k, v in vsphere_virtual_machine.instances : k => [
+      for ip in v.guest_ip_addresses : ip
+      if !can(regex(":", ip)) && ip != "127.0.0.1" && ip != var.vip
+    ]
+  }
+
   instance_ips = {
-    for k, v in vsphere_virtual_machine.instances : k => (
-      length([
-        for ip in v.guest_ip_addresses : ip
-        if !can(regex(":", ip)) && ip != "127.0.0.1"
-      ]) > 0
-      ? [for ip in v.guest_ip_addresses : ip if !can(regex(":", ip)) && ip != "127.0.0.1"][0]
-      : local.instances_by_name[k].ipv4
+    for k, ips in local.guest_ipv4s : k => (
+      length(ips) == 0 || contains(ips, coalesce(local.instances_by_name[k].ipv4, "none"))
+      ? local.instances_by_name[k].ipv4
+      : ips[0]
     )
   }
 

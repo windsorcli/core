@@ -370,6 +370,7 @@ terraform:
       talos_version: ${talos.talos_version}
       destination_dir: "${hyperv_effective.images_dir}"
       network_gateway: ${network.gateway}
+      vip: "${cluster.vip == true ? split(split(cluster.endpoint, '://')[1], ':')[0] : ''}"
       network_nameservers: ${network.nameservers}
       network_dhcp: ${hyperv_effective.dhcp}
       vhd_dir: "${hyperv_effective.vhd_dir}"
@@ -410,13 +411,16 @@ terraform:
             [["config_patches", join(filter([get(n, "config_patches") ?? '', x], # != ''), '\n---\n')]],
             map(nat, ["endpoint", get(#, "endpoint")]))))}
       # The VM workers, built like the control planes, then the metal workers.
+      # The number in a compute worker's hostname is its position in metal_workers.vm_extra.
       workers: >-
         ${concat(
           map(
             len(terraform_output("compute", "workers") ?? []) > 0 ? terraform_output("compute", "workers")
               : (hyperv_effective.nat == true ? hyperv_workers.for_cluster
                 : (hyperv_effective.dhcp ? [] : ((cluster.workers.count ?? 0) > 0 ? filter(cluster_node_entries.workers, # != null) : []))),
-            let n = #; let x = #index < len(metal_workers.vm_extra) ? metal_workers.vm_extra[#index] : '';
+            let n = #;
+            let i = len(terraform_output("compute", "workers") ?? []) > 0 ? (findIndex(1..len(metal_workers.vm_extra), "worker-" + string(#) == get(n, "hostname")) ?? #index) : #index;
+            let x = i < len(metal_workers.vm_extra) ? metal_workers.vm_extra[i] : '';
             let nat = hyperv_effective.nat == true ? filter(hyperv_workers.for_cluster, get(#, "node") == get(n, "node")) : [];
             fromPairs(concat([["install_image", hyperv_effective.install_image]], toPairs(n),
               [["disks", talos_common.worker_disks]],
