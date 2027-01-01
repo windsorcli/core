@@ -309,7 +309,7 @@ variable "registry_enabled" {
 }
 
 variable "registry_data_volume" {
-  description = "Keep the registry data on a 10 GB volume of each control plane's system disk. Talos creates it when it installs the node, so the module rejects a change to true after the first apply. Needs registry_enabled and a node that is not a container."
+  description = "Keep the registry data on the windsor-registry volume, which the control-plane machine config MUST declare. Talos creates it when it installs the node, so the module rejects a change to true after the first apply. Needs registry_enabled and a node that is not a container."
   type        = bool
   default     = false
 }

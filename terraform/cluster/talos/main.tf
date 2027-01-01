@@ -109,7 +109,7 @@ locals {
   vip_patch             = local.vip != "" ? yamlencode({ machine = { network = { interfaces = [merge(var.vip_interface, { vip = { ip = local.vip } })] } } }) : ""
 
 
-  # Callers that deliver the machineconfig out of band (hyperv CIDATA) skip the
+  # Callers that deliver the machineconfig out of band (hyperv CIDATA) can skip the
   # apply, which would otherwise wipe the per-node static IP back to DHCP.
   skip_machine_config_apply = var.skip_machine_config_apply != null ? var.skip_machine_config_apply : var.machine_secrets != null
 
@@ -188,12 +188,6 @@ locals {
   registry_controlplanes = var.registry_enabled ? var.controlplanes : []
 
   registry_data_dir = var.registry_data_volume ? "/var/mnt/windsor-registry" : "/var/lib/windsor/registry/data"
-
-  # A 10 GB volume for the registry data, which EPHEMERAL leaves free.
-  registry_volume_docs = var.registry_data_volume ? [
-    yamlencode({ apiVersion = "v1alpha1", kind = "VolumeConfig", name = "EPHEMERAL", provisioning = { maxSize = "-10GB", grow = true } }),
-    yamlencode({ apiVersion = "v1alpha1", kind = "UserVolumeConfig", name = "windsor-registry", provisioning = { diskSelector = { match = "system_disk" }, minSize = "9GB", maxSize = "10GB" } }),
-  ] : []
 
   # Certificate names of each control plane: loopback and the node's own addresses.
   registry_hosts = [for i, cp in local.registry_controlplanes : distinct(compact([
@@ -292,7 +286,7 @@ locals {
   ]]
 
   controlplane_registry_patches = [for i, cp in var.controlplanes :
-    var.registry_enabled ? concat([local.registry_machine_patches[i]], values(local.registry_trust_docs), local.registry_mirror_docs[i], local.registry_volume_docs) : []
+    var.registry_enabled ? concat([local.registry_machine_patches[i]], values(local.registry_trust_docs), local.registry_mirror_docs[i]) : []
   ]
   worker_registry_patches = concat([for h in local.registry_trust_hosts : local.registry_trust_docs[h]], var.registry_enabled ? local.registry_mirror_docs[length(var.controlplanes)] : [])
 }

@@ -442,8 +442,10 @@ terraform:
       controlplane_volumes: ${talos_common.controlplane_volumes ?? []}
       worker_volumes: ${talos_common.worker_volumes ?? []}
       machine_secrets: ${terraform_output("compute", "machine_secrets")}
-      # True when compute baked the machine config into the seed.
-      skip_machine_config_apply: ${hyperv_effective.bake_machineconfig}
+      # Compute's baked machine config per node name, only with cluster.registry.enabled.
+      machine_configurations: "${cluster.registry.enabled == true ? terraform_output('compute', 'machine_configurations') ?? {} : {}}"
+      # True when compute baked the machine config into the seed and cluster.registry.enabled is not set.
+      skip_machine_config_apply: ${hyperv_effective.bake_machineconfig && cluster.registry.enabled != true}
       client_configuration: ${terraform_output("compute", "client_configuration")}
 
   - name: gitops

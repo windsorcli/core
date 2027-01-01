@@ -1574,7 +1574,7 @@ properties:
             description: >
               Run a container registry on port 5000 of each control plane, with a certificate from the pki CA. Every node pulls
               its images from these registries, then on docker and incus from the workstation caches, and from no other registry.
-              Talos only, except on Hyper-V. A pull needs no login. A change restarts each control plane and can interrupt the cluster API.
+              Talos only. A pull needs no login. A change restarts each control plane and can interrupt the cluster API.
               Outside platform docker, a new install also keeps a 2 GB image cache partition on each node and a 10 GB registry volume on each control plane.
               There, a cluster installed without the setting needs a new install before it can turn it on.
         additionalProperties: false

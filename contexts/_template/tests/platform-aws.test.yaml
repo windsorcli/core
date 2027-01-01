@@ -1008,6 +1008,46 @@ cases:
       crds:
         - aws-load-balancer-controller-3.8.0
 
+  - name: talos on aws with cluster.registry passes the registry volumes to the control planes
+    values:
+      platform: aws
+      aws: *talos-aws
+      gateway:
+        enabled: false
+      cluster:
+        driver: talos
+        registry:
+          enabled: true
+        controlplanes:
+          instance_type: m6a.2xlarge
+    terraformOutputs:
+      <<: *talos-terraform-outputs
+      pki:
+        cert: FAKECERT
+        key: FAKEKEY
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            registry_data_volume: true
+            controlplane_config_patches: |-
+              apiVersion: v1alpha1
+              kind: VolumeConfig
+              name: EPHEMERAL
+              provisioning:
+                  maxSize: -10GB
+                  grow: true
+              ---
+              apiVersion: v1alpha1
+              kind: UserVolumeConfig
+              name: windsor-registry
+              provisioning:
+                  diskSelector:
+                      match: system_disk
+                  minSize: 9GB
+                  maxSize: 10GB
+
   - name: talos on aws rejects cluster.pools
     values:
       platform: aws

@@ -136,3 +136,9 @@ output "client_configuration" {
   value       = length(talos_machine_secrets.this) > 0 ? talos_machine_secrets.this[0].client_configuration : null
   sensitive   = true
 }
+
+output "machine_configurations" {
+  description = "Rendered Talos machineconfig per cluster node name, as baked into the CIDATA seed. Empty when cluster_endpoint is empty."
+  value       = local.machineconfigs
+  sensitive   = true
+}

@@ -106,6 +106,7 @@ No modules.
 | <a name="output_client_configuration"></a> [client\_configuration](#output\_client\_configuration) | Talos client configuration (CA cert + admin cert/key). Pass to cluster/talos as var.client\_configuration. |
 | <a name="output_controlplanes"></a> [controlplanes](#output\_controlplanes) | Controlplane VMs formatted for cluster/talos (hostname, endpoint, node). Empty list until the guest reports an IP via Hyper-V integration services |
 | <a name="output_instances"></a> [instances](#output\_instances) | Flat list of all VMs. Generic shape (name, hostname, ipv4, ipv6, status, type, image, role) matching compute/incus and compute/docker |
+| <a name="output_machine_configurations"></a> [machine\_configurations](#output\_machine\_configurations) | Rendered Talos machineconfig per cluster node name, as baked into the CIDATA seed. Empty when cluster\_endpoint is empty. |
 | <a name="output_machine_secrets"></a> [machine\_secrets](#output\_machine\_secrets) | Talos cluster identity. Pass to cluster/talos as var.machine\_secrets so it shares the same cluster CA. |
 | <a name="output_network_managed"></a> [network\_managed](#output\_network\_managed) | True when the virtual switch was created by this module |
 | <a name="output_network_name"></a> [network\_name](#output\_network\_name) | Name of the virtual switch the VMs attach to |

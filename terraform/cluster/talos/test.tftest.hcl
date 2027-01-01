@@ -1247,7 +1247,7 @@ run "registry_on_each_controlplane" {
   }
 }
 
-# Verifies the data volume of the registry
+# Verifies that the registry keeps its data on the windsor-registry volume
 run "registry_data_volume" {
   command = plan
 
@@ -1285,14 +1285,6 @@ run "registry_data_volume" {
   assert {
     condition     = yamldecode(local.registry_machine_patches[0]).machine.pods[0].spec.volumes[1].hostPath == { path = "/var/mnt/windsor-registry", type = "Directory" }
     error_message = "The registry should need its data volume"
-  }
-  assert {
-    condition     = [for d in local.registry_volume_docs : yamldecode(d).name] == ["EPHEMERAL", "windsor-registry"] && yamldecode(local.registry_volume_docs[0]).provisioning.maxSize == "-10GB"
-    error_message = "EPHEMERAL should leave room for the data volume"
-  }
-  assert {
-    condition     = contains(local.controlplane_config_patches[0], local.registry_volume_docs[1]) && !contains(local.worker_config_patches[0], local.registry_volume_docs[1])
-    error_message = "Only a control plane should get the data volume"
   }
   assert {
     condition = [

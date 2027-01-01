@@ -1069,3 +1069,63 @@ run "volumes_and_disks_baked" {
     error_message = "Worker device disk should bake as a raw block volume"
   }
 }
+
+# machine_configurations carries each baked node's rendered machineconfig, with the control-plane patches in it.
+run "machine_configurations_per_baked_node" {
+  command = apply
+
+  variables {
+    context_id                  = "test"
+    cluster_name                = "talos"
+    cluster_endpoint            = "https://10.5.0.10:6443"
+    talos_version               = "1.12.6"
+    destination_dir             = "C:/hyperv/images"
+    network_gateway             = "10.5.0.1"
+    network_cidr                = "10.5.0.0/16"
+    controlplane_config_patches = "apiVersion: v1alpha1\nkind: UserVolumeConfig\nname: windsor-registry"
+    instances = [
+      { name = "controlplane-1", role = "controlplane", ipv4 = "10.5.0.10" },
+      { name = "controlplane-2", role = "controlplane", ipv4 = "10.5.0.11" },
+      { name = "controlplane-3", role = "controlplane", ipv4 = "10.5.0.12" },
+      { name = "worker", role = "worker", ipv4 = "10.5.0.20" },
+    ]
+  }
+
+  override_data {
+    target = data.talos_machine_configuration.worker
+    values = {
+      machine_configuration = "version: v1alpha1\nmachine:\n  type: worker\n"
+    }
+  }
+
+  assert {
+    condition     = nonsensitive(keys(output.machine_configurations)) == ["controlplane-1", "controlplane-2", "controlplane-3", "worker"]
+    error_message = "machine_configurations should have one entry per node name"
+  }
+  assert {
+    condition     = nonsensitive(output.machine_configurations["worker"]) == "version: v1alpha1\nmachine:\n  type: worker\n"
+    error_message = "machine_configurations should hold the worker's rendered config"
+  }
+  assert {
+    condition     = alltrue([for c in data.talos_machine_configuration.controlplane : contains(c.config_patches, var.controlplane_config_patches)])
+    error_message = "Each control plane should bake the registry volume document"
+  }
+}
+
+# machine_configurations is empty without a baked machineconfig.
+run "machine_configurations_empty_without_endpoint" {
+  command = plan
+
+  variables {
+    context_id      = "test"
+    talos_version   = "1.12.6"
+    destination_dir = "C:/hyperv/images"
+    network_dhcp    = true
+    instances       = [{ name = "controlplane", role = "controlplane" }]
+  }
+
+  assert {
+    condition     = length(nonsensitive(output.machine_configurations)) == 0
+    error_message = "machine_configurations should be empty when cluster_endpoint is empty"
+  }
+}

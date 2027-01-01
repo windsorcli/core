@@ -1164,3 +1164,322 @@ cases:
               - node: 10.10.0.20
               - node: 10.10.0.41
                 platform: metal
+
+  # Compute bakes the registry volume documents, and the cluster step applies the baked config with the registry patches.
+  - name: cluster.registry bakes the registry volumes of one control plane
+    values:
+      platform: vsphere
+      gateway:
+        enabled: false
+      network:
+        <<: *default-network
+      cluster:
+        driver: talos
+        registry:
+          enabled: true
+        controlplanes:
+          count: 1
+          nodes:
+            controlplane-1:
+              node: 10.10.0.10
+        workers:
+          count: 1
+          nodes:
+            worker-1:
+              node: 10.10.0.20
+      vsphere: *default-vsphere
+    terraformOutputs:
+      pki:
+        cert: FAKECERT
+        key: FAKEKEY
+      compute:
+        controlplanes:
+          - endpoint: 10.10.0.10:50000
+            node: 10.10.0.10
+            hostname: controlplane
+        workers:
+          - endpoint: 10.10.0.20:50000
+            node: 10.10.0.20
+            hostname: worker
+        machine_configurations:
+          controlplane: config of controlplane
+          worker: config of worker
+    expect:
+      terraform:
+        - name: compute
+          path: compute/vsphere
+          inputs:
+            controlplane_config_patches: |-
+              cluster:
+                controllerManager:
+                  extraArgs:
+                    leader-elect: "false"
+                etcd:
+                  extraArgs:
+                    auto-compaction-mode: revision
+                    auto-compaction-retention: "1000"
+                    max-snapshots: "3"
+                    max-wals: "3"
+                scheduler:
+                  extraArgs:
+                    leader-elect: "false"
+              ---
+              apiVersion: v1alpha1
+              kind: VolumeConfig
+              name: EPHEMERAL
+              provisioning:
+                  maxSize: -10GB
+                  grow: true
+              ---
+              apiVersion: v1alpha1
+              kind: UserVolumeConfig
+              name: windsor-registry
+              provisioning:
+                  diskSelector:
+                      match: system_disk
+                  minSize: 9GB
+                  maxSize: 10GB
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            registry_enabled: true
+            registry_data_volume: true
+            skip_machine_config_apply: false
+            machine_configurations:
+              controlplane: config of controlplane
+              worker: config of worker
+            controlplane_config_patches: |-
+              cluster:
+                controllerManager:
+                  extraArgs:
+                    leader-elect: "false"
+                etcd:
+                  extraArgs:
+                    auto-compaction-mode: revision
+                    auto-compaction-retention: "1000"
+                    max-snapshots: "3"
+                    max-wals: "3"
+                scheduler:
+                  extraArgs:
+                    leader-elect: "false"
+              ---
+              apiVersion: v1alpha1
+              kind: VolumeConfig
+              name: EPHEMERAL
+              provisioning:
+                  maxSize: -10GB
+                  grow: true
+              ---
+              apiVersion: v1alpha1
+              kind: UserVolumeConfig
+              name: windsor-registry
+              provisioning:
+                  diskSelector:
+                      match: system_disk
+                  minSize: 9GB
+                  maxSize: 10GB
+
+  # One baked config per node name.
+  - name: cluster.registry bakes the registry volumes of three control planes
+    values:
+      platform: vsphere
+      gateway:
+        enabled: false
+      network:
+        <<: *default-network
+      cluster:
+        driver: talos
+        registry:
+          enabled: true
+        controlplanes:
+          count: 3
+          nodes:
+            controlplane-1:
+              node: 10.10.0.10
+            controlplane-2:
+              node: 10.10.0.11
+            controlplane-3:
+              node: 10.10.0.12
+        workers:
+          count: 1
+          nodes:
+            worker-1:
+              node: 10.10.0.20
+      vsphere: *default-vsphere
+    terraformOutputs:
+      pki:
+        cert: FAKECERT
+        key: FAKEKEY
+      compute:
+        controlplanes:
+          - endpoint: 10.10.0.10:50000
+            node: 10.10.0.10
+            hostname: controlplane-1
+          - endpoint: 10.10.0.11:50000
+            node: 10.10.0.11
+            hostname: controlplane-2
+          - endpoint: 10.10.0.12:50000
+            node: 10.10.0.12
+            hostname: controlplane-3
+        workers:
+          - endpoint: 10.10.0.20:50000
+            node: 10.10.0.20
+            hostname: worker
+        machine_configurations:
+          controlplane-1: config of controlplane-1
+          controlplane-2: config of controlplane-2
+          controlplane-3: config of controlplane-3
+          worker: config of worker
+    expect:
+      terraform:
+        - name: compute
+          path: compute/vsphere
+          inputs:
+            controlplane_config_patches: |-
+              apiVersion: v1alpha1
+              kind: VolumeConfig
+              name: EPHEMERAL
+              provisioning:
+                  maxSize: -10GB
+                  grow: true
+              ---
+              apiVersion: v1alpha1
+              kind: UserVolumeConfig
+              name: windsor-registry
+              provisioning:
+                  diskSelector:
+                      match: system_disk
+                  minSize: 9GB
+                  maxSize: 10GB
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            registry_enabled: true
+            registry_data_volume: true
+            skip_machine_config_apply: false
+            machine_configurations:
+              controlplane-1: config of controlplane-1
+              controlplane-2: config of controlplane-2
+              controlplane-3: config of controlplane-3
+              worker: config of worker
+            controlplane_config_patches: |-
+              apiVersion: v1alpha1
+              kind: VolumeConfig
+              name: EPHEMERAL
+              provisioning:
+                  maxSize: -10GB
+                  grow: true
+              ---
+              apiVersion: v1alpha1
+              kind: UserVolumeConfig
+              name: windsor-registry
+              provisioning:
+                  diskSelector:
+                      match: system_disk
+                  minSize: 9GB
+                  maxSize: 10GB
+
+  # Compute bakes no machine config here, so the cluster step renders and applies it.
+  - name: cluster.registry with dhcp and no endpoint renders the config in the cluster step
+    values:
+      platform: vsphere
+      gateway:
+        enabled: false
+      network:
+        <<: *default-network
+        dhcp: true
+      cluster:
+        driver: talos
+        registry:
+          enabled: true
+        controlplanes:
+          count: 1
+        workers:
+          count: 1
+      vsphere: *default-vsphere
+    terraformOutputs:
+      pki:
+        cert: FAKECERT
+        key: FAKEKEY
+      compute:
+        controlplanes:
+          - endpoint: 10.10.0.10:50000
+            node: 10.10.0.10
+            hostname: controlplane
+        workers:
+          - endpoint: 10.10.0.20:50000
+            node: 10.10.0.20
+            hostname: worker
+        machine_configurations: {}
+    expect:
+      terraform:
+        - name: compute
+          path: compute/vsphere
+          inputs:
+            controlplane_config_patches: |-
+              cluster:
+                controllerManager:
+                  extraArgs:
+                    leader-elect: "false"
+                etcd:
+                  extraArgs:
+                    auto-compaction-mode: revision
+                    auto-compaction-retention: "1000"
+                    max-snapshots: "3"
+                    max-wals: "3"
+                scheduler:
+                  extraArgs:
+                    leader-elect: "false"
+              ---
+              apiVersion: v1alpha1
+              kind: VolumeConfig
+              name: EPHEMERAL
+              provisioning:
+                  maxSize: -10GB
+                  grow: true
+              ---
+              apiVersion: v1alpha1
+              kind: UserVolumeConfig
+              name: windsor-registry
+              provisioning:
+                  diskSelector:
+                      match: system_disk
+                  minSize: 9GB
+                  maxSize: 10GB
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            registry_enabled: true
+            registry_data_volume: true
+            skip_machine_config_apply: false
+            machine_configurations: {}
+            controlplane_config_patches: |-
+              cluster:
+                controllerManager:
+                  extraArgs:
+                    leader-elect: "false"
+                etcd:
+                  extraArgs:
+                    auto-compaction-mode: revision
+                    auto-compaction-retention: "1000"
+                    max-snapshots: "3"
+                    max-wals: "3"
+                scheduler:
+                  extraArgs:
+                    leader-elect: "false"
+              ---
+              apiVersion: v1alpha1
+              kind: VolumeConfig
+              name: EPHEMERAL
+              provisioning:
+                  maxSize: -10GB
+                  grow: true
+              ---
+              apiVersion: v1alpha1
+              kind: UserVolumeConfig
+              name: windsor-registry
+              provisioning:
+                  diskSelector:
+                      match: system_disk
+                  minSize: 9GB
+                  maxSize: 10GB
