@@ -164,9 +164,9 @@ Managed clusters use cloud-native identity for in-cluster integrations
 (IRSA on EKS, Workload Identity on AKS). Service-account tokens don't
 leave the cluster boundary in either case.
 
-Talos enforces signed machine config, and rotation is handled inside
-`cluster/talos` or, on platforms that deliver config out-of-band
-(hyperv, vsphere), inside the compute module.
+`cluster/talos` generates the Talos secrets, except on `hyperv` and
+`vsphere`, where the compute module generates them. Protect the
+Terraform state of the module that holds them.
 
 `cluster.controlplanes.schedulable: true` removes the NoSchedule taint
 from the control plane. That's fine for single-node clusters but

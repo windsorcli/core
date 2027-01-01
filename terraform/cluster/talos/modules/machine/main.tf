@@ -66,15 +66,14 @@ data "talos_machine_configuration" "this" {
   config_patches     = local.config_patches    # Configuration patches to apply
 }
 
-# The talos_machine_configuration_apply applies var.machine_configuration with var.config_patches when set, else the rendered config.
+# The talos_machine_configuration_apply sends the rendered config to the node.
 # It is skipped when var.skip_machine_config_apply is true.
 resource "talos_machine_configuration_apply" "this" {
   count      = var.skip_machine_config_apply ? 0 : 1
   depends_on = [terraform_data.apply_after]
 
   client_configuration        = var.client_configuration
-  machine_configuration_input = var.machine_configuration != null ? var.machine_configuration : data.talos_machine_configuration.this.machine_configuration
-  config_patches              = var.machine_configuration != null ? local.config_patch_docs : []
+  machine_configuration_input = data.talos_machine_configuration.this.machine_configuration
   node                        = var.node
   endpoint                    = var.endpoint
 

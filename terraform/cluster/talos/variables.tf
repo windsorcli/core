@@ -31,13 +31,7 @@ variable "talos_version" {
 }
 
 # Pre-generated cluster identity from an upstream module.
-# When BOTH are null (default — incus/metal/docker/aws/azure callers): cluster/talos
-# generates secrets locally via talos_machine_secrets and applies per-node configs
-# over the maintenance-mode Talos API. When BOTH are supplied (hyperv path): the
-# secrets came from compute/hyperv, which also signs and wraps per-node configs
-# into CIDATA seed ISOs. cluster/talos then skips
-# talos_machine_configuration_apply because the configs are already on the nodes
-# via CIDATA, and goes straight to talos_machine_bootstrap + health checks.
+# When both are null, cluster/talos generates the secrets with talos_machine_secrets.
 variable "machine_secrets" {
   description = "Pre-generated Talos machine_secrets (output of an upstream cluster/talos-secrets module). When null (default), cluster/talos generates its own. Must be supplied together with client_configuration."
   type        = any
@@ -45,19 +39,8 @@ variable "machine_secrets" {
   default     = null
 }
 
-variable "machine_configurations" {
-  description = "Pre-rendered machine configurations by node hostname. A node with an entry applies it plus its own config_patches."
-  type        = map(string)
-  sensitive   = true
-  default     = {}
-  validation {
-    condition     = alltrue([for h in nonsensitive(keys(var.machine_configurations)) : contains(concat([for n in var.controlplanes : n.hostname], [for n in var.workers : n.hostname]), h)])
-    error_message = "Each machine_configurations key must match the hostname of a controlplane or worker."
-  }
-}
-
 variable "skip_machine_config_apply" {
-  description = "Skip talos_machine_configuration_apply because the machineconfig reached the nodes out of band (hyperv CIDATA). Null (default) infers it from machine_secrets being supplied."
+  description = "Skip talos_machine_configuration_apply because the machineconfig reached the nodes out of band. Null (default) infers it from machine_secrets being supplied."
   type        = bool
   default     = null
 }
@@ -128,7 +111,7 @@ variable "talos_schematic_id" {
 }
 
 variable "controlplanes" {
-  description = "A list of machine configuration details for control planes. endpoint defaults to node. platform replaces var.platform for the node."
+  description = "A list of machine configuration details for control planes. endpoint defaults to node. platform replaces var.platform for the node. network_patch applies before the role patches, and config_patches applies after them."
   type = list(object({
     hostname = optional(string)
     endpoint = optional(string)
@@ -158,6 +141,7 @@ variable "controlplanes" {
       name  = string
       image = string
     }))
+    network_patch  = optional(string, "")
     config_patches = optional(string, "")
     instance_id    = optional(string)
   }))
@@ -169,13 +153,18 @@ variable "controlplanes" {
   }
 
   validation {
+    condition     = alltrue([for n in var.controlplanes : n.network_patch == "" || can(yamldecode(n.network_patch))])
+    error_message = "Each controlplane's network_patch must be an empty string or a valid YAML document."
+  }
+
+  validation {
     condition     = alltrue([for n in var.controlplanes : n.platform == null || contains(["metal", "nocloud"], n.platform)])
     error_message = "Each controlplane's platform must be \"metal\" or \"nocloud\"."
   }
 }
 
 variable "workers" {
-  description = "A list of machine configuration details. endpoint defaults to node. platform replaces var.platform for the node."
+  description = "A list of machine configuration details. endpoint defaults to node. platform replaces var.platform for the node. network_patch applies before the role patches, and config_patches applies after them."
   type = list(object({
     hostname = optional(string)
     endpoint = optional(string)
@@ -205,6 +194,7 @@ variable "workers" {
       name  = string
       image = string
     }))
+    network_patch  = optional(string, "")
     config_patches = optional(string, "")
     instance_id    = optional(string)
   }))
@@ -213,6 +203,11 @@ variable "workers" {
   validation {
     condition     = alltrue([for worker in var.workers : alltrue([for doc in split("\n---\n", worker.config_patches) : doc == "" || can(yamldecode(doc))])])
     error_message = "Each worker's config_patches must be an empty string or valid YAML documents."
+  }
+
+  validation {
+    condition     = alltrue([for n in var.workers : n.network_patch == "" || can(yamldecode(n.network_patch))])
+    error_message = "Each worker's network_patch must be an empty string or a valid YAML document."
   }
 
   validation {
@@ -303,13 +298,13 @@ variable "volume_quota" {
 }
 
 variable "registry_enabled" {
-  description = "Run a registry on port 5000 of each control plane, which every node trusts and pulls its images from. A change restarts each control plane."
+  description = "Run a registry on port 5000 of each control plane, which every node trusts and pulls its images from. A change takes effect when each control plane restarts."
   type        = bool
   default     = false
 }
 
 variable "registry_data_volume" {
-  description = "Keep the registry data on a 10 GB volume of each control plane's system disk. Talos creates it when it installs the node, so the module rejects a change to true after the first apply. Needs registry_enabled and a node that is not a container."
+  description = "Keep the registry data on the windsor-registry volume, which the control-plane machine config MUST declare. Talos creates it when it installs the node, so the module rejects a change to true after the first apply. Needs registry_enabled and a node that is not a container."
   type        = bool
   default     = false
 }
