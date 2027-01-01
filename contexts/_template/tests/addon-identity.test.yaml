@@ -629,6 +629,24 @@ cases:
               - https://home.example.local/callback
     expectError: true
 
+  - name: a client id that core owns fails composition
+    values:
+      platform: metal
+      dns:
+        domain: example.local
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster: *default-cluster
+      identity:
+        enabled: true
+        clients:
+          oauth2-proxy:
+            namespace: system-home
+            redirect_uris:
+              - https://home.example.local/callback
+    expectError: true
+
   - name: no declared clients renders an empty json map
     values:
       platform: metal
