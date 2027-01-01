@@ -15,4 +15,4 @@ Report as important:
 
 The shared workflow that `claude-code-review.yaml` calls sets the job conditions, concurrency, credential scan, and the permissions of each job. Do not report one as missing from the caller. The caller MUST grant each permission that a shared job asks for.
 
-`task vendor` writes `kustomize/crds/` from `vendor.yaml`. Review it only for a removed CRD, a removed served version, or a changed immutable field.
+`task vendor` writes each `dest` in `vendor.yaml`, such as `kustomize/crds/`, operator manifests, and dashboards. Review those files only for a removed resource or served version, or a changed immutable field.
