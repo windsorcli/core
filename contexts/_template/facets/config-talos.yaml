@@ -259,9 +259,9 @@ config:
             disabled: true
 
   # The node registry turns on the Talos image cache, on a 2 GB partition of the system disk.
-  # Each control plane also gets a 10 GB volume for the registry data, which EPHEMERAL leaves free.
+  # Talos waits without end for a cache to copy when it boots from an ISO that has none, as on Hyper-V.
   - name: talos_common
-    when: cluster.registry.enabled == true && platform != 'docker'
+    when: cluster.registry.enabled == true && platform != 'docker' && platform != 'hyperv'
     value:
       common_patch:
         machine:
@@ -277,6 +277,11 @@ config:
               minSize: 2GB
               maxSize: 2GB
               grow: true
+
+  # Each control plane has a 10 GB volume for the registry data, which EPHEMERAL leaves free.
+  - name: talos_common
+    when: cluster.registry.enabled == true && platform != 'docker'
+    value:
       registry_volume_documents:
         - |-
           apiVersion: v1alpha1
