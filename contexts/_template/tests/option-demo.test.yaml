@@ -291,16 +291,15 @@ cases:
   # database.postgres.cloud.encryption.managed/key_id no longer touch the
   # demo — the CMK lands via the Kyverno policy tested in addon-database.test.yaml.
 
-  # static + bookinfo apps carry no database dependency, and demo is a
+  # bookinfo carries no database dependency, and demo is a
   # resources-only system, so no demo-install tier is emitted.
-  - name: demo static and bookinfo apps compose as resources tier without install
+  - name: demo bookinfo app composes as resources tier without install
     values:
       platform: metal
       dev: true
       demo:
         enabled: true
         resources:
-          static: true
           bookinfo: true
       gateway:
         enabled: false
@@ -312,7 +311,6 @@ cases:
           path: demo
           resources:
             - components:
-                - static
                 - bookinfo
     exclude:
       kustomize:

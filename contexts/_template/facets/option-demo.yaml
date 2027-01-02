@@ -156,12 +156,11 @@ flux:
         timeout: 10m
         interval: 5m
 
-  # static and bookinfo carry no database dependency.
+  # bookinfo carries no database dependency.
   - name: demo
     path: demo
     resources:
       - components:
-          - "${demo.resources.static == true ? 'static' : ''}"
           - "${demo.resources.bookinfo == true ? 'bookinfo' : ''}"
 
   # Bookinfo route on the internal gateway.
