@@ -1,24 +1,25 @@
 ---
 title: Demo add-on
-description: Sample applications (PostgreSQL cluster, static website, Istio bookinfo) for blueprint validation.
+description: Sample applications (PostgreSQL cluster, Istio bookinfo) for blueprint validation.
 ---
 
 # Demo
 
-Three independent sample workloads, each gated by its own
-`demo.resources.<name>` flag. None of them runs by default, and the
-add-on itself is gated by `demo.enabled == true`.
+Two independent sample workloads, each gated by its own
+`demo.resources.<name>` flag. The add-on itself is gated by
+`demo.enabled == true`. With it on, `database` defaults to `true` and
+`bookinfo` to `false`.
 
-The three options aren't related to each other beyond living in sibling
+The two options aren't related to each other beyond living in sibling
 `demo-*` namespaces. `database` creates a `Cluster` CR (CloudNativePG
-driver) or an `Instance` CR (`rds` driver, the `kustomize/database`
-worked example), matching `database.postgres.driver`; `static` exercises
-image-pull plus PVC plus ingress; `bookinfo` exercises a non-trivial
+driver) for `database.postgres.enabled`, and a cloud database such as an RDS
+`Instance` CR (the `kustomize/database` worked example) for
+`database.postgres.cloud.enabled`. `bookinfo` exercises a non-trivial
 multi-service upstream manifest with Pod Security Admission constraints.
 
-Each demo namespace runs at PSA `restricted` (stricter than the
-`system-*` namespaces) to validate that the cluster's baseline policies
-admit security-conscious workloads.
+`demo-bookinfo` runs at PSA `restricted` to validate that the cluster's
+policies admit security-conscious workloads. `demo-database` runs at
+`baseline`.
 
 ## Architecture
 
@@ -31,12 +32,6 @@ flowchart LR
     book_svcs[productpage / details<br/>reviews / ratings]
   end
 
-  subgraph demostatic[demo-static]
-    static_ingress[Ingress]
-    static_dep[Deployment website]
-    static_pvc[(PVC content<br/>100Mi)]
-  end
-
   subgraph demodb[demo-database]
     demo_cluster["Cluster demo-cluster<br/>(driver: cloudnativepg)"]
     demo_instance["Instance demo-db<br/>(driver: rds)"]
@@ -44,48 +39,33 @@ flowchart LR
 
   cnpg[(CloudNativePG operator<br/>from database add-on)]
   crossplane[(provider-aws-rds<br/>from provisioning add-on)]
-  registry[(REGISTRY_URL)]
   gateway[Cluster Gateway]
 
-  flux ==> book_svcs & static_dep & demo_cluster & demo_instance
-  static_dep --> static_pvc
-  static_dep -.pulls.-> registry
+  flux ==> book_svcs & demo_cluster & demo_instance
   cnpg -.reconciles.-> demo_cluster
   crossplane -.reconciles.-> demo_instance
   gateway --> book_route --> book_svcs
-  static_ingress --> static_dep
 ```
 
-The three sub-stacks are independent, so disabling one doesn't affect
-the others. `database` is the only one with a cross-add-on dependency —
-either `database` (CloudNativePG) or `provisioning` (Crossplane), never
-both, matching `database.postgres.driver`.
+The two sub-stacks are independent, so disabling one doesn't affect
+the other. `database` is the only one with a cross-add-on dependency:
+`database` (CloudNativePG) with `database.postgres.enabled`, `provisioning`
+(Crossplane) with `database.postgres.cloud.enabled`, or both when both are on.
 
 ## Recipes
 
-### All three demos
+### Both demos
 
 ```yaml
 - name: demo
   path: demo
   dependsOn: [database]
-  components: [database, database/cloudnativepg, static, bookinfo]
+  components: [database, database/cloudnativepg, bookinfo]
 ```
 
-Set `demo.resources.{database,static,bookinfo}: true` in `values.yaml`
-(default `database.postgres.driver`, `cloudnativepg`) and the facet
-expands to the above. `${REGISTRY_URL}` must be defined at the Flux
-Kustomization level (the demo facet does not pass it through).
-
-### Static site only
-
-```yaml
-- name: demo
-  path: demo
-  components: [static]
-```
-
-`${REGISTRY_URL}` required. No cross-add-on dependency.
+Set `demo.resources.{database,bookinfo}: true` and
+`database.postgres.enabled: true` in `values.yaml`, and the facet expands to
+the above. Dev contexts enable `database.postgres` by default.
 
 ### Postgres Cluster CR only (driver: cloudnativepg)
 
@@ -110,8 +90,8 @@ instances against the default StorageClass.
     cluster_name: cluster-<context-id>
 ```
 
-Requires the `provisioning` add-on (`database.postgres.driver: rds`,
-AWS-only). The Instance CR creates one `db.t4g.micro` Postgres instance
+Requires the `provisioning` add-on (`database.postgres.cloud.enabled: true`,
+with the `rds` driver, the AWS default). The Instance CR creates one `db.t4g.micro` Postgres instance
 against the `<cluster-name>-crossplane-rds` DB subnet group Terraform
 provisions.
 
@@ -122,7 +102,6 @@ provisions.
 |---|---|---|
 | `bookinfo_gateway` | `demo.resources.bookinfo: true` AND `gateway.enabled: true` | Gateway the bookinfo HTTPRoute attaches to: `internal`, or `external` when no internal gateway exists. |
 | `bookinfo_domain` | `demo.resources.bookinfo: true` AND `gateway.enabled: true` | Hostname suffix for the bookinfo HTTPRoute (`bookinfo.${bookinfo_domain}`). `dns.private_domain` for `internal`, `dns.public_domain` for `external`. |
-| `REGISTRY_URL` | `demo.resources.static: true` | Image registry hosting the demo static-site container image (`${REGISTRY_URL}/demo:1.0.6`). No fallback; the static workload's pod will fail to pull if the variable is not set at the Flux Kustomization level. |
 | `demo_database_name` | `demo.resources.database: true` AND `database.postgres.cloud.enabled: true` | Fixed value `demo`, from the facet's own `demo_database_name` config. Sets RDS's `dbName` directly, and names the database the demo `AppRole` owns. Passed by the facet itself. |
 | `cloudsql_region` | `demo.resources.database: true` AND `database.postgres.cloud.enabled: true` AND `database.postgres.cloud.driver == 'cloudsql'` | From `terraform_output('network', 'region')`. Sets the `demo-db` DatabaseInstance's `region`. Passed by the facet itself. |
 
@@ -164,12 +143,6 @@ _Enabled when `demo.resources.database: true` AND `database.postgres.cloud.enabl
 
 A `sql.gcp.upbound.io/v1beta2` `DatabaseInstance` CR `demo-db` (db-f1-micro, private IP only, create-only: no in-place updates) plus a `Database` CR `demo` — just the database definition, no provider wiring. `privateNetwork` and any customer-managed key both come from `kustomize/database`'s own Kyverno defaulting policies, same as any third-party chart gets them. `kustomize/provisioning`'s `crossplane/gcp-cloudsql` component's `WatchOperation` reacts to this CR directly, generating the admin password, applying it onto the instance's own admin `User`, and provisioning the connection config and monitoring role without this facet's involvement.
 
-### `static`
-
-_Enabled when `demo.resources.static: true`._
-
-Creates the `demo-static` namespace (PSA `restricted`) with a `website` Deployment pulling `${REGISTRY_URL}/demo:1.0.6`, a Service, a 100Mi ReadWriteOnce PVC named `content`, and an Ingress.
-
 ### `bookinfo`
 
 _Enabled when `demo.resources.bookinfo: true`._
@@ -194,5 +167,4 @@ HTTPRoute exposing productpage at `bookinfo.${bookinfo_domain}`. It attaches to 
 ## See also
 
 - [contexts/_template/facets/option-demo.yaml](../../contexts/_template/facets/option-demo.yaml) for the canonical wiring.
-- [kustomize/demo/static/assets/](static/assets/) for the Dockerfile and Node.js source for the static-site image. Build and push to `${REGISTRY_URL}` before enabling the static demo.
-- Related add-ons: [database](../database/) (CloudNativePG operator) and [provisioning](../provisioning/) (Crossplane, `driver: rds`) for the Postgres demo, [gateway](../gateway/) (route handling), [csi](../csi/) (PVC for the static site).
+- Related add-ons: [database](../database/) (CloudNativePG operator) and [provisioning](../provisioning/) (Crossplane, `database.postgres.cloud`) for the Postgres demo, [gateway](../gateway/) (route handling).
