@@ -53,8 +53,9 @@ case "$status" in
 esac
 
 # --take-ownership adopts objects without Helm labels, such as the cilium-ca Secret that certgen creates.
+# Client-side apply lets Flux remove a field that this install sets.
 helm upgrade cilium /tmp/chart/cilium-*.tgz --install --namespace kube-system \
-  --values /config/values.yaml --take-ownership
+  --values /config/values.yaml --take-ownership --server-side=false
 
 if ! rollout 600; then
   kubectl get pods --namespace kube-system --selector app.kubernetes.io/part-of=cilium --output wide
