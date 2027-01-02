@@ -42,9 +42,8 @@ Terraform state and creates the Job, which changes nothing.
   the chart from that registry, also over `http://`, with a login, or with a CA
   from `pki.trusted_cas`. The registry MUST hold the `cilium` chart before you
   create a cluster.
-- `windsor destroy` no longer uninstalls Cilium. On a platform where Windsor
-  does not delete the machines, such as `metal`, Cilium stays on the nodes until
-  you reset them.
+- `windsor destroy terraform cni` no longer uninstalls Cilium. A full
+  `windsor destroy` still does, because Flux uninstalls the release.
 
 ### Chart sources are in `system-gitops`
 

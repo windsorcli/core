@@ -80,9 +80,9 @@ The Job reads the chart from `charts.registry` or from the `*` entry in
 `pki.trusted_cas`. The registry needs the chart only for the install. A
 later plan or destroy does not read it.
 
-`windsor destroy` leaves Cilium in the cluster. On a platform where Windsor
-does not delete the machines, such as `metal`, Cilium stays on the nodes
-until you reset them.
+A full `windsor destroy` uninstalls Cilium, because Flux uninstalls the
+release of a deleted HelmRelease. `windsor destroy terraform cni` deletes
+only the Job and leaves Cilium in the cluster.
 
 Setting `cluster.cni.driver` to `flannel` skips this module. Flannel is
 the Talos built-in and needs no bootstrap.
