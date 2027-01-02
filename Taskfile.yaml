@@ -116,13 +116,13 @@ tasks:
       - chainsaw test --config tests/e2e/.chainsaw.yaml --test-dir tests/e2e{{if .SELECTOR}} --selector '{{.SELECTOR}}'{{end}}
 
   test:unit:
-    desc: Run the promtool rule tests and Python tests under kustomize/
+    desc: Run the promtool rule tests and the Python tests
     silent: true
     vars:
       RULE_TESTS:
         sh: find kustomize -name prometheus-rule.test.yaml
       PYTHON_TESTS:
-        sh: find kustomize -name '*.test.py'
+        sh: find kustomize contexts/_template -name '*.test.py'
     cmds:
       - for: { var: RULE_TESTS }
         cmd: yq '.spec' {{dir .ITEM}}/prometheus-rule.yaml > {{dir .ITEM}}/.rendered-rule.yml
