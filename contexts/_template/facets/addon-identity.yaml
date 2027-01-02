@@ -12,11 +12,11 @@ requires:
   # Covers facet-written identity.clients entries.
   - when: >-
       (identity.driver ?? 'keycloak') == 'keycloak' &&
-      any(keys(identity.clients ?? {}), # in ['grafana', 'kubernetes', 'account', 'account-console',
-      'admin-cli', 'broker', 'realm-management', 'security-admin-console'])
+      any(keys(identity.clients ?? {}), # in ['grafana', 'kubernetes', 'oauth2-proxy', 'account',
+      'account-console', 'admin-cli', 'broker', 'realm-management', 'security-admin-console'])
     message: >-
-      identity.clients cannot declare grafana, kubernetes, account, account-console, admin-cli, broker,
-      realm-management or security-admin-console. Core and Keycloak own these client IDs.
+      identity.clients cannot declare grafana, kubernetes, oauth2-proxy, account, account-console, admin-cli,
+      broker, realm-management or security-admin-console. Core and Keycloak own these client IDs.
 
 # Config
 # =============================================================================
