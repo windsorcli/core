@@ -194,7 +194,7 @@ jobs:
         uses: windsorcli/action@d9044c00c02a98e1bcaf9bc77b478f461837c745 # main
         with:
           # renovate: windsor-cli
-          ref: 3c6a770944931fbb79e8f8cc6877e59b18c537c6
+          ref: da5aebcfae2abdb073ef2737b0eeca0c54616ffa
           context: local
 
       - name: Run Tests
@@ -311,7 +311,7 @@ jobs:
         uses: windsorcli/action@d9044c00c02a98e1bcaf9bc77b478f461837c745 # main
         with:
           # renovate: windsor-cli
-          ref: 3c6a770944931fbb79e8f8cc6877e59b18c537c6
+          ref: da5aebcfae2abdb073ef2737b0eeca0c54616ffa
           context: ${{ matrix.name }}
 
       - name: Create docker cache directory
@@ -743,7 +743,7 @@ jobs:
         uses: windsorcli/action@d9044c00c02a98e1bcaf9bc77b478f461837c745 # main
         with:
           # renovate: windsor-cli
-          ref: 3c6a770944931fbb79e8f8cc6877e59b18c537c6
+          ref: da5aebcfae2abdb073ef2737b0eeca0c54616ffa
           context: local
 
       - name: Publish OCI package
