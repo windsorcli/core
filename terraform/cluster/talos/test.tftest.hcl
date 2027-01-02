@@ -46,7 +46,7 @@ run "full_configuration" {
     cluster_name                = "test-cluster"
     cluster_endpoint            = "https://test.example.com:6443"
     kubernetes_version          = "1.34.1"
-    talos_version               = "1.10.1"
+    talos_version               = "1.13.13"
     common_config_patches       = <<-EOT
       machine:
         network:
@@ -124,7 +124,7 @@ run "multi_node_configuration" {
     cluster_name       = "test-cluster"
     cluster_endpoint   = "https://test.example.com:6443"
     kubernetes_version = "1.34.1"
-    talos_version      = "1.10.1"
+    talos_version      = "1.13.13"
     controlplanes = [
       {
         hostname = "cp1"
@@ -265,7 +265,7 @@ run "no_config_files" {
     cluster_name       = "test-cluster"
     cluster_endpoint   = "https://test.example.com:6443"
     kubernetes_version = "1.34.1"
-    talos_version      = "1.10.1"
+    talos_version      = "1.13.13"
     controlplanes = [
       {
         hostname = "cp1"
@@ -292,7 +292,7 @@ run "instance_id_propagates" {
     cluster_name       = "test-cluster"
     cluster_endpoint   = "https://test.example.com:6443"
     kubernetes_version = "1.34.1"
-    talos_version      = "1.10.1"
+    talos_version      = "1.13.13"
     controlplanes = [
       {
         hostname    = "cp1"
@@ -468,6 +468,76 @@ run "role_and_node_config_patches_apply_last" {
     condition     = length(local.worker_config_patches[0]) == 3 && local.worker_config_patches[0][0] == var.common_config_patches && local.worker_config_patches[0][2] == var.worker_config_patches
     error_message = "A worker's role patches should come after the common and module patches"
   }
+}
+
+# Verifies that the newest Kubernetes minor of a Talos minor is accepted, with any patch and a leading v
+run "newest_supported_kubernetes" {
+  command = plan
+
+  variables {
+    talos_version      = "1.13.13"
+    kubernetes_version = "v1.36.99"
+    controlplanes      = [{ node = "10.0.0.10" }]
+  }
+
+  assert {
+    condition     = local.kubernetes_range == { min = "1.31", max = "1.36" } && local.kubernetes_supported
+    error_message = "Talos 1.13 should support Kubernetes 1.36"
+  }
+}
+
+# Verifies that the oldest Kubernetes minor of a Talos minor is accepted
+run "oldest_supported_kubernetes" {
+  command = plan
+
+  variables {
+    talos_version      = "1.13.13"
+    kubernetes_version = "1.31.0"
+    controlplanes      = [{ node = "10.0.0.10" }]
+  }
+
+  assert {
+    condition     = local.kubernetes_supported
+    error_message = "Talos 1.13 should support Kubernetes 1.31"
+  }
+}
+
+# Verifies that a Kubernetes minor above the range of the Talos minor is rejected
+run "kubernetes_above_range_rejected" {
+  command = plan
+
+  variables {
+    talos_version      = "1.13.13"
+    kubernetes_version = "1.37.4"
+    controlplanes      = [{ node = "10.0.0.10" }]
+  }
+
+  expect_failures = [terraform_data.endpoint_check]
+}
+
+# Verifies that a Kubernetes minor below the range of the Talos minor is rejected
+run "kubernetes_below_range_rejected" {
+  command = plan
+
+  variables {
+    talos_version      = "1.13.13"
+    kubernetes_version = "1.30.9"
+    controlplanes      = [{ node = "10.0.0.10" }]
+  }
+
+  expect_failures = [terraform_data.endpoint_check]
+}
+
+# Verifies that a Talos minor with no entry in versions.json is rejected
+run "unknown_talos_minor_rejected" {
+  command = plan
+
+  variables {
+    talos_version = "1.10.1"
+    controlplanes = [{ node = "10.0.0.10" }]
+  }
+
+  expect_failures = [terraform_data.endpoint_check]
 }
 
 # Verifies that a node's network patch applies before the role patches, so a role patch can replace its values

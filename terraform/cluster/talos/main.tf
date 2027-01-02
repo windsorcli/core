@@ -56,7 +56,7 @@ moved {
   to   = talos_machine_secrets.this[0]
 }
 
-# Endpoint precondition. terraform_data is the standard "vehicle for preconditions"
+# Endpoint and version preconditions. terraform_data is the standard "vehicle for preconditions"
 # pattern used elsewhere in this repo (e.g. compute/incus). Hosted on a separate
 # resource rather than the talos_machine_secrets lifecycle so it still fires when
 # the secrets resource is count-gated off by upstream secrets.
@@ -70,6 +70,14 @@ resource "terraform_data" "endpoint_check" {
     precondition {
       condition     = var.vip_interface == null || local.vip != ""
       error_message = "vip_interface needs a cluster_endpoint host that is an IPv4 address no control plane uses."
+    }
+    precondition {
+      condition     = local.kubernetes_range != null
+      error_message = "This release does not support Talos ${var.talos_version}. It supports Talos ${join(", ", keys(local.supported_versions))}."
+    }
+    precondition {
+      condition     = local.kubernetes_range == null || local.kubernetes_supported
+      error_message = "Talos ${var.talos_version} does not support Kubernetes ${trimprefix(var.kubernetes_version, "v")}. It supports Kubernetes ${try(local.kubernetes_range.min, "")} to ${try(local.kubernetes_range.max, "")}."
     }
     ignore_changes = [triggers_replace]
     postcondition {
@@ -108,6 +116,11 @@ locals {
   vip                   = var.vip_interface != null && can(cidrhost("${local.cluster_endpoint_host}/32", 0)) && !contains(local.controlplane_hosts, local.cluster_endpoint_host) ? local.cluster_endpoint_host : ""
   vip_patch             = local.vip != "" ? yamlencode({ machine = { network = { interfaces = [merge(var.vip_interface, { vip = { ip = local.vip } })] } } }) : ""
 
+  # Kubernetes minors that the minor of var.talos_version supports, null when versions.json has no entry for it.
+  supported_versions   = jsondecode(file("${path.module}/versions.json")).talos
+  kubernetes_range     = try(local.supported_versions[regex("^\\d+\\.\\d+", var.talos_version)].kubernetes, null)
+  kubernetes_minors    = try(range(split(".", local.kubernetes_range.min)[1], split(".", local.kubernetes_range.max)[1] + 1), [])
+  kubernetes_supported = try(contains(local.kubernetes_minors, tonumber(regex("^v?1\\.(\\d+)", var.kubernetes_version)[0])), false)
 
   # Supplied machine_secrets skip the apply unless skip_machine_config_apply is set.
   skip_machine_config_apply = var.skip_machine_config_apply != null ? var.skip_machine_config_apply : var.machine_secrets != null

@@ -75,6 +75,8 @@ terraform:
     dependsOn:
       - network
     inputs:
+      # renovate: datasource=endoflife-date depName=google-kubernetes-engine package=google-kubernetes-engine
+      kubernetes_version: "1.36"
       project_id: ${gcp.project_id}
       # GKE requires the VPC's region.
       region: ${terraform_output('network', 'region')}

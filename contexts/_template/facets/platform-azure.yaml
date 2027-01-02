@@ -74,6 +74,8 @@ terraform:
     dependsOn:
       - network
     inputs:
+      # renovate: datasource=endoflife-date depName=azure-kubernetes-service package=azure-kubernetes-service
+      kubernetes_version: "1.36"
       # AKS requires the VNet's region.
       region: ${terraform_output('network', 'region')}
       private_subnet_ids: ${terraform_output('network', 'private_subnet_ids')}

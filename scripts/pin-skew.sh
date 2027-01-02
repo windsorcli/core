@@ -1,19 +1,27 @@
 #!/usr/bin/env bash
 #
 # pin-skew.sh - Fail if a Talos or Kubernetes pin is more than one minor past
-# the same pin in the last vX.Y.0 tag.
+# the same pin in the last vX.Y.0 tag. With --cloud, fail if the Kubernetes pin
+# of a cloud facet differs from the default of its module.
 #
 # Usage:
 #   scripts/pin-skew.sh --check
+#   scripts/pin-skew.sh --cloud
 
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
-[ "${1:-}" = "--check" ] || { echo "usage: $0 --check" >&2; exit 2; }
+case "${1:-}" in
+  --check | --cloud) ;;
+  *) echo "usage: $0 --check|--cloud" >&2; exit 2 ;;
+esac
 
 FILES="contexts/_template/facets/config-talos.yaml
+contexts/_template/facets/platform-aws.yaml
+contexts/_template/facets/platform-azure.yaml
 contexts/_template/facets/platform-docker.yaml
+contexts/_template/facets/platform-gcp.yaml
 terraform/cluster/aws-eks/variables.tf
 terraform/cluster/azure-aks/variables.tf
 terraform/cluster/gcp-gke/variables.tf"
@@ -29,6 +37,11 @@ pins() {
       kind = ""
       next
     }
+    /^ *kubernetes_version: "[0-9]+\.[0-9]+"/ {
+      match($0, /[0-9]+\.[0-9]+/)
+      print "kubernetes", ++n["kubernetes"], substr($0, RSTART, RLENGTH)
+      next
+    }
     /^variable "kubernetes_version"/ { cloud = 1; next }
     cloud && /default *= *"[0-9]+\.[0-9]+"/ {
       match($0, /[0-9]+\.[0-9]+/)
@@ -37,6 +50,23 @@ pins() {
     }
   '
 }
+
+if [ "$1" = "--cloud" ]; then
+  rc=0
+  while read -r platform module; do
+    facet="contexts/_template/facets/platform-$platform.yaml"
+    facet_pin="$(pins < "$facet" | awk '$1 == "kubernetes" { print $3 }')"
+    module_pin="$(pins < "terraform/cluster/$module/variables.tf" | awk '$1 == "kubernetes" { print $3 }')"
+    if [ -z "$facet_pin" ] || [ "$facet_pin" != "$module_pin" ]; then
+      echo "::error file=$facet::kubernetes pin \"$facet_pin\" differs from \"$module_pin\" in terraform/cluster/$module/variables.tf"
+      rc=1
+    fi
+  done <<< "aws aws-eks
+azure azure-aks
+gcp gcp-gke"
+  [ "$rc" -ne 0 ] || echo "Each cloud facet has the Kubernetes version of its module."
+  exit "$rc"
+fi
 
 minor_index() { echo "$1" | awk -F. '{ print $1 * 1000 + $2 }'; }
 
