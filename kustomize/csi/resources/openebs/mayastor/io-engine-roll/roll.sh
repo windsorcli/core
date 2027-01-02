@@ -140,11 +140,12 @@ ha_ready() {
   ha=true
 }
 
-# Reads the volumes, storage nodes and Kubernetes node labels for plan.
+# Reads the storage nodes, Kubernetes node labels and volumes for plan. The volumes come last, so
+# that retries of the other reads do not age them before a delete.
 read_state() {
-  rest_get 'volumes?max_entries=0' >"$tmp/volumes" &&
-    rest_get nodes >"$tmp/nodes" &&
-    fetch get nodes -o json >"$tmp/k8s-nodes"
+  rest_get nodes >"$tmp/nodes" &&
+    fetch get nodes -o json >"$tmp/k8s-nodes" &&
+    rest_get 'volumes?max_entries=0' >"$tmp/volumes"
 }
 
 # Prints a plan for each pod in the JSON list $1, from the last read_state and ha_ready:

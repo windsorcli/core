@@ -66,8 +66,6 @@ def apply_event(state, event):
                 replica["child-status"] = "Online"
     elif kind == "ha":
         state["ha"] = daemonset(*args)
-    elif kind == "label":
-        state["labels"].setdefault(args[0], {}).update({args[1]: args[2]})
     elif kind == "fail":
         state["fail"] = {"path": args[0], "times": args[1]}
 
@@ -84,7 +82,7 @@ def storage_node(state, name):
 
 def rest_get(state, path):
     path = path.removeprefix(API)
-    if state["fail"]["times"] and path.startswith(state["fail"]["path"]):
+    if state["fail"]["times"] and path.split("?")[0] == state["fail"]["path"]:
         state["fail"]["times"] -= 1
         raise ConnectionError(path)
     if path.startswith("volumes"):
@@ -314,6 +312,13 @@ class Drain(Case):
     def test_read_that_fails_after_the_drain_keeps_the_pod(self):
         self.state["volumes"] = [volume("v", "abc", target="a")]
         self.state["on_drain"] = [["fail", "volumes", 1000]]
+        self.assert_waits()
+        self.assertEqual([], self.calls("delete"))
+
+    def test_volume_that_degrades_while_another_read_retries_keeps_the_pod(self):
+        self.state["volumes"] = [volume("v", "abc", target="a")]
+        self.state["on_drain"] = [["fail", "nodes", 3]]
+        self.state["at"] = {1: [["degrade", "v", "b"]]}
         self.assert_waits()
         self.assertEqual([], self.calls("delete"))
 
