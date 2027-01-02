@@ -99,6 +99,10 @@ jobs:
       - name: Validate chart sources
         run: task charts:check
 
+      # Fail if a chart deploys an image by a digest that the values here do not set.
+      - name: Validate chart image digests
+        run: task charts:digests:check
+
       # Fail if the Terraform minimum pin differs from the required_version floor in terraform/.
       - name: Validate Terraform minimum version
         run: task terraform:min:check

@@ -143,3 +143,7 @@ if [ "$errors" -gt 0 ]; then
   echo "$errors chart source error(s)" >&2
   exit 1
 fi
+
+if [ "${1:-}" = --list ]; then
+  printf '%s\n' "${rows[@]}" | sort -u
+fi
