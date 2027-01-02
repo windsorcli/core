@@ -159,15 +159,24 @@ spec:
               (length(rules[?resourceNames == null])): 0
         - script:
             content: |
-              can() { kubectl auth can-i "$@" -n "$NAMESPACE" --as="system:serviceaccount:$NAMESPACE:bootkey-boot-key" || true; }
-              echo "vnc of its VM=$(can get virtualmachineinstances.subresources.kubevirt.io/bootkey --subresource=vnc)"
-              echo "vnc of another VM=$(can get virtualmachineinstances.subresources.kubevirt.io/smoke --subresource=vnc)"
-              echo "exec=$(can create pods --subresource=exec)"
+              # Prints whether the Job's account can use a subresource: verb, group, resource, subresource, name.
+              can() {
+                kubectl create -o jsonpath='{.status.allowed}' -f - <<EOF
+              apiVersion: authorization.k8s.io/v1
+              kind: SubjectAccessReview
+              spec:
+                user: system:serviceaccount:$NAMESPACE:bootkey-boot-key
+                resourceAttributes: {namespace: $NAMESPACE, verb: $1, group: "$2", resource: $3, subresource: $4, name: "$5"}
+              EOF
+              }
+              echo "vnc of its VM=$(can get subresources.kubevirt.io virtualmachineinstances vnc bootkey)"
+              echo "vnc of another VM=$(can get subresources.kubevirt.io virtualmachineinstances vnc smoke)"
+              echo "exec=$(can create "" pods exec "")"
             check:
               ($error == null): true
-              (contains($stdout, 'vnc of its VM=yes')): true
-              (contains($stdout, 'vnc of another VM=no')): true
-              (contains($stdout, 'exec=no')): true
+              (contains($stdout, 'vnc of its VM=true')): true
+              (contains($stdout, 'vnc of another VM=false')): true
+              (contains($stdout, 'exec=false')): true
       catch:
         - describe:
             apiVersion: fluxcd.controlplane.io/v1
