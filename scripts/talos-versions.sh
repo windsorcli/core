@@ -5,16 +5,17 @@
 #   scripts/talos-versions.sh          regenerate the file
 #   scripts/talos-versions.sh --check  verify the file matches; non-zero on drift (CI)
 #
-# The file has each Talos minor that contexts/_template/facets pins, and the minor before
-# the newest pin, since a cluster can upgrade from it. The limits come from
-# pkg/machinery/compatibility in the Talos source, at the pinned version of the minor, or
-# at the newest pinned version for a minor with no pin.
+# The file has each Talos minor that contexts/_template/facets or the default of
+# cluster/talos pins, and the minor before the newest pin, since a cluster can upgrade
+# from it. The limits come from pkg/machinery/compatibility in the Talos source, at the
+# newest pin of the minor, or at the newest pin of all for a minor with no pin.
 
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
 FACETS_DIR="contexts/_template/facets"
+VARIABLES="terraform/cluster/talos/variables.tf"
 OUT="terraform/cluster/talos/versions.json"
 SOURCE="https://raw.githubusercontent.com/siderolabs/talos"
 MODE="${1:-}"
@@ -28,10 +29,12 @@ tmp=$(mktemp)
 source_file=$(mktemp)
 trap 'rm -f "$tmp" "$source_file"' EXIT
 
-# pinned_versions prints each Talos version that a facet pins, one per line, oldest first.
+# pinned_versions prints each Talos version that a facet or the module default pins, one per line, oldest first.
 pinned_versions() {
-  grep -hoE '^[[:space:]]*(talos_version: "[0-9]+\.[0-9]+\.[0-9]+"|talos_image_tag: "v[0-9]+\.[0-9]+\.[0-9]+")' "$FACETS_DIR"/*.yaml \
-    | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sort -uV
+  {
+    grep -hoE '^[[:space:]]*(talos_version: "[0-9]+\.[0-9]+\.[0-9]+"|talos_image_tag: "v[0-9]+\.[0-9]+\.[0-9]+")' "$FACETS_DIR"/*.yaml
+    sed -n '/^variable "talos_version"/,/^}/p' "$VARIABLES" | grep -E '^ *default *= *"'
+  } | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sort -uV
 }
 
 # limit <Minimum|Maximum> <patch> prints the Kubernetes minor of a limit in $source_file.
@@ -45,7 +48,7 @@ limit() {
 }
 
 versions=$(pinned_versions || true)
-[ -n "$versions" ] || { echo "no pinned Talos versions found in $FACETS_DIR" >&2; exit 1; }
+[ -n "$versions" ] || { echo "no pinned Talos versions found in $FACETS_DIR or $VARIABLES" >&2; exit 1; }
 newest=$(tail -n1 <<< "$versions")
 newest_minor=${newest%.*}
 minors=$({ cut -d. -f1,2 <<< "$versions"; echo "${newest_minor%.*}.$((${newest_minor#*.} - 1))"; } | sort -uV)

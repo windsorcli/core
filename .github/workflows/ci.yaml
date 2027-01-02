@@ -115,10 +115,14 @@ jobs:
       - name: Validate Talos support table
         run: task talos:versions:check
 
-      # Fail if a Talos or Kubernetes pin is more than one minor past the last vX.Y.0 tag, or a cloud facet and its module differ.
+      # Fail if a Talos or Kubernetes pin is more than one minor past the pin in the last vX.Y.0 tag.
       - name: Validate Talos and Kubernetes pin skew
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
         run: task pins:skew:check
+
+      # Fail if the Kubernetes pin of a cloud facet differs from the default of its module.
+      - name: Validate cloud Kubernetes pins
+        run: task pins:cloud:check
 
       # Fail if the Grafana plugin image reference in the grafana/quickwit patch differs from images/grafana-plugins/VERSION.
       - name: Validate Grafana plugin image tag

@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
 #
 # pin-skew.sh - Fail if a Talos or Kubernetes pin is more than one minor past
-# the same pin in the last vX.Y.0 tag, or if a cloud facet and its module differ.
+# the same pin in the last vX.Y.0 tag. With --cloud, fail if the Kubernetes pin
+# of a cloud facet differs from the default of its module.
 #
 # Usage:
 #   scripts/pin-skew.sh --check
+#   scripts/pin-skew.sh --cloud
 
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
-[ "${1:-}" = "--check" ] || { echo "usage: $0 --check" >&2; exit 2; }
+case "${1:-}" in
+  --check | --cloud) ;;
+  *) echo "usage: $0 --check|--cloud" >&2; exit 2 ;;
+esac
 
 FILES="contexts/_template/facets/config-talos.yaml
 contexts/_template/facets/platform-aws.yaml
@@ -46,6 +51,23 @@ pins() {
   '
 }
 
+if [ "$1" = "--cloud" ]; then
+  rc=0
+  while read -r platform module; do
+    facet="contexts/_template/facets/platform-$platform.yaml"
+    facet_pin="$(pins < "$facet" | awk '$1 == "kubernetes" { print $3 }')"
+    module_pin="$(pins < "terraform/cluster/$module/variables.tf" | awk '$1 == "kubernetes" { print $3 }')"
+    if [ -z "$facet_pin" ] || [ "$facet_pin" != "$module_pin" ]; then
+      echo "::error file=$facet::kubernetes pin \"$facet_pin\" differs from \"$module_pin\" in terraform/cluster/$module/variables.tf"
+      rc=1
+    fi
+  done <<< "aws aws-eks
+azure azure-aks
+gcp gcp-gke"
+  [ "$rc" -ne 0 ] || echo "Each cloud facet has the Kubernetes version of its module."
+  exit "$rc"
+fi
+
 minor_index() { echo "$1" | awk -F. '{ print $1 * 1000 + $2 }'; }
 
 tag="$(git tag --list 'v[0-9]*.[0-9]*.0' --sort=-v:refname | head -1)"
@@ -68,19 +90,6 @@ for f in $FILES; do
     fi
   done < <(pins < "$f")
 done
-
-# Each cloud facet and its cluster module have the same Kubernetes version.
-while read -r platform module; do
-  facet="contexts/_template/facets/platform-$platform.yaml"
-  facet_pin="$(pins < "$facet" | awk '$1 == "kubernetes" { print $3 }')"
-  module_pin="$(pins < "terraform/cluster/$module/variables.tf" | awk '$1 == "kubernetes" { print $3 }')"
-  if [ -z "$facet_pin" ] || [ "$facet_pin" != "$module_pin" ]; then
-    echo "::error file=$facet::kubernetes pin \"$facet_pin\" differs from \"$module_pin\" in terraform/cluster/$module/variables.tf"
-    rc=1
-  fi
-done <<< "aws aws-eks
-azure azure-aks
-gcp gcp-gke"
 
 if [ "$rc" -eq 0 ]; then
   echo "Talos and Kubernetes pins are within one minor of $tag."

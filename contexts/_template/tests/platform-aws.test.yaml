@@ -993,7 +993,9 @@ cases:
             - pki
             - compute
           inputs:
+            # renovate: datasource=docker depName=ghcr.io/siderolabs/talos package=ghcr.io/siderolabs/talos extractVersion=^v(?<version>.*)$
             talos_version: "1.14.7"
+            # renovate: datasource=docker depName=registry.k8s.io/kube-apiserver package=registry.k8s.io/kube-apiserver extractVersion=^v(?<version>.*)$
             kubernetes_version: "1.37.4"
             cluster_endpoint: https://10.5.1.37:6443
             controlplanes:
