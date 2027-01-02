@@ -88,4 +88,4 @@ Core defines this block only on clusters with `cluster.driver: talos`.
 |---|---|---|
 | `preload` | list of strings | References of the images that a node needs before a registry in the cluster has content, sorted. The same on every platform for one Talos version, network driver and `cluster.registry.enabled` setting |
 
-`preload` has the Kubernetes images of the Talos version, `kubelet-csr-approver`, and the images of the network driver. With `cluster.registry.enabled`, it also has the registry image.
+`preload` has the Kubernetes images of the Talos version, `kubelet-csr-approver`, and the images of the network driver. For Cilium, it has the image of the Job that installs it. With `cluster.registry.enabled`, it also has the registry image.

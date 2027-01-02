@@ -10,6 +10,13 @@ when: cluster.cni.driver == 'cilium' && (cluster.enabled ?? true)
 # =============================================================================
 config:
 
+  # Image of the Job that installs Cilium.
+  - name: cilium_install
+    when: talos_enabled
+    value:
+      # artifact: type=image name=ghcr.io/windsorcli/utils
+      image: "ghcr.io/windsorcli/utils:1.37.4-r1@sha256:d19a38b1f6e539fe6ca601b3880eb714a0843b8abf1ee7c06b3a2fef4a20f9a8"
+
   # The chart appends -generic to the operator repository.
   - name: talos_preload
     when: talos_enabled
@@ -18,6 +25,7 @@ config:
         - "quay.io/cilium/cilium:${cilium_image_tags.cilium}"
         - "quay.io/cilium/operator-generic:${cilium_image_tags.operator}"
         - "quay.io/cilium/cilium-envoy:${cilium_image_tags.envoy}"
+        - "${cilium_install.image}"
 
 # Terraform
 # =============================================================================
@@ -47,6 +55,7 @@ terraform:
       # Only the control planes serve the node registry at 127.0.0.1:5000.
       control_plane_only: ${cluster.registry.enabled == true}
       image_tags: ${cilium_image_tags}
+      helm_image: ${cilium_install.image}
 
   # The pki stack's CA signs the certificate of the node registry.
   - name: cni
