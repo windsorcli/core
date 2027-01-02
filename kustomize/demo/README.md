@@ -6,19 +6,20 @@ description: Sample applications (PostgreSQL cluster, Istio bookinfo) for bluepr
 # Demo
 
 Two independent sample workloads, each gated by its own
-`demo.resources.<name>` flag. None of them runs by default, and the
-add-on itself is gated by `demo.enabled == true`.
+`demo.resources.<name>` flag. The add-on itself is gated by
+`demo.enabled == true`. With it on, `database` defaults to `true` and
+`bookinfo` to `false`.
 
 The two options aren't related to each other beyond living in sibling
 `demo-*` namespaces. `database` creates a `Cluster` CR (CloudNativePG
-driver) or an `Instance` CR (`rds` driver, the `kustomize/database`
-worked example), matching `database.postgres.driver`; `bookinfo` exercises a
-non-trivial multi-service upstream manifest with Pod Security Admission
-constraints.
+driver) for `database.postgres.enabled`, and a cloud database such as an RDS
+`Instance` CR (the `kustomize/database` worked example) for
+`database.postgres.cloud.enabled`. `bookinfo` exercises a non-trivial
+multi-service upstream manifest with Pod Security Admission constraints.
 
-Each demo namespace runs at PSA `restricted` (stricter than the
-`system-*` namespaces) to validate that the cluster's baseline policies
-admit security-conscious workloads.
+`demo-bookinfo` runs at PSA `restricted` to validate that the cluster's
+policies admit security-conscious workloads. `demo-database` runs at
+`baseline`.
 
 ## Architecture
 
@@ -47,9 +48,9 @@ flowchart LR
 ```
 
 The two sub-stacks are independent, so disabling one doesn't affect
-the other. `database` is the only one with a cross-add-on dependency —
-either `database` (CloudNativePG) or `provisioning` (Crossplane), never
-both, matching `database.postgres.driver`.
+the other. `database` is the only one with a cross-add-on dependency:
+`database` (CloudNativePG) with `database.postgres.enabled`, `provisioning`
+(Crossplane) with `database.postgres.cloud.enabled`, or both when both are on.
 
 ## Recipes
 
@@ -62,9 +63,9 @@ both, matching `database.postgres.driver`.
   components: [database, database/cloudnativepg, bookinfo]
 ```
 
-Set `demo.resources.{database,bookinfo}: true` in `values.yaml`
-(default `database.postgres.driver`, `cloudnativepg`) and the facet
-expands to the above.
+Set `demo.resources.{database,bookinfo}: true` and
+`database.postgres.enabled: true` in `values.yaml`, and the facet expands to
+the above. Dev contexts enable `database.postgres` by default.
 
 ### Postgres Cluster CR only (driver: cloudnativepg)
 
@@ -89,8 +90,8 @@ instances against the default StorageClass.
     cluster_name: cluster-<context-id>
 ```
 
-Requires the `provisioning` add-on (`database.postgres.driver: rds`,
-AWS-only). The Instance CR creates one `db.t4g.micro` Postgres instance
+Requires the `provisioning` add-on (`database.postgres.cloud.enabled: true`,
+with the `rds` driver, the AWS default). The Instance CR creates one `db.t4g.micro` Postgres instance
 against the `<cluster-name>-crossplane-rds` DB subnet group Terraform
 provisions.
 
@@ -166,4 +167,4 @@ HTTPRoute exposing productpage at `bookinfo.${bookinfo_domain}`. It attaches to 
 ## See also
 
 - [contexts/_template/facets/option-demo.yaml](../../contexts/_template/facets/option-demo.yaml) for the canonical wiring.
-- Related add-ons: [database](../database/) (CloudNativePG operator) and [provisioning](../provisioning/) (Crossplane, `driver: rds`) for the Postgres demo, [gateway](../gateway/) (route handling).
+- Related add-ons: [database](../database/) (CloudNativePG operator) and [provisioning](../provisioning/) (Crossplane, `database.postgres.cloud`) for the Postgres demo, [gateway](../gateway/) (route handling).
