@@ -11,6 +11,6 @@ jobs:
   notify:
     permissions:
       contents: read
-    uses: windsorcli/.github/.github/workflows/patch-line-security-notice.yaml@e9d10013008dcdefea0e2fde7622071a6d3ec23b # v2.2.0
+    uses: windsorcli/.github/.github/workflows/patch-line-security-notice.yaml@f45404c70fea1aaea4453c1b41bce7d888acd05a # v3.0.1
     secrets:
       SLACK_RELEASE_WEBHOOK_URL: ${{ secrets.SLACK_RELEASE_WEBHOOK_URL }}

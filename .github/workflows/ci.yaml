@@ -111,10 +111,18 @@ jobs:
       - name: Verify Talos image table
         run: task talos:images:verify
 
+      # Fail if terraform/cluster/talos/versions.json differs from the version limits in the Talos source.
+      - name: Validate Talos support table
+        run: task talos:versions:check
+
       # Fail if a Talos or Kubernetes pin is more than one minor past the pin in the last vX.Y.0 tag.
       - name: Validate Talos and Kubernetes pin skew
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
         run: task pins:skew:check
+
+      # Fail if the Kubernetes pin of a cloud facet differs from the default of its module.
+      - name: Validate cloud Kubernetes pins
+        run: task pins:cloud:check
 
       # Fail if the Grafana plugin image reference in the grafana/quickwit patch differs from images/grafana-plugins/VERSION.
       - name: Validate Grafana plugin image tag
@@ -231,9 +239,10 @@ jobs:
 
       - name: Install Windsor CLI
         if: matrix.terraform == 'min'
-        uses: windsorcli/action@d025746e8466b83d7157f65cf962b5d02a88d332 # main
+        uses: windsorcli/action@d9044c00c02a98e1bcaf9bc77b478f461837c745 # v0.8.0
         with:
-          ref: main
+          # renovate: windsor-cli
+          ref: 8043f8d3b0e6a7441a927b6a424313ed0e640ddc
           context: local
 
       - name: Run Tests
@@ -381,7 +390,8 @@ jobs:
         with:
           fetch-depth: ${{ matrix.mode == 'upgrade' && '0' || '1' }}
 
-      # Upgrade mode re-runs when terraform, kustomize, contexts, or windsor.yaml change.
+      # Upgrade mode runs when terraform, kustomize, contexts, windsor.yaml, or this file change.
+      # This file sets the Windsor CLI version.
       # Virtualization mode runs when KubeVirt files change.
       - name: Check infra changes
         id: infra_diff
@@ -409,8 +419,8 @@ jobs:
             exit 1
           fi
           git fetch origin "$BASE_BRANCH"
-          if git diff --quiet "origin/$BASE_BRANCH" HEAD -- terraform kustomize contexts windsor.yaml; then
-            echo "No infra changes (terraform, kustomize, contexts, windsor.yaml). Skipping upgrade test."
+          if git diff --quiet "origin/$BASE_BRANCH" HEAD -- terraform kustomize contexts windsor.yaml .github/workflows/ci.yaml; then
+            echo "No infra changes (terraform, kustomize, contexts, windsor.yaml, ci.yaml). Skipping upgrade test."
             echo "skip=true" >> $GITHUB_OUTPUT
             echo "expect_bump=false" >> $GITHUB_OUTPUT
           else
@@ -440,9 +450,10 @@ jobs:
       # Windsor install + image cache
       # -----------------------------------------------------------------------
       - name: Install Windsor CLI
-        uses: windsorcli/action@d025746e8466b83d7157f65cf962b5d02a88d332 # main
+        uses: windsorcli/action@d9044c00c02a98e1bcaf9bc77b478f461837c745 # v0.8.0
         with:
-          ref: main
+          # renovate: windsor-cli
+          ref: 8043f8d3b0e6a7441a927b6a424313ed0e640ddc
           context: ${{ matrix.name }}
 
       - name: Create docker cache directory
@@ -547,7 +558,7 @@ jobs:
         id: fill_registry
         if: matrix.mode == 'registry'
         timeout-minutes: 60
-        uses: windsorcli/action/mirror@d025746e8466b83d7157f65cf962b5d02a88d332 # main
+        uses: windsorcli/action/mirror@d9044c00c02a98e1bcaf9bc77b478f461837c745 # v0.8.0
         with:
           charts-to: charts.test:5000/windsor
           push-host: ${{ steps.prepare_registry.outputs.ip }}:5000
@@ -989,9 +1000,10 @@ jobs:
           tools: terraform
 
       - name: Install Windsor CLI
-        uses: windsorcli/action@d025746e8466b83d7157f65cf962b5d02a88d332 # main
+        uses: windsorcli/action@d9044c00c02a98e1bcaf9bc77b478f461837c745 # v0.8.0
         with:
-          ref: main
+          # renovate: windsor-cli
+          ref: 8043f8d3b0e6a7441a927b6a424313ed0e640ddc
           context: local
 
       - name: Publish OCI package
