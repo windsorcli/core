@@ -21,8 +21,9 @@ TF_CHARTS=(
   "gitops/flux flux-instance"
 )
 
-DIGEST='sha256:[a-f0-9]{64}'
-MARKER='sha256:0{56}[0-9]{8}'
+# A digest is any 64 hex characters, since a template can add the sha256: prefix.
+DIGEST='[a-f0-9]{64}'
+MARKER='0{56}[0-9]{8}'
 
 # pull downloads one chart and unpacks it and its subcharts into $work/charts/<chart>-<version>.
 pull() {
@@ -58,8 +59,8 @@ mark() {
   : >"$dir.sed"
   while IFS= read -r digest; do
     n=$((n + 1))
-    printf 'sha256:%064d\t%s\n' "$n" "$digest" >>"$dir.map"
-    printf 's/%s/sha256:%064d/g\n' "$digest" "$n" >>"$dir.sed"
+    printf '%064d\t%s\n' "$n" "$digest" >>"$dir.map"
+    printf 's/%s/%064d/g\n' "$digest" "$n" >>"$dir.sed"
   done < <(grep -rhoE --exclude='*.md' "$DIGEST" "$dir" | sort -u)
   while IFS= read -r file; do
     sed -f "$dir.sed" "$file" >"$work/marked"
@@ -160,7 +161,7 @@ terraform_values() {
   echo kube-system >"$out.namespace"
 }
 
-# render fails when the chart in $1 renders a marker with the values $2.
+# render records in $work/found each marker that the chart in $1 renders with the values $2.
 render() {
   local dir=$1 values=$2 label=$3 out="$work/rendered"
   if ! helm template "$(cat "$values.name")" "$dir"/* --namespace "$(cat "$values.namespace")" \
