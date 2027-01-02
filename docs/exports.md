@@ -89,3 +89,11 @@ Core defines this block only on clusters with `cluster.driver: talos`.
 | `preload` | list of strings | References of the images that a node needs before a registry in the cluster has content, sorted. The same on every platform for one Talos version, network driver and `cluster.registry.enabled` setting |
 
 `preload` has the Kubernetes images of the Talos version, `kubelet-csr-approver`, and the images of the network driver. With `cluster.registry.enabled`, it also has the registry image.
+
+## cluster_architectures
+
+A list of strings with no keys: the CPU types that the nodes of the cluster have or can get, `amd64` and `arm64`, sorted. It is never empty. It resolves from `values.yaml` alone, with no Terraform output. Core defines it on every platform but `none`.
+
+The Windsor CLI reads this block by name when `windsor bundle --air-gap` selects images.
+
+On Talos, it has the type of each node, and of the nodes that a pool has above its `nodes` entries. On Hetzner, AWS, Proxmox, vSphere and Hyper-V, the type of a VM comes from its machine image, so `arch` on a node or pool has no effect on it. On EKS, AKS and GKE, it has `amd64` for the system nodes and the type of each pool in `cluster.pools`. A pool with `count: 0` counts when it autoscales.

@@ -14,3 +14,4 @@ exports:
   - storage_effective
   - storage_classes
   - talos_node_images
+  - cluster_architectures

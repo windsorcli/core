@@ -1,0 +1,556 @@
+# cluster_architectures export tests
+# Each CPU type that a node of the cluster has or can get, on each platform.
+# The CLI reads this block by name to select the images of an air gap bundle. A case here fails when
+# the block is renamed or removed, and cluster-architectures.test.py fails when it is not exported.
+
+x-defaults:
+  network: &default-network
+    cidr_block: 10.5.0.0/16
+    dhcp: true
+    loadbalancer_ips:
+      start: "10.5.1.10"
+      end: "10.5.1.100"
+
+  # No terraformOutputs in this file: the block resolves before any stack is applied.
+  talos: &talos
+    gateway:
+      enabled: false
+    network: *default-network
+
+  aws: &aws
+    platform: aws
+    aws:
+      region: us-east-2
+    gateway:
+      enabled: false
+
+  azure: &azure
+    platform: azure
+    gateway:
+      enabled: false
+
+  gcp: &gcp
+    platform: gcp
+    gcp:
+      project_id: windsor-test
+    gateway:
+      enabled: false
+
+  hetzner: &hetzner
+    platform: hetzner
+    hetzner:
+      token: test-token
+      location: fsn1
+    gateway:
+      enabled: false
+    network:
+      cidr_block: 10.5.0.0/16
+
+  cp1: &cp1 {endpoint: "10.5.0.10:50000", node: 10.5.0.10}
+  worker1: &worker1 {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+
+cases:
+  # Platform defaults
+  - name: metal defaults to amd64
+    values:
+      <<: *talos
+      platform: metal
+      cluster:
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  - name: nutanix defaults to amd64
+    values:
+      <<: *talos
+      platform: nutanix
+      nutanix: &nutanix
+        cluster: pe-01
+        subnet: vm-net
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  - name: vsphere defaults to amd64
+    values:
+      <<: *talos
+      platform: vsphere
+      vsphere: &vsphere
+        datacenter: dc-prod
+        cluster: cluster-01
+        datastore: datastore-01
+        network: VM Network
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  - name: hyperv defaults to amd64
+    values:
+      <<: *talos
+      platform: hyperv
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  - name: proxmox defaults to amd64
+    values:
+      <<: *talos
+      platform: proxmox
+      proxmox:
+        nodes: [pve]
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  - name: incus without a workstation defaults to amd64
+    values:
+      <<: *talos
+      platform: incus
+      workstation:
+        arch: arm64
+      cluster:
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  - name: incus on a workstation has the arch of the workstation
+    values:
+      <<: *talos
+      platform: incus
+      workstation:
+        runtime: colima
+        arch: arm64
+    expect:
+      config:
+        cluster_architectures: [arm64]
+
+  - name: docker has the arch of the workstation
+    values:
+      <<: *talos
+      platform: docker
+      workstation:
+        runtime: docker-desktop
+        arch: arm64
+    expect:
+      config:
+        cluster_architectures: [arm64]
+
+  - name: hetzner defaults to amd64
+    values:
+      <<: *hetzner
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  - name: eks defaults to amd64
+    values:
+      <<: *aws
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  - name: aks defaults to amd64
+    values:
+      <<: *azure
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  - name: gke defaults to amd64
+    values:
+      <<: *gcp
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  # Talos nodes
+  - name: metal with a board on the pool is arm64
+    values:
+      <<: *talos
+      platform: metal
+      cluster:
+        controlplanes:
+          board: rpi_5
+          nodes:
+            controlplane-1: *cp1
+    expect:
+      config:
+        cluster_architectures: [arm64]
+
+  - name: metal with arm64 and amd64 nodes has both
+    values:
+      <<: *talos
+      platform: metal
+      cluster:
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1
+        workers:
+          count: 1
+          nodes:
+            worker-1: {board: rpi_5, endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+    expect:
+      config:
+        cluster_architectures: [amd64, arm64]
+
+  - name: a worker without storage adds its arch
+    values:
+      <<: *talos
+      platform: metal
+      cluster:
+        controlplanes:
+          nodes:
+            controlplane-1: *cp1
+        workers:
+          arch: arm64
+          storage: false
+          count: 1
+          nodes:
+            worker-1: *worker1
+    expect:
+      config:
+        cluster_architectures: [amd64, arm64]
+
+  - name: a node arch wins over the pool arch
+    values:
+      <<: *talos
+      platform: metal
+      cluster:
+        controlplanes:
+          arch: arm64
+          nodes:
+            controlplane-1: {arch: amd64, endpoint: "10.5.0.10:50000", node: 10.5.0.10}
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  - name: nodes with one key in both pools keep their own arch
+    values:
+      <<: *talos
+      platform: metal
+      cluster:
+        controlplanes:
+          nodes:
+            node-1: {hostname: cp, endpoint: "10.5.0.10:50000", node: 10.5.0.10}
+        workers:
+          arch: arm64
+          count: 1
+          nodes:
+            node-1: {hostname: worker, endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+    expect:
+      config:
+        cluster_architectures: [amd64, arm64]
+
+  - name: a worker count above the nodes entries adds the pool arch
+    values:
+      <<: *talos
+      platform: nutanix
+      nutanix: *nutanix
+      cluster:
+        workers:
+          arch: arm64
+          count: 2
+          nodes:
+            worker-1: {arch: amd64, endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+    expect:
+      config:
+        cluster_architectures: [amd64, arm64]
+
+  - name: a worker count equal to the nodes entries leaves out the pool arch
+    values:
+      <<: *talos
+      platform: nutanix
+      nutanix: *nutanix
+      cluster:
+        workers:
+          arch: arm64
+          count: 1
+          nodes:
+            worker-1: {arch: amd64, endpoint: "10.5.0.21:50000", node: 10.5.0.21}
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  - name: a control plane count above the nodes entries adds the pool arch
+    values:
+      <<: *talos
+      platform: nutanix
+      nutanix: *nutanix
+      cluster:
+        endpoint: https://10.5.0.5:6443
+        controlplanes:
+          arch: arm64
+          count: 3
+          nodes:
+            controlplane-1: {arch: amd64, endpoint: "10.5.0.10:50000", node: 10.5.0.10}
+            controlplane-2: {arch: amd64, endpoint: "10.5.0.11:50000", node: 10.5.0.11}
+    expect:
+      config:
+        cluster_architectures: [amd64, arm64]
+
+  - name: no workers add nothing
+    values:
+      <<: *talos
+      platform: nutanix
+      nutanix: *nutanix
+      cluster:
+        workers:
+          arch: arm64
+          count: 0
+          nodes:
+            worker-1: *worker1
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  - name: a metal worker beside no VM workers adds its arch
+    values:
+      <<: *talos
+      platform: vsphere
+      vsphere: *vsphere
+      cluster:
+        workers:
+          count: 0
+          nodes:
+            pi-1: {platform: metal, board: rpi_5, endpoint: "10.5.0.31:50000", node: 10.5.0.31}
+    expect:
+      config:
+        cluster_architectures: [amd64, arm64]
+
+  - name: a board on a VM has no effect
+    values:
+      <<: *talos
+      platform: nutanix
+      nutanix: *nutanix
+      cluster:
+        controlplanes:
+          board: rpi_5
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  - name: proxmox.arch sets every VM and cluster.controlplanes.arch none
+    values:
+      <<: *talos
+      platform: proxmox
+      proxmox:
+        nodes: [pve]
+        arch: arm64
+      cluster:
+        controlplanes:
+          arch: amd64
+        workers:
+          count: 2
+    expect:
+      config:
+        cluster_architectures: [arm64]
+
+  # Hetzner servers, and Talos on EC2
+  - name: hetzner cax servers are arm64
+    values:
+      <<: *hetzner
+      cluster:
+        controlplanes:
+          instance_type: cax21
+        workers:
+          instance_type: cax31
+    expect:
+      config:
+        cluster_architectures: [arm64]
+
+  - name: hetzner cax control planes have the default amd64 worker
+    values:
+      <<: *hetzner
+      cluster:
+        controlplanes:
+          instance_type: cax21
+    expect:
+      config:
+        cluster_architectures: [amd64, arm64]
+
+  - name: hetzner cax control planes with no workers are arm64
+    values:
+      <<: *hetzner
+      cluster:
+        controlplanes:
+          instance_type: cax21
+        workers:
+          count: 0
+    expect:
+      config:
+        cluster_architectures: [arm64]
+
+  - name: talos on aws is amd64, the arch of its AMI
+    values:
+      <<: *aws
+      cluster:
+        driver: talos
+        controlplanes:
+          instance_type: m7g.large
+        workers:
+          count: 1
+          instance_type: m7g.large
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  # cluster.pools
+  - name: a pool of class arm64 adds arm64
+    values:
+      <<: *aws
+      cluster:
+        pools:
+          arm: {class: arm64, count: 3}
+    expect:
+      config:
+        cluster_architectures: [amd64, arm64]
+
+  - name: an empty arm64 pool that autoscales adds arm64
+    values:
+      <<: *azure
+      cluster:
+        pools:
+          arm: {class: arm64, count: 0}
+    expect:
+      config:
+        cluster_architectures: [amd64, arm64]
+
+  - name: an empty arm64 pool that does not autoscale adds nothing
+    values:
+      <<: *gcp
+      cluster:
+        pools:
+          arm: {class: arm64, count: 0, autoscaling: {enabled: false}}
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  - name: an empty system pool adds nothing
+    values:
+      <<: *azure
+      cluster:
+        pools:
+          extra: {class: system, count: 0, instance_types: [Standard_D4pds_v5]}
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  - name: an empty system pool that autoscales adds arm64
+    values:
+      <<: *azure
+      cluster:
+        pools:
+          extra: {class: system, count: 0, autoscaling: {enabled: true}, instance_types: [Standard_D4pds_v5]}
+    expect:
+      config:
+        cluster_architectures: [amd64, arm64]
+
+  - name: instance_types win over the class arm64
+    values:
+      <<: *aws
+      cluster:
+        pools:
+          general: {class: arm64, count: 1, instance_types: [m7i.large]}
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  - name: an arm64 system pool replaces the amd64 one on eks
+    values:
+      <<: *aws
+      cluster:
+        pools:
+          system: {class: system, count: 1, instance_types: [t4g.medium]}
+          general: {class: arm64, count: 1}
+    expect:
+      config:
+        cluster_architectures: [arm64]
+
+  - name: aks uses only the first instance type
+    values:
+      <<: *azure
+      cluster:
+        pools:
+          general: {class: general, count: 1, instance_types: [Standard_D4s_v5, Standard_D4pds_v5]}
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  - name: gke without autoscaling uses only the first instance type
+    values:
+      <<: *gcp
+      cluster:
+        pools:
+          general: {class: general, count: 1, autoscaling: {enabled: false}, instance_types: [e2-standard-4, c4a-standard-4]}
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  # cluster_arch.pools has one item for each instance type, so these cases check every type.
+  - name: Arm instance types on aws
+    values:
+      <<: *aws
+      cluster:
+        pools:
+          general: {class: general, count: 1, instance_types: [m7g.large, t4g.small, c7gn.xlarge, im4gn.large, a1.large, p6e-gb200.36xlarge]}
+    expect:
+      config:
+        cluster_arch:
+          pools: [arm64, arm64, arm64, arm64, arm64, arm64]
+        cluster_architectures: [amd64, arm64]
+
+  - name: amd64 instance types on aws
+    values:
+      <<: *aws
+      cluster:
+        pools:
+          general: {class: general, count: 1, instance_types: [m7i.large, g4dn.xlarge, g6.xlarge, p5.48xlarge]}
+    expect:
+      config:
+        cluster_arch:
+          pools: [amd64, amd64, amd64, amd64]
+        cluster_architectures: [amd64]
+
+  - name: Arm instance types on azure
+    values:
+      <<: *azure
+      cluster:
+        pools:
+          a: {class: general, count: 1, instance_types: [Standard_D4pds_v5]}
+          b: {class: general, count: 1, instance_types: [Standard_E4-2pds_v5]}
+    expect:
+      config:
+        cluster_arch:
+          pools: [arm64, arm64]
+        cluster_architectures: [amd64, arm64]
+
+  - name: amd64 instance types on azure
+    values:
+      <<: *azure
+      cluster:
+        pools:
+          a: {class: general, count: 1, instance_types: [Standard_D4s_v5]}
+          b: {class: gpu, count: 1, instance_types: [Standard_NP10s]}
+    expect:
+      config:
+        cluster_arch:
+          pools: [amd64, amd64]
+        cluster_architectures: [amd64]
+
+  - name: Arm and amd64 instance types on gcp
+    values:
+      <<: *gcp
+      cluster:
+        pools:
+          general: {class: general, count: 1, instance_types: [t2a-standard-1, c4a-standard-4, n4a-standard-4, a4x-highgpu-4g, c4-standard-4, t2d-standard-1]}
+    expect:
+      config:
+        cluster_arch:
+          pools: [arm64, arm64, arm64, arm64, amd64, amd64]
+        cluster_architectures: [amd64, arm64]
