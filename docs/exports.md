@@ -82,7 +82,7 @@ An empty `app_data` means the claim omits `storageClassName` and takes the defau
 
 ## talos_node_images
 
-Core defines this block only on clusters with `cluster.driver: talos`.
+Core defines this block only on clusters with `cluster.driver: talos` and a Talos version that this blueprint pins.
 
 | Key | Type | Meaning |
 |---|---|---|
