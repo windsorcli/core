@@ -96,7 +96,7 @@ def drain(state, node):
     """Move each target off a node, then apply the events scripted for the drain."""
     others = [n for n, v in state["nodes"].items() if n != node and v["status"] == "Online"]
     for vol in state["volumes"]:
-        if vol["spec"].get("target", {}).get("node") == node:
+        if vol["spec"]["num_replicas"] > 1 and vol["spec"].get("target", {}).get("node") == node:
             vol["spec"]["target"]["node"] = vol["state"]["target"]["node"] = others[0]
     for event in state["on_drain"]:
         apply_event(state, event)
@@ -347,6 +347,12 @@ class Drain(Case):
                 self.assertEqual(0, self.roll(), self.log)
                 self.assertEqual(["b", "c"], self.calls("delete"))
                 self.assertIn("skipping a: its restart takes volumes offline: v.", self.log)
+
+    def test_skips_the_target_of_a_one_replica_volume(self):
+        self.state["volumes"] = [volume("solo", "b", target="a")]
+        self.assertEqual(0, self.roll(), self.log)
+        self.assertEqual(["c"], self.calls("delete"))
+        self.assertIn("skipping a: its restart takes volumes offline: solo.", self.log)
 
     def test_label_restarts_a_node_whose_target_cannot_move(self):
         self.state["ha"] = None

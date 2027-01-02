@@ -291,7 +291,7 @@ The `openebs-io-engine`, `openebs-csi-node` and `openebs-agent-ha-node` pods run
 The `io-engine-roll` job skips a node in two cases, because the restart would take a volume offline:
 
 - The node holds the only replica of a volume. Every volume of the `single` class has one replica, so this is the usual case.
-- The node holds a volume target that cannot move, because the HA node agent is not installed, no other storage node is Online, or a frontend node has no NVMe ANA.
+- The node holds a volume target that cannot move, because the volume has one replica, the HA node agent is not installed, no other storage node is Online, or a frontend node has no NVMe ANA.
 
 A skipped node keeps its old io-engine pod, which continues to serve I/O. The job logs the node and the volume UUIDs, finishes without an error, and checks the node again at the next run:
 

@@ -149,9 +149,9 @@ read_state() {
 }
 
 # Prints a plan for each pod in the JSON list $1, from the last read_state and ha_ready:
-#   drain    whether every target on the node can move to another node
+#   drain    whether a drain of the node is possible and safe for every frontend
 #   offline  healthy volumes that the restart takes offline: the node holds the only online replica,
-#            or a target and no drain is possible
+#            or a target that stays. A drain does not move the target of a one-replica volume.
 #   wait     unhealthy volumes with a target or replica on the node
 # With $2 true the node is already drained, so a target that is still there counts as offline.
 plan() {
@@ -170,7 +170,8 @@ plan() {
           node: $n,
           drain: $drain,
           offline: [$v[0].entries[] | select(healthy)
-            | select(sole_replica($n) or (targets($n) and ($drain | not))) | .spec.uuid],
+            | select(sole_replica($n) or (targets($n) and (($drain | not) or .spec.num_replicas < 2)))
+            | .spec.uuid],
           wait: [$v[0].entries[] | select((healthy | not) and touches($n)) | .spec.uuid],
           allowed: ($n | IN($allowed[]))
         })'
