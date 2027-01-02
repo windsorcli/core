@@ -410,7 +410,7 @@ config:
   - name: talos
     value:
       # renovate: datasource=github-releases depName=talos package=siderolabs/talos
-      talos_version: "1.14.8"
+      talos_version: "1.14.9"
 
   - name: talos
     when: platform == 'docker' && workstation.runtime == 'colima'
