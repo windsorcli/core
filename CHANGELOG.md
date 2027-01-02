@@ -15,8 +15,9 @@ data. To keep the files, copy them before you upgrade:
 windsor exec -- kubectl -n demo-static exec deploy/website -- tar -C /usr/src/app -cf - . > demo-static.tar
 ```
 
-Then remove `demo.resources.static` from `values.yaml`. Windsor ignores the key
-and warns that it does not match the schema.
+Then remove `demo.resources.static` from `values.yaml`, even if it is `false`.
+While the key is there, `windsor init`, `up`, `bootstrap`, and `configure` stop
+with a schema error. `windsor apply` and `upgrade` only warn.
 
 ### Charts come from the `*` entry in `registries`
 
