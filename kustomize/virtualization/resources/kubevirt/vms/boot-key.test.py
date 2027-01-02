@@ -160,6 +160,14 @@ kubevirt_vmi_storage_write_traffic_bytes_total{drive="vda",name="win11",namespac
         self.assertIsNone(boot_key.read_bytes(self.METRICS, "vms", "missing"))
 
 
+class TlsContextTest(unittest.TestCase):
+    def test_minimum_is_tls_1_2_with_verification(self):
+        context = boot_key.tls_context()
+        self.assertEqual(context.minimum_version, boot_key.ssl.TLSVersion.TLSv1_2)
+        self.assertEqual(context.verify_mode, boot_key.ssl.CERT_REQUIRED)
+        self.assertTrue(context.check_hostname)
+
+
 class ScrapeTest(unittest.TestCase):
     def test_cut_off_response_is_empty(self):
         cluster = boot_key.Cluster.__new__(boot_key.Cluster)

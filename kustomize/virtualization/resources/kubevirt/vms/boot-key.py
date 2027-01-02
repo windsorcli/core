@@ -60,6 +60,13 @@ def running_since(vmi):
     return datetime.fromisoformat(times[-1]) if times else None
 
 
+def tls_context(cafile=None):
+    """Returns a client context for TLS 1.2 and later that trusts the CA file, or the system CAs without one."""
+    context = ssl.create_default_context(cafile=cafile)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    return context
+
+
 class Cluster:
     """The Kubernetes API and the KubeVirt metrics, as seen by the Job of one VM."""
 
@@ -69,11 +76,9 @@ class Cluster:
         self.name = name
         self.host = os.environ["KUBERNETES_SERVICE_HOST"]
         self.port = int(os.environ["KUBERNETES_SERVICE_PORT"])
-        self.context = ssl.create_default_context(cafile=os.path.join(SA_DIR, "ca.crt"))
-        self.context.minimum_version = ssl.TLSVersion.TLSv1_2
+        self.context = tls_context(os.path.join(SA_DIR, "ca.crt"))
         # virt-handler signs its metrics certificate with a CA that this account cannot read.
-        self.metrics_context = ssl.create_default_context()
-        self.metrics_context.minimum_version = ssl.TLSVersion.TLSv1_2
+        self.metrics_context = tls_context()
         self.metrics_context.check_hostname = False
         self.metrics_context.verify_mode = ssl.CERT_NONE
         self.metrics_address = None
