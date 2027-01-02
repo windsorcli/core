@@ -16,6 +16,11 @@ tasks:
     cmds:
       - scripts/charts.sh
 
+  charts:digests:check:
+    desc: Verify no chart deploys an image by a digest that the chart sets (CI guard)
+    cmds:
+      - scripts/chart-digests.sh
+
   talos:images:
     desc: Regenerate the default images of each pinned Talos version
     cmds:
