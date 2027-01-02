@@ -42,7 +42,7 @@ tasks:
       - scripts/talos-versions.sh --check
 
   pins:skew:check:
-    desc: Verify no Talos or Kubernetes pin is more than one minor past the last minor tag (CI guard)
+    desc: Verify the Talos and Kubernetes pins against the last minor tag, and each cloud facet against its module (CI guard)
     cmds:
       - scripts/pin-skew.sh --check
 

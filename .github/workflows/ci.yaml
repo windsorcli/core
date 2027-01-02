@@ -115,7 +115,7 @@ jobs:
       - name: Validate Talos support table
         run: task talos:versions:check
 
-      # Fail if a Talos or Kubernetes pin is more than one minor past the pin in the last vX.Y.0 tag.
+      # Fail if a Talos or Kubernetes pin is more than one minor past the last vX.Y.0 tag, or a cloud facet and its module differ.
       - name: Validate Talos and Kubernetes pin skew
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
         run: task pins:skew:check

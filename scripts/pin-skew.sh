@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # pin-skew.sh - Fail if a Talos or Kubernetes pin is more than one minor past
-# the same pin in the last vX.Y.0 tag.
+# the same pin in the last vX.Y.0 tag, or if a cloud facet and its module differ.
 #
 # Usage:
 #   scripts/pin-skew.sh --check
@@ -68,6 +68,19 @@ for f in $FILES; do
     fi
   done < <(pins < "$f")
 done
+
+# Each cloud facet and its cluster module have the same Kubernetes version.
+while read -r platform module; do
+  facet="contexts/_template/facets/platform-$platform.yaml"
+  facet_pin="$(pins < "$facet" | awk '$1 == "kubernetes" { print $3 }')"
+  module_pin="$(pins < "terraform/cluster/$module/variables.tf" | awk '$1 == "kubernetes" { print $3 }')"
+  if [ -z "$facet_pin" ] || [ "$facet_pin" != "$module_pin" ]; then
+    echo "::error file=$facet::kubernetes pin \"$facet_pin\" differs from \"$module_pin\" in terraform/cluster/$module/variables.tf"
+    rc=1
+  fi
+done <<< "aws aws-eks
+azure azure-aks
+gcp gcp-gke"
 
 if [ "$rc" -eq 0 ]; then
   echo "Talos and Kubernetes pins are within one minor of $tag."
