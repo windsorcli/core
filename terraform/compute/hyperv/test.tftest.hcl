@@ -943,7 +943,8 @@ run "dhcp_node_address_without_vip" {
 
 # The secrets that talos_upgrade_accepted and talos_downgrade_rejected plan against.
 run "controlplane_applied" {
-  command = apply
+  state_key = "downgrade_guard"
+  command   = apply
 
   variables {
     network_name  = "external"
@@ -954,7 +955,8 @@ run "controlplane_applied" {
 
 # A Talos upgrade whose patch number gains a digit passes the downgrade guard.
 run "talos_upgrade_accepted" {
-  command = plan
+  state_key = "downgrade_guard"
+  command   = plan
 
   variables {
     network_name  = "external"
@@ -970,7 +972,8 @@ run "talos_upgrade_accepted" {
 
 # A Talos downgrade fails at plan.
 run "talos_downgrade_rejected" {
-  command = plan
+  state_key = "downgrade_guard"
+  command   = plan
 
   variables {
     network_name  = "external"
