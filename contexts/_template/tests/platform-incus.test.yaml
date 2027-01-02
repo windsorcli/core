@@ -318,6 +318,8 @@ cases:
         - name: cluster
           path: cluster/talos
           inputs:
+            talos_version: "1.14.7"
+            kubernetes_version: "1.37.4"
             workers:
               - node: 10.5.0.21
               - node: 10.5.0.22

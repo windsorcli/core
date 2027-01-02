@@ -71,6 +71,8 @@ cases:
             - compute
           parallelism: 1
           inputs:
+            talos_version: "1.14.7"
+            kubernetes_version: "1.37.4"
             cluster_name: talos
             vip_interface: null
             skip_machine_config_apply: false

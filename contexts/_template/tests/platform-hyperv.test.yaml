@@ -63,6 +63,8 @@ cases:
             - compute
           parallelism: 1
           inputs:
+            talos_version: "1.14.7"
+            kubernetes_version: "1.37.4"
             cluster_name: talos
         - name: gitops
           path: gitops/flux

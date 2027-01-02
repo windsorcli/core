@@ -111,6 +111,10 @@ jobs:
       - name: Verify Talos image table
         run: task talos:images:verify
 
+      # Fail if terraform/cluster/talos/versions.json differs from the version limits in the Talos source.
+      - name: Validate Talos support table
+        run: task talos:versions:check
+
       # Fail if a Talos or Kubernetes pin is more than one minor past the pin in the last vX.Y.0 tag.
       - name: Validate Talos and Kubernetes pin skew
         if: github.event_name == 'pull_request' && github.base_ref == 'main'

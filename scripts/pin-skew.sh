@@ -13,7 +13,10 @@ cd "$(git rev-parse --show-toplevel)"
 [ "${1:-}" = "--check" ] || { echo "usage: $0 --check" >&2; exit 2; }
 
 FILES="contexts/_template/facets/config-talos.yaml
+contexts/_template/facets/platform-aws.yaml
+contexts/_template/facets/platform-azure.yaml
 contexts/_template/facets/platform-docker.yaml
+contexts/_template/facets/platform-gcp.yaml
 terraform/cluster/aws-eks/variables.tf
 terraform/cluster/azure-aks/variables.tf
 terraform/cluster/gcp-gke/variables.tf"
@@ -27,6 +30,11 @@ pins() {
       split(substr($0, RSTART, RLENGTH), v, ".")
       print kind, ++n[kind], v[1] "." v[2]
       kind = ""
+      next
+    }
+    /^ *kubernetes_version: "[0-9]+\.[0-9]+"/ {
+      match($0, /[0-9]+\.[0-9]+/)
+      print "kubernetes", ++n["kubernetes"], substr($0, RSTART, RLENGTH)
       next
     }
     /^variable "kubernetes_version"/ { cloud = 1; next }
