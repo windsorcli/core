@@ -46,7 +46,7 @@ jobs:
           tools: terraform
 
       - name: Install Windsor CLI
-        uses: windsorcli/action@2417af8cd0a381a4f35cdd1e60e95dc7b4ec4091 # main
+        uses: windsorcli/action@d9044c00c02a98e1bcaf9bc77b478f461837c745 # v0.8.0
         with:
           # renovate: windsor-cli
           ref: 8043f8d3b0e6a7441a927b6a424313ed0e640ddc
