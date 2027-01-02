@@ -111,8 +111,6 @@ cases:
         - name: cni
           inputs:
             chart_repository: oci://charts.example.com/windsor
-            chart_registry_username: ""
-            chart_registry_password: ""
         - name: gitops
           inputs:
             chart_repository: oci://charts.example.com/windsor
@@ -163,9 +161,6 @@ cases:
         - name: cni
           inputs:
             chart_repository: null
-            chart_registry_username: ""
-            chart_registry_password: ""
-            chart_registry_ca: ""
         - name: gitops
           inputs:
             chart_repository: null
@@ -234,7 +229,6 @@ cases:
             chart_registry_plain_http: true
             chart_registry_username: puller
             chart_registry_password: invented
-            chart_registry_ca: ""
         - name: gitops
           inputs:
             chart_repository: null

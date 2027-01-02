@@ -207,7 +207,7 @@ resource "kubernetes_job_v1" "install" {
         host_network         = true
         dns_policy           = "Default"
         restart_policy       = "Never"
-        node_selector        = var.node_selector
+        node_selector        = var.control_plane_only ? { "node-role.kubernetes.io/control-plane" = "" } : {}
         toleration {
           operator = "Exists"
         }

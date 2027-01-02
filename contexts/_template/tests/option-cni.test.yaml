@@ -73,8 +73,7 @@ cases:
       terraform:
         - name: cni
           inputs:
-            node_selector:
-              node-role.kubernetes.io/control-plane: ""
+            control_plane_only: true
 
   # gcp uses GKE Dataplane V2 (Google's managed Cilium integration), wired
   # inline on cluster/gcp-gke — cluster.cni.driver stays empty, same as

@@ -45,7 +45,7 @@ terraform:
       chart_registry_password: "${chart_registry_auth.login ? registries['*'].password : ''}"
       chart_registry_ca: "${chart_registry_auth.ca}"
       # Only the control planes serve the node registry at 127.0.0.1:5000.
-      node_selector: "${cluster.registry.enabled == true ? {'node-role.kubernetes.io/control-plane': ''} : {}}"
+      control_plane_only: ${cluster.registry.enabled == true}
       image_tags: ${cilium_image_tags}
 
   - name: gitops

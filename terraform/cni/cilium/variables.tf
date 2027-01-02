@@ -61,10 +61,10 @@ variable "helm_image" {
   }
 }
 
-variable "node_selector" {
-  description = "Node labels that select where the install Job runs."
-  type        = map(string)
-  default     = {}
+variable "control_plane_only" {
+  description = "Run the install Job on a node with the node-role.kubernetes.io/control-plane label."
+  type        = bool
+  default     = false
   nullable    = false
 }
 

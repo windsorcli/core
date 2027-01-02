@@ -351,7 +351,7 @@ run "job_without_service_host" {
   }
 }
 
-# Verifies the login, the CA, and the node selector of a private registry reach the Job.
+# Verifies the login and the CA of a private registry, and control_plane_only, reach the Job.
 run "private_chart_registry" {
   command = plan
 
@@ -362,7 +362,7 @@ run "private_chart_registry" {
     chart_registry_password = "invented"
     chart_registry_ca       = "ROOTA"
     helm_image              = "registry.example.com/windsorcli/utils:1.0.0"
-    node_selector           = { "node-role.kubernetes.io/control-plane" = "" }
+    control_plane_only      = true
   }
 
   assert {
@@ -387,7 +387,7 @@ run "private_chart_registry" {
 
   assert {
     condition     = kubernetes_job_v1.install.spec[0].template[0].spec[0].node_selector == tomap({ "node-role.kubernetes.io/control-plane" = "" })
-    error_message = "The Job should run on the nodes that node_selector selects"
+    error_message = "The Job should run on a control plane with control_plane_only"
   }
 }
 

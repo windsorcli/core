@@ -1563,10 +1563,7 @@ cases:
           inputs:
             chart_repository: oci://registry.example.com/windsor
             chart_registry_plain_http: false
-            chart_registry_username: ""
-            chart_registry_password: ""
-            chart_registry_ca: ""
-            node_selector: {}
+            control_plane_only: false
         - name: gitops
           inputs:
             chart_repository: oci://registry.example.com/windsor
