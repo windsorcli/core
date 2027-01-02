@@ -96,4 +96,4 @@ A list of strings with no keys: the CPU types that the nodes of the cluster have
 
 The Windsor CLI reads this block by name when `windsor bundle --air-gap` selects images.
 
-On Talos, it has the type of each node, and of the nodes that a pool has above its `nodes` entries. On Hetzner, AWS, Proxmox, vSphere and Hyper-V, the type of a VM comes from its machine image, so `arch` on a node or pool has no effect on it. On EKS, AKS and GKE, it has `amd64` for the system nodes and the type of each pool in `cluster.pools`. A pool with `count: 0` counts when it autoscales.
+On Talos, it has the type of each node, and of the nodes that a pool has above its `nodes` entries. On AWS, vSphere and Hyper-V, each VM is `amd64`. On Proxmox, each VM has the type in `proxmox.arch`, and on Hetzner, a server is `arm64` when its `instance_type` starts with `cax`. `arch` on a node or pool has no effect on those machines. On EKS, AKS and GKE, it has `amd64` for the system nodes and the type of each pool in `cluster.pools`. A pool with `count: 0` counts when it autoscales.
