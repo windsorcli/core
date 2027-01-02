@@ -46,9 +46,10 @@ jobs:
           tools: terraform
 
       - name: Install Windsor CLI
-        uses: windsorcli/action@d025746e8466b83d7157f65cf962b5d02a88d332 # main
+        uses: windsorcli/action@2417af8cd0a381a4f35cdd1e60e95dc7b4ec4091 # main
         with:
-          ref: main
+          # renovate: windsor-cli
+          ref: 8043f8d3b0e6a7441a927b6a424313ed0e640ddc
           context: local
 
       - name: Check that the pull request is open

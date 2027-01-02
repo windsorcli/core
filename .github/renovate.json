@@ -2,7 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "github>aquaproj/aqua-renovate-config#2.16.0",
-    "github>windsorcli/.github//renovate/default#v2.6.1",
+    "github>windsorcli/.github//renovate/default#v3.0.0",
     "docker:pinDigests"
   ],
   "ignorePaths": [
@@ -350,19 +350,6 @@
         "(?:#|//)[ \\t]*artifact:[ \\t]+type=chart[ \\t]+name=(?<depName>\\S+)[ \\t]+repo=(?<registryUrl>https?://\\S+)(?:[ \\t]+depType=(?<depType>\\S+))?[^\\n]*\\n(?:[ \\t]*(?:(?:#|//)[^\\n]*)?\\n)*[^\\n]*?(?<currentValue>[^\\s@\"':,]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?[\"',]?[ \\t]*(?:\\n|$)"
       ],
       "datasourceTemplate": "helm"
-    },
-    {
-      "customType": "regex",
-      "managerFilePatterns": [
-        "/^\\.github/workflows/ci\\.yaml$/"
-      ],
-      "matchStrings": [
-        "(^|\\s)WINDSORCLI_VERSION:\\s*(?<currentValue>v[\\d\\.]+)"
-      ],
-      "depNameTemplate": "version",
-      "datasourceTemplate": "github-tags",
-      "packageNameTemplate": "windsorcli/cli",
-      "versioningTemplate": "semver"
     },
     {
       "customType": "regex",
