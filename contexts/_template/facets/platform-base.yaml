@@ -189,15 +189,17 @@ config:
         ${all(len(node_arch.storage_workers) > 0 ? node_arch.storage_workers : node_arch.controlplanes, # == 'arm64') ? 'arm64' : 'amd64'}
 
   # Arch of the machine image that core selects for the Talos VMs, which cluster.*.arch does not change.
-  # Empty on metal, docker, incus and nutanix, where the context or the host decides it.
+  # Empty on metal, and where nutanix.image_url or the pool's image on incus replaces that image.
   - name: node_arch_image
     value:
       controlplanes: >-
         ${platform == 'hetzner' ? (lower(cluster.controlplanes.instance_type ?? '') startsWith 'cax' ? 'arm64' : 'amd64')
-          : (platform in ['aws', 'proxmox', 'vsphere', 'hyperv'] ? node_arch_default.value : '')}
+          : (platform == 'metal' || (platform == 'nutanix' && (nutanix.image_url ?? '') != '') || (platform == 'incus' && (cluster.controlplanes.image ?? '') != '')
+            ? '' : node_arch_default.value)}
       workers: >-
         ${platform == 'hetzner' ? (lower(cluster.workers.instance_type ?? '') startsWith 'cax' ? 'arm64' : 'amd64')
-          : (platform in ['aws', 'proxmox', 'vsphere', 'hyperv'] ? node_arch_default.value : '')}
+          : (platform == 'metal' || (platform == 'nutanix' && (nutanix.image_url ?? '') != '') || (platform == 'incus' && (cluster.workers.image ?? '') != '')
+            ? '' : node_arch_default.value)}
 
   # Arch of each Talos node, and of each cluster.pools entry on EKS, AKS and GKE.
   - name: cluster_arch
@@ -231,7 +233,7 @@ config:
   # Instance types with an Arm CPU on AWS, Azure and Google Cloud, such as m7g.large, Standard_D4pds_v5 and c4a-standard-4.
   - name: arm_instance_types
     value:
-      pattern: '(?i)^([a-z]+[0-9]+g[a-z]*[.]|a1[.]|p6e-gb|Standard_[A-Z]+[0-9-]+[a-z]*p[a-z]*_|(t2a|c4a|n4a|a4x)-)'
+      pattern: '(?i)^([a-z]+[0-9]+g[a-z]*[.]|a1[.]|p6e-gb|Standard_[A-Z]+[0-9-]+[a-z]*p[a-z]*_|Standard_ND[0-9a-z_]*_GB[0-9]+|(t2a|c4a|n4a|a4x)-)'
 
   # Each CPU type that a node of the cluster has or can get, sorted.
   # EKS, AKS and GKE have amd64 system nodes, unless a pool named system replaces them on EKS.

@@ -46,6 +46,12 @@ x-defaults:
     network:
       cidr_block: 10.5.0.0/16
 
+  # A custom image, so cluster.*.arch applies to the VMs.
+  nutanix: &nutanix
+    cluster: pe-01
+    subnet: vm-net
+    image_url: https://images.example.com/talos.iso
+
   cp1: &cp1 {endpoint: "10.5.0.10:50000", node: 10.5.0.10}
   worker1: &worker1 {endpoint: "10.5.0.21:50000", node: 10.5.0.21}
 
@@ -67,7 +73,7 @@ cases:
     values:
       <<: *talos
       platform: nutanix
-      nutanix: &nutanix
+      nutanix:
         cluster: pe-01
         subnet: vm-net
     expect:
@@ -351,6 +357,50 @@ cases:
       config:
         cluster_architectures: [arm64]
 
+  - name: nutanix without nutanix.image_url is amd64 whatever arch says
+    values:
+      <<: *talos
+      platform: nutanix
+      nutanix:
+        cluster: pe-01
+        subnet: vm-net
+      cluster:
+        controlplanes:
+          arch: arm64
+        workers:
+          arch: arm64
+          count: 1
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  - name: incus without a pool image is amd64 whatever arch says
+    values:
+      <<: *talos
+      platform: incus
+      cluster:
+        controlplanes:
+          arch: arm64
+          nodes:
+            controlplane-1: *cp1
+    expect:
+      config:
+        cluster_architectures: [amd64]
+
+  - name: incus with a pool image has the arch of the pool
+    values:
+      <<: *talos
+      platform: incus
+      cluster:
+        controlplanes:
+          arch: arm64
+          image: local:talos-arm64
+          nodes:
+            controlplane-1: *cp1
+    expect:
+      config:
+        cluster_architectures: [arm64]
+
   # Hetzner servers, and Talos on EC2
   - name: hetzner cax servers are arm64
     values:
@@ -524,10 +574,11 @@ cases:
         pools:
           a: {class: general, count: 1, instance_types: [Standard_D4pds_v5]}
           b: {class: general, count: 1, instance_types: [Standard_E4-2pds_v5]}
+          c: {class: gpu, count: 1, instance_types: [Standard_ND128isr_NDR_GB200_v6]}
     expect:
       config:
         cluster_arch:
-          pools: [arm64, arm64]
+          pools: [arm64, arm64, arm64]
         cluster_architectures: [amd64, arm64]
 
   - name: amd64 instance types on azure
@@ -537,10 +588,11 @@ cases:
         pools:
           a: {class: general, count: 1, instance_types: [Standard_D4s_v5]}
           b: {class: gpu, count: 1, instance_types: [Standard_NP10s]}
+          c: {class: gpu, count: 1, instance_types: [Standard_ND96isr_H100_v5]}
     expect:
       config:
         cluster_arch:
-          pools: [amd64, amd64]
+          pools: [amd64, amd64, amd64]
         cluster_architectures: [amd64]
 
   - name: Arm and amd64 instance types on gcp
