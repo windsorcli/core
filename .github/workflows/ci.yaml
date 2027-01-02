@@ -390,7 +390,8 @@ jobs:
         with:
           fetch-depth: ${{ matrix.mode == 'upgrade' && '0' || '1' }}
 
-      # Upgrade mode re-runs when terraform, kustomize, contexts, or windsor.yaml change.
+      # Upgrade mode runs when terraform, kustomize, contexts, windsor.yaml, or this file change.
+      # This file sets the Windsor CLI version.
       # Virtualization mode runs when KubeVirt files change.
       - name: Check infra changes
         id: infra_diff
@@ -418,8 +419,8 @@ jobs:
             exit 1
           fi
           git fetch origin "$BASE_BRANCH"
-          if git diff --quiet "origin/$BASE_BRANCH" HEAD -- terraform kustomize contexts windsor.yaml; then
-            echo "No infra changes (terraform, kustomize, contexts, windsor.yaml). Skipping upgrade test."
+          if git diff --quiet "origin/$BASE_BRANCH" HEAD -- terraform kustomize contexts windsor.yaml .github/workflows/ci.yaml; then
+            echo "No infra changes (terraform, kustomize, contexts, windsor.yaml, ci.yaml). Skipping upgrade test."
             echo "skip=true" >> $GITHUB_OUTPUT
             echo "expect_bump=false" >> $GITHUB_OUTPUT
           else
