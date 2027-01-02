@@ -5,6 +5,18 @@ for everything else are generated from merged PRs.
 
 ## Unreleased
 
+### vSphere nodes with Talos extensions reinstall and reboot
+
+This applies to `platform: vsphere` contexts that use Longhorn, Mayastor, or
+the `intel` GPU driver. Their nodes now run the `vmware-installer` image with
+the VMware guest agent. The next `windsor apply` reinstalls Talos and reboots
+every node, even when the Talos version does not change. Nodes upgrade one at
+a time, control planes first.
+
+Before you apply, check that every node is Ready and that every storage volume
+is healthy. In a cluster with one control plane, the Kubernetes API is
+unavailable while that node reboots.
+
 ### Reboot Talos nodes that use a private registry CA
 
 This applies to Talos contexts with `pki.trusted_cas` and an https

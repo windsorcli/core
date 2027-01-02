@@ -73,7 +73,8 @@ config:
       nodes: >-
         ${map(1..int(cluster.controlplanes.count ?? 1), fromPairs([
           ["name", int(cluster.controlplanes.count ?? 1) > 1 ? "controlplane-" + string(#) : "controlplane"],
-          ["ipv4", vsphere_effective.dhcp ? null : cluster_node_addresses.controlplanes[# - 1].ipv4]
+          ["ipv4", vsphere_effective.dhcp ? null : cluster_node_addresses.controlplanes[# - 1].ipv4],
+          ["install_image", cluster_node_entries.controlplanes[# - 1]?.install_image]
         ]))}
 
   # One VM per worker, addressed like the control planes.
@@ -82,8 +83,17 @@ config:
       nodes: >-
         ${(cluster.workers.count ?? 0) == 0 ? [] : map(1..int(cluster.workers.count), fromPairs([
           ["name", int(cluster.workers.count) > 1 ? "worker-" + string(#) : "worker"],
-          ["ipv4", vsphere_effective.dhcp ? null : cluster_node_addresses.workers[# - 1].ipv4]
+          ["ipv4", vsphere_effective.dhcp ? null : cluster_node_addresses.workers[# - 1].ipv4],
+          ["install_image", cluster_node_entries.workers[# - 1]?.install_image]
         ]))}
+
+  # The install_image that each node declares, by VM name.
+  - name: vsphere_install_images
+    value:
+      declared: >-
+        ${fromPairs(map(
+          filter(concat(vsphere_controlplanes.nodes, vsphere_workers.nodes), get(#, "install_image") != null),
+          [get(#, "name"), get(#, "install_image")]))}
 
   # Static addressing defaults to the .1 gateway and public nameservers.
   # network_effective holds the gateway, since cidrhost() on network's own name doesn't evaluate.
@@ -106,7 +116,7 @@ config:
             : ""
         }
 
-  # Compute's nodes, else declared nodes unless DHCP, reduced to the node and endpoint fields.
+  # Compute's nodes, else declared nodes unless DHCP, reduced to the node, endpoint and declared install_image.
   - name: talos_node_targets
     value:
       controlplanes: >-
@@ -114,14 +124,18 @@ config:
           len(terraform_output("compute", "controlplanes") ?? []) > 0
             ? terraform_output("compute", "controlplanes")
             : (vsphere_effective.dhcp ? [] : filter(cluster_node_entries.controlplanes, # != null)),
-          fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint")))}
+          fromPairs(filter(
+            concat([["install_image", get(vsphere_install_images.declared, get(#, "hostname") ?? "")]], toPairs(#)),
+            get(#, 0) in ["node", "endpoint", "install_image"] && get(#, 1) != null)))}
       workers: >-
         ${map(
           len(terraform_output("compute", "workers") ?? []) > 0
             ? terraform_output("compute", "workers")
             : (vsphere_effective.dhcp ? []
               : ((cluster.workers.count ?? 0) > 0 ? filter(cluster_node_entries.workers, # != null) : [])),
-          fromPairs(filter(toPairs(#), get(#, 0) == "node" || get(#, 0) == "endpoint")))}
+          fromPairs(filter(
+            concat([["install_image", get(vsphere_install_images.declared, get(#, "hostname") ?? "")]], toPairs(#)),
+            get(#, 0) in ["node", "endpoint", "install_image"] && get(#, 1) != null)))}
 
   # dns.private_domain falls back to dns.domain, then <id>.local, since the gateway certificate requires a SAN.
   - name: dns
@@ -252,14 +266,18 @@ terraform:
           len(terraform_output("compute", "controlplanes") ?? []) > 0
             ? terraform_output("compute", "controlplanes")
             : (vsphere_effective.dhcp ? [] : filter(cluster_node_entries.controlplanes, # != null)),
-          fromPairs(concat([['install_image', vsphere_effective.install_image]], toPairs(#))))}
+          fromPairs(concat(
+            [["install_image", get(vsphere_install_images.declared, get(#, "hostname") ?? "") ?? vsphere_effective.install_image]],
+            toPairs(#))))}
       workers: >-
         ${map(
           len(terraform_output("compute", "workers") ?? []) > 0
             ? terraform_output("compute", "workers")
             : (vsphere_effective.dhcp ? [] : ((cluster.workers.count ?? 0) > 0
               ? filter(cluster_node_entries.workers, # != null) : [])),
-          fromPairs(concat([['install_image', vsphere_effective.install_image]], toPairs(#))))}
+          fromPairs(concat(
+            [["install_image", get(vsphere_install_images.declared, get(#, "hostname") ?? "") ?? vsphere_effective.install_image]],
+            toPairs(#))))}
       common_config_patches: ${talos_common.common_config_patches}
       controlplane_config_patches: ${talos_common.controlplane_config_patches}
       worker_config_patches: ${talos_common.worker_config_patches}
