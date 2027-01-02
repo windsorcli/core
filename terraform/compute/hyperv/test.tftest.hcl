@@ -940,3 +940,46 @@ run "dhcp_node_address_without_vip" {
     error_message = "A DHCP node should have the first guest address that is not the VIP"
   }
 }
+
+# The secrets that talos_upgrade_accepted and talos_downgrade_rejected plan against.
+run "controlplane_applied" {
+  state_key = "downgrade_guard"
+  command   = apply
+
+  variables {
+    network_name  = "external"
+    talos_version = "1.12.6"
+    instances     = [{ name = "controlplane", role = "controlplane", ipv4 = "10.5.0.10" }]
+  }
+}
+
+# A Talos upgrade whose patch number gains a digit passes the downgrade guard.
+run "talos_upgrade_accepted" {
+  state_key = "downgrade_guard"
+  command   = plan
+
+  variables {
+    network_name  = "external"
+    talos_version = "1.12.10"
+    instances     = [{ name = "controlplane", role = "controlplane", ipv4 = "10.5.0.10" }]
+  }
+
+  assert {
+    condition     = talos_machine_secrets.this[0].talos_version == "v1.12.6"
+    error_message = "Secrets should keep the Talos version they were created with"
+  }
+}
+
+# A Talos downgrade fails at plan.
+run "talos_downgrade_rejected" {
+  state_key = "downgrade_guard"
+  command   = plan
+
+  variables {
+    network_name  = "external"
+    talos_version = "1.11.5"
+    instances     = [{ name = "controlplane", role = "controlplane", ipv4 = "10.5.0.10" }]
+  }
+
+  expect_failures = [talos_machine_secrets.this]
+}

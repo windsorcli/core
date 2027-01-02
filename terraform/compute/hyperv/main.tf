@@ -197,10 +197,25 @@ locals {
 # Cluster Identity
 # =============================================================================
 
+locals {
+  # var.talos_version as major * 10^6 + minor * 10^3 + patch.
+  talos_version_number = try(sum([for i, p in split(".", var.talos_version) : tonumber(p) * pow(1000, 2 - i)]), 0)
+}
+
 # The talos_machine_secrets is the cluster identity that cluster/talos renders and applies the machine configs with.
+# It keeps the Talos version it was created with and rejects a lower var.talos_version.
 resource "talos_machine_secrets" "this" {
   count         = length(local.cluster_nodes) > 0 ? 1 : 0
   talos_version = "v${var.talos_version}"
+
+  lifecycle {
+    ignore_changes = [talos_version]
+
+    postcondition {
+      condition     = local.talos_version_number >= try(sum([for i, p in split(".", trimprefix(self.talos_version, "v")) : tonumber(p) * pow(1000, 2 - i)]), 0)
+      error_message = "talos_version ${var.talos_version} is lower than ${trimprefix(self.talos_version, "v")}, the version the cluster secrets were created with. Downgrading Talos is not supported."
+    }
+  }
 }
 
 # =============================================================================
