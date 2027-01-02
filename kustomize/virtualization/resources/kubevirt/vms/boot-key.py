@@ -70,8 +70,10 @@ class Cluster:
         self.host = os.environ["KUBERNETES_SERVICE_HOST"]
         self.port = int(os.environ["KUBERNETES_SERVICE_PORT"])
         self.context = ssl.create_default_context(cafile=os.path.join(SA_DIR, "ca.crt"))
+        self.context.minimum_version = ssl.TLSVersion.TLSv1_2
         # virt-handler signs its metrics certificate with a CA that this account cannot read.
         self.metrics_context = ssl.create_default_context()
+        self.metrics_context.minimum_version = ssl.TLSVersion.TLSv1_2
         self.metrics_context.check_hostname = False
         self.metrics_context.verify_mode = ssl.CERT_NONE
         self.metrics_address = None
