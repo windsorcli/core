@@ -942,10 +942,6 @@ properties:
             type: boolean
             default: true
             description: Enable demo database cluster
-          static:
-            type: boolean
-            default: false
-            description: Enable static website demo
           bookinfo:
             type: boolean
             default: false

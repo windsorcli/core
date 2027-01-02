@@ -20,7 +20,7 @@ composition. Links from there land here.
 | [compute](compute/) | Node-lifecycle controllers for elastic clusters (EKS cluster-autoscaler). |
 | [csi](csi/) | Persistent storage drivers and StorageClasses. AWS EBS, Azure Disk, GCP Persistent Disk, OpenEBS host-path, and Longhorn distributed. |
 | [database](database/) | CloudNativePG operator for in-cluster PostgreSQL, plus the driver-specific resources (ProviderConfig, monitoring, app-role) for RDS, Azure Database for PostgreSQL, and Cloud SQL. |
-| [demo](demo/) | Sample applications (PostgreSQL cluster, static website, Istio bookinfo) for blueprint validation. |
+| [demo](demo/) | Sample applications (PostgreSQL cluster, Istio bookinfo) for blueprint validation. |
 | [devices](devices/) | Node Feature Discovery labels for USB serial devices and Intel and NVIDIA GPUs, and device plugins that expose them and optical drives as extended resources. |
 | [dns](dns/) | external-dns for hostname publication and (opt-in) coredns or PowerDNS for in-cluster private DNS. |
 | [gateway](gateway/) | Gateway API implementation (Envoy Gateway or Cilium) and the cluster's external and internal Gateways. |
