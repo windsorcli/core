@@ -34,10 +34,11 @@ flowchart LR
 ```
 
 The pattern is bootstrap-then-adopt. Terraform installs Cilium first
-via the Talos API, because Flux can't reconcile until pod networking
-is up. Flux then adopts the running HelmRelease so day-2 changes flow
-through GitOps. The HelmRelease CR lives in `system-cni`, and the
-Cilium workloads deploy into `kube-system` per upstream convention.
+with the Job `kube-system/cilium-install`, because Flux can't reconcile
+until pod networking is up. Flux then adopts the running HelmRelease so
+day-2 changes flow through GitOps. The HelmRelease CR lives in
+`system-cni`, and the Cilium workloads deploy into `kube-system` per
+upstream convention.
 
 ## Recipes
 
@@ -103,8 +104,11 @@ If `HelmRelease/cilium` reports `no matches for kind
 CiliumLoadBalancerIPPool`, the Cilium chart installs those CRDs and
 reconciling Flux too early can race the install. Re-reconcile.
 
-Terraform sets the Cilium chart version and values only when it creates
-the release, and Flux makes every later change. If the operator replica
+If the first install fails, `windsor exec -- kubectl describe pod --namespace
+kube-system --selector app=cilium-install` shows the reason under `Message`.
+
+The Terraform Job sets the Cilium chart version and values only at the
+first install, and Flux makes every later change. If the operator replica
 count changes right after a new cluster starts, the Terraform
 `operator_replicas` and the Flux substitution disagree. Both have to
 derive from `topology`.

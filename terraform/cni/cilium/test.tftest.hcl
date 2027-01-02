@@ -1,5 +1,7 @@
 mock_provider "helm" {}
 
+mock_provider "kubernetes" {}
+
 variables {
   image_tags = {
     cilium   = "v1.2.3@sha256:aaaa"
@@ -9,8 +11,7 @@ variables {
   }
 }
 
-# Verifies the bootstrap helm_release is created with the expected metadata and
-# chart-default values (privileged on, cgroup auto-mount on, no explicit caps).
+# Verifies the chart values with the defaults (privileged on, cgroup auto-mount on, no explicit caps).
 run "minimal_configuration" {
   command = plan
 
@@ -19,84 +20,45 @@ run "minimal_configuration" {
   }
 
   assert {
-    condition     = helm_release.cilium.chart == "cilium"
-    error_message = "Chart should be 'cilium'"
-  }
-
-  assert {
-    condition     = helm_release.cilium.name == "cilium"
-    error_message = "Release name should be 'cilium' so Flux can adopt it via matching releaseName"
-  }
-
-  assert {
-    condition     = helm_release.cilium.namespace == "kube-system"
-    error_message = "Release should be installed in kube-system per Cilium upstream convention"
-  }
-
-  assert {
-    condition     = helm_release.cilium.repository == "oci://quay.io/cilium/charts"
-    error_message = "Repository should be the official Cilium OCI chart registry"
-  }
-
-  assert {
-    condition     = helm_release.cilium.timeout == 600
-    error_message = "Timeout should be 600s to accommodate cold-cluster image pulls + CRD apply"
-  }
-
-  assert {
-    condition     = helm_release.cilium.wait == true
-    error_message = "wait=true ensures downstream terraform steps don't race the bootstrap"
-  }
-
-  assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).ipam.mode == "kubernetes"
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).ipam.mode == "kubernetes"
     error_message = "IPAM mode should default to 'kubernetes'"
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).operator.replicas == 2
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).operator.replicas == 2
     error_message = "Default topology is multi-node so operator replicas should be 2 (chart-aligned for controller redundancy)"
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).kubeProxyReplacement == true
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).kubeProxyReplacement == true
     error_message = "kubeProxyReplacement should be enabled by default"
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).k8sServiceHost == "10.5.0.10"
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).k8sServiceHost == "10.5.0.10"
     error_message = "k8sServiceHost should reflect the k8s_service_host input"
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).k8sServicePort == 6443
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).k8sServicePort == 6443
     error_message = "k8sServicePort should default to 6443"
   }
 
   assert {
-    condition     = !contains(keys(yamldecode(helm_release.cilium.values[0])), "securityContext")
+    condition     = !contains(keys(yamldecode(kubernetes_config_map_v1.install.data["values.yaml"])), "securityContext")
     error_message = "securityContext should be absent when privileged, so the chart default applies"
   }
 
   assert {
-    condition     = !contains(keys(yamldecode(helm_release.cilium.values[0])), "cgroup")
+    condition     = !contains(keys(yamldecode(kubernetes_config_map_v1.install.data["values.yaml"])), "cgroup")
     error_message = "cgroup should be absent when auto-mount is on, so the chart default applies"
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).encryption.ztunnel.image.digest == ""
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).encryption.ztunnel.image.digest == ""
     error_message = "ztunnel image digest should be pinned to a non-null string regardless of encryption mode"
   }
 
-  assert {
-    condition     = helm_release.cilium.take_ownership == true
-    error_message = "take_ownership should be true so the bootstrap upgrade can adopt unowned resources like cilium-ca instead of erroring"
-  }
-
-  assert {
-    condition     = helm_release.cilium.reuse_values == true
-    error_message = "reuse_values should be true so a bootstrap re-apply merges onto Flux-owned values (hubble, gateway, l2) instead of overwriting them"
-  }
 }
 
 # Verifies privileged=false swaps full-privileged mode for an explicit Linux
@@ -110,17 +72,17 @@ run "privileged_false_sets_explicit_capabilities" {
   }
 
   assert {
-    condition     = contains(yamldecode(helm_release.cilium.values[0]).securityContext.capabilities.ciliumAgent, "NET_ADMIN")
+    condition     = contains(yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).securityContext.capabilities.ciliumAgent, "NET_ADMIN")
     error_message = "ciliumAgent capabilities should include NET_ADMIN"
   }
 
   assert {
-    condition     = contains(yamldecode(helm_release.cilium.values[0]).securityContext.capabilities.ciliumAgent, "SYS_ADMIN")
+    condition     = contains(yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).securityContext.capabilities.ciliumAgent, "SYS_ADMIN")
     error_message = "ciliumAgent capabilities should include SYS_ADMIN"
   }
 
   assert {
-    condition     = contains(yamldecode(helm_release.cilium.values[0]).securityContext.capabilities.cleanCiliumState, "NET_ADMIN")
+    condition     = contains(yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).securityContext.capabilities.cleanCiliumState, "NET_ADMIN")
     error_message = "cleanCiliumState capabilities should include NET_ADMIN"
   }
 }
@@ -136,12 +98,12 @@ run "cgroup_auto_mount_false_configures_host_mount" {
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).cgroup.autoMount.enabled == false
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).cgroup.autoMount.enabled == false
     error_message = "cgroup.autoMount.enabled should be false"
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).cgroup.hostRoot == "/sys/fs/cgroup"
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).cgroup.hostRoot == "/sys/fs/cgroup"
     error_message = "cgroup.hostRoot should point at the standard cgroup v2 mount"
   }
 }
@@ -156,17 +118,17 @@ run "kube_proxy_replacement_disabled" {
   }
 
   assert {
-    condition     = !contains(keys(yamldecode(helm_release.cilium.values[0])), "kubeProxyReplacement")
+    condition     = !contains(keys(yamldecode(kubernetes_config_map_v1.install.data["values.yaml"])), "kubeProxyReplacement")
     error_message = "kubeProxyReplacement should be absent when kube-proxy replacement is disabled"
   }
 
   assert {
-    condition     = !contains(keys(yamldecode(helm_release.cilium.values[0])), "k8sServiceHost")
+    condition     = !contains(keys(yamldecode(kubernetes_config_map_v1.install.data["values.yaml"])), "k8sServiceHost")
     error_message = "k8sServiceHost should be absent when kube-proxy replacement is disabled"
   }
 
   assert {
-    condition     = !contains(keys(yamldecode(helm_release.cilium.values[0])), "k8sServicePort")
+    condition     = !contains(keys(yamldecode(kubernetes_config_map_v1.install.data["values.yaml"])), "k8sServicePort")
     error_message = "k8sServicePort should be absent when kube-proxy replacement is disabled"
   }
 }
@@ -181,12 +143,12 @@ run "ipam_mode_eni" {
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).ipam.mode == "eni"
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).ipam.mode == "eni"
     error_message = "IPAM mode should reflect the input variable"
   }
 }
 
-# Verifies a hostname and non-default port pass through to the release values.
+# Verifies a hostname and non-default port pass through to the chart values.
 run "k8s_service_host_and_port" {
   command = plan
 
@@ -196,30 +158,13 @@ run "k8s_service_host_and_port" {
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).k8sServiceHost == "localhost"
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).k8sServiceHost == "localhost"
     error_message = "k8sServiceHost should reflect the k8s_service_host input"
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).k8sServicePort == 7445
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).k8sServicePort == 7445
     error_message = "k8sServicePort should reflect the k8s_service_port input"
-  }
-}
-
-# Verifies the chart version is controlled by the cilium_version variable. This
-# sets the initial install version; the Flux HelmRelease reconciles to whatever
-# version it specifies and owns subsequent upgrades.
-run "custom_cilium_version" {
-  command = plan
-
-  variables {
-    k8s_service_host = "10.5.0.10"
-    cilium_version   = "1.17.2"
-  }
-
-  assert {
-    condition     = helm_release.cilium.version == "1.17.2"
-    error_message = "Chart version should reflect the cilium_version input"
   }
 }
 
@@ -234,13 +179,13 @@ run "operator_replicas_one_passes_through" {
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).operator.replicas == 1
-    error_message = "operator_replicas=1 input should produce operator.replicas=1 in the release values"
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).operator.replicas == 1
+    error_message = "operator_replicas=1 input should produce operator.replicas=1 in the chart values"
   }
 }
 
-# Verifies the chart repository and image registry inputs reach the release, and
-# that the defaults point at upstream quay.io.
+# Verifies the image registry input reaches the chart values, and that the default
+# points at upstream quay.io.
 run "default_image_registry" {
   command = plan
 
@@ -249,74 +194,63 @@ run "default_image_registry" {
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).image.repository == "quay.io/cilium/cilium"
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).image.repository == "quay.io/cilium/cilium"
     error_message = "Agent image should default to quay.io/cilium/cilium"
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).operator.image.repository == "quay.io/cilium/operator"
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).operator.image.repository == "quay.io/cilium/operator"
     error_message = "Operator image should default to quay.io/cilium/operator"
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).image.tag == var.image_tags.cilium && yamldecode(helm_release.cilium.values[0]).image.useDigest == false
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).image.tag == var.image_tags.cilium && yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).image.useDigest == false
     error_message = "Agent image tag should follow image_tags, with the digest in the tag"
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).operator.image.tag == var.image_tags.operator
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).operator.image.tag == var.image_tags.operator
     error_message = "Operator image tag should follow image_tags"
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).envoy.image.tag == var.image_tags.envoy && yamldecode(helm_release.cilium.values[0]).certgen.image.tag == var.image_tags.certgen
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).envoy.image.tag == var.image_tags.envoy && yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).certgen.image.tag == var.image_tags.certgen
     error_message = "Envoy and certgen image tags should follow image_tags"
   }
 }
 
-run "custom_chart_repository_and_image_registry" {
+run "custom_image_registry" {
   command = plan
 
   variables {
     k8s_service_host = "10.5.0.10"
-    chart_repository = "oci://registry.example.com/charts"
     image_registry   = "registry.example.com:5000/mirror/cilium"
   }
 
   assert {
-    condition     = helm_release.cilium.repository == "oci://registry.example.com/charts"
-    error_message = "Repository should reflect the chart_repository input"
-  }
-
-  assert {
-    condition     = helm_release.cilium.chart == "cilium"
-    error_message = "Chart name should stay 'cilium' with a custom repository"
-  }
-
-  assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).image.repository == "registry.example.com:5000/mirror/cilium/cilium"
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).image.repository == "registry.example.com:5000/mirror/cilium/cilium"
     error_message = "Agent image should be read from image_registry"
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).operator.image.repository == "registry.example.com:5000/mirror/cilium/operator"
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).operator.image.repository == "registry.example.com:5000/mirror/cilium/operator"
     error_message = "Operator image should be read from image_registry"
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).envoy.image.repository == "registry.example.com:5000/mirror/cilium/cilium-envoy"
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).envoy.image.repository == "registry.example.com:5000/mirror/cilium/cilium-envoy"
     error_message = "Envoy image should be read from image_registry"
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).certgen.image.repository == "registry.example.com:5000/mirror/cilium/certgen"
+    condition     = yamldecode(kubernetes_config_map_v1.install.data["values.yaml"]).certgen.image.repository == "registry.example.com:5000/mirror/cilium/certgen"
     error_message = "certgen image should be read from image_registry"
   }
 }
 
 # Verifies input validation rejects malformed cilium_version, a URL as
 # k8s_service_host, an out-of-range k8s_service_port, unsupported ipam_mode,
-# and out-of-range operator_replicas.
+# out-of-range operator_replicas, and addresses in the wrong format.
 run "invalid_inputs_fail_validation" {
   command = plan
 
@@ -328,6 +262,7 @@ run "invalid_inputs_fail_validation" {
     operator_replicas = 99                 # out of range
     chart_repository  = "quay.io/cilium"   # no scheme
     image_registry    = "https://quay.io/" # scheme and trailing slash
+    helm_image        = "https://utils"    # scheme
   }
 
   expect_failures = [
@@ -338,36 +273,196 @@ run "invalid_inputs_fail_validation" {
     var.operator_replicas,
     var.chart_repository,
     var.image_registry,
+    var.helm_image,
   ]
 }
 
-# Verifies a changed cilium_version or chart value plans no change to an existing release.
-run "release_created" {
-  command = apply
-
-  variables {
-    k8s_service_host  = "10.5.0.10"
-    cilium_version    = "1.20.5"
-    operator_replicas = 1
-  }
-}
-
-run "version_and_values_changes_are_ignored" {
+# Verifies the Job runs from the host network on any node, reads the vendor chart, and
+# reaches the API server at k8s_service_host.
+run "job_defaults" {
   command = plan
 
   variables {
-    k8s_service_host  = "10.5.0.10"
-    cilium_version    = "1.20.6"
-    operator_replicas = 2
+    k8s_service_host = "localhost"
+    k8s_service_port = 7445
+    cilium_version   = "1.17.2"
   }
 
   assert {
-    condition     = helm_release.cilium.version == "1.20.5"
-    error_message = "helm_release.cilium.version should keep the value in state"
+    condition     = kubernetes_job_v1.install.metadata[0].namespace == "kube-system" && kubernetes_job_v1.install.wait_for_completion == true
+    error_message = "The Job should run in kube-system and block the apply"
   }
 
   assert {
-    condition     = yamldecode(helm_release.cilium.values[0]).operator.replicas == 1
-    error_message = "helm_release.cilium.values should keep the value in state"
+    condition     = kubernetes_job_v1.install.spec[0].backoff_limit == 0 && kubernetes_job_v1.install.spec[0].ttl_seconds_after_finished == null
+    error_message = "The Job should run once and stay in the cluster"
+  }
+
+  assert {
+    condition     = kubernetes_job_v1.install.spec[0].template[0].spec[0].host_network == true && kubernetes_job_v1.install.spec[0].template[0].spec[0].dns_policy == "Default"
+    error_message = "The Job should use the network and DNS of the node"
+  }
+
+  assert {
+    condition     = kubernetes_job_v1.install.spec[0].template[0].spec[0].toleration[0].operator == "Exists"
+    error_message = "The Job should tolerate every taint"
+  }
+
+  assert {
+    condition     = length(coalesce(kubernetes_job_v1.install.spec[0].template[0].spec[0].node_selector, {})) == 0
+    error_message = "The Job should run on any node by default"
+  }
+
+  assert {
+    condition     = contains([for e in kubernetes_job_v1.install.spec[0].template[0].spec[0].container[0].env : "${e.name}=${e.value}"], "CHART_ARGS=oci://quay.io/cilium/charts/cilium")
+    error_message = "The chart should come from the official Cilium OCI chart registry with no extra flags"
+  }
+
+  assert {
+    condition     = contains([for e in kubernetes_job_v1.install.spec[0].template[0].spec[0].container[0].env : "${e.name}=${e.value}"], "CHART_VERSION=1.17.2")
+    error_message = "The chart version should reflect the cilium_version input"
+  }
+
+  assert {
+    condition = alltrue([
+      for e in ["KUBERNETES_SERVICE_HOST=localhost", "KUBERNETES_SERVICE_PORT=7445"] :
+      contains([for e in kubernetes_job_v1.install.spec[0].template[0].spec[0].container[0].env : "${e.name}=${e.value}"], e)
+    ])
+    error_message = "The Job should reach the API server at k8s_service_host and k8s_service_port"
+  }
+
+  assert {
+    condition     = jsondecode(local.registry_config).auths == {}
+    error_message = "The login should be empty without a username"
+  }
+}
+
+# Verifies an empty k8s_service_host leaves the API server address to the cluster.
+run "job_without_service_host" {
+  command = plan
+
+  variables {
+    kube_proxy_replacement = false
+  }
+
+  assert {
+    condition     = !contains([for e in kubernetes_job_v1.install.spec[0].template[0].spec[0].container[0].env : e.name], "KUBERNETES_SERVICE_HOST")
+    error_message = "KUBERNETES_SERVICE_HOST should be absent without k8s_service_host"
+  }
+}
+
+# Verifies the login and the CA of a private registry, and control_plane_only, reach the Job.
+run "private_chart_registry" {
+  command = plan
+
+  variables {
+    k8s_service_host        = "10.5.0.10"
+    chart_repository        = "oci://registry.example.com:5000/charts/"
+    chart_registry_username = "puller"
+    chart_registry_password = "invented"
+    chart_registry_ca       = "ROOTA"
+    helm_image              = "registry.example.com/windsorcli/utils:1.0.0"
+    control_plane_only      = true
+  }
+
+  assert {
+    condition     = contains([for e in kubernetes_job_v1.install.spec[0].template[0].spec[0].container[0].env : "${e.name}=${e.value}"], "CHART_ARGS=oci://registry.example.com:5000/charts/cilium --ca-file /tmp/ca.crt")
+    error_message = "The Job should read the chart from chart_repository with the CA file"
+  }
+
+  assert {
+    condition     = kubernetes_config_map_v1.install.data["ca.crt"] == "ROOTA"
+    error_message = "The ConfigMap should hold chart_registry_ca"
+  }
+
+  assert {
+    condition     = nonsensitive(local.registry_config) == jsonencode({ auths = { "registry.example.com:5000" = { auth = base64encode("puller:invented") } } })
+    error_message = "The login should use the host and port of chart_repository"
+  }
+
+  assert {
+    condition     = kubernetes_job_v1.install.spec[0].template[0].spec[0].container[0].image == "registry.example.com/windsorcli/utils:1.0.0"
+    error_message = "The Job image should reflect the helm_image input"
+  }
+
+  assert {
+    condition     = kubernetes_job_v1.install.spec[0].template[0].spec[0].node_selector == tomap({ "node-role.kubernetes.io/control-plane" = "" })
+    error_message = "The Job should run on a control plane with control_plane_only"
+  }
+}
+
+# Verifies a plain-HTTP registry adds the --plain-http flag.
+run "plain_http_chart_registry" {
+  command = plan
+
+  variables {
+    k8s_service_host          = "10.5.0.10"
+    chart_repository          = "oci://charts.test:5000/windsor"
+    chart_registry_plain_http = true
+  }
+
+  assert {
+    condition     = contains([for e in kubernetes_job_v1.install.spec[0].template[0].spec[0].container[0].env : "${e.name}=${e.value}"], "CHART_ARGS=oci://charts.test:5000/windsor/cilium --plain-http")
+    error_message = "The Job should read the chart over plain HTTP"
+  }
+}
+
+# Verifies an https:// repository passes as --repo.
+run "web_chart_repository" {
+  command = plan
+
+  variables {
+    k8s_service_host = "10.5.0.10"
+    chart_repository = "https://helm.cilium.io"
+  }
+
+  assert {
+    condition     = contains([for e in kubernetes_job_v1.install.spec[0].template[0].spec[0].container[0].env : "${e.name}=${e.value}"], "CHART_ARGS=cilium --repo https://helm.cilium.io")
+    error_message = "The Job should read the chart from the web repository"
+  }
+}
+
+# Verifies the pod template follows the chart values, so a changed value replaces the Job.
+# Helm finds a Docker Hub login only under https://index.docker.io/v1/.
+run "docker_hub_chart_registry" {
+  command = plan
+
+  variables {
+    chart_repository        = "oci://registry-1.docker.io/example"
+    chart_registry_username = "puller"
+    chart_registry_password = "invented"
+  }
+
+  assert {
+    condition     = nonsensitive(local.registry_config) == jsonencode({ auths = { "https://index.docker.io/v1/" = { auth = base64encode("puller:invented") } } })
+    error_message = "The Docker Hub login should be under the address Helm looks up"
+  }
+}
+
+# A new resource takes the mocked id, and one updated in place keeps the id of the run before.
+run "first_install" {
+  command = apply
+
+  override_resource {
+    target = kubernetes_job_v1.install
+    values = { id = "first" }
+  }
+}
+
+run "changed_values_replace_the_job" {
+  command = apply
+
+  variables {
+    operator_replicas = 1
+  }
+
+  override_resource {
+    target = kubernetes_job_v1.install
+    values = { id = "second" }
+  }
+
+  assert {
+    condition     = kubernetes_job_v1.install.id == "second"
+    error_message = "A change of only the ConfigMap should replace the Job"
   }
 }

@@ -577,7 +577,7 @@ config:
       # The pki.trusted_cas roots as one PEM bundle, empty for a plain-HTTP registry.
       ca: "${chart_registry == '' || chart_registry_insecure ? '' : join(pki.trusted_cas ?? [], \"\\n\")}"
 
-  # Terraform uses the vendor chart URLs when the registry is insecure.
+  # The gitops stack uses the vendor chart URLs when the registry is insecure.
   # It also uses them when the * entry in registries needs a login or a private CA.
   - name: terraform_chart_registry
     value: "${chart_registry_insecure || (charts.registry == null && (chart_registry_auth.login || chart_registry_auth.ca != '')) ? '' : chart_registry}"
@@ -594,7 +594,7 @@ config:
       # artifact: type=image name=quay.io/cilium/certgen
       certgen: "v0.4.15@sha256:2f3b4dc1b2e16e57622a600922bb21d04f17448b68bae494c0c427f6b38fabf4"
 
-  # chart_repository input of the Terraform stacks that install charts, null when unused.
+  # chart_repository input of the gitops stack, null when unused.
   - name: terraform_chart_repository
     value: "${terraform_chart_registry != '' ? terraform_chart_registry : null}"
 

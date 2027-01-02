@@ -6,6 +6,22 @@ metadata:
     facet: option-cni
 spec:
   steps:
+    - name: install-job-complete
+      try:
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: cilium-install
+                namespace: kube-system
+              status:
+                succeeded: 1
+      catch:
+        - podLogs:
+            namespace: kube-system
+            selector: app=cilium-install
+            tail: 50
     - name: cilium-healthy
       try:
         - assert:
@@ -46,3 +62,57 @@ spec:
             namespace: kube-system
             selector: k8s-app=cilium
             tail: 100
+    # A second run of the install Job finds the HelmRelease and leaves the running Cilium alone.
+    - name: install-job-rerun-changes-nothing
+      bindings:
+        - name: job
+          value: (join('-', ['cilium-install', $namespace]))
+        - name: pod_spec
+          value: (x_k8s_get($client, 'batch/v1', 'Job', 'kube-system', 'cilium-install').spec.template.spec)
+        - name: generation
+          value: (x_k8s_get($client, 'apps/v1', 'DaemonSet', 'kube-system', 'cilium').metadata.generation)
+      try:
+        - create:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: ($job)
+                namespace: kube-system
+              spec:
+                backoffLimit: 0
+                template:
+                  metadata:
+                    labels:
+                      app: cilium-install-rerun
+                  spec: ($pod_spec)
+        - assert:
+            resource:
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: ($job)
+                namespace: kube-system
+              status:
+                succeeded: 1
+        - command:
+            env:
+              - name: JOB
+                value: ($job)
+            entrypoint: kubectl
+            args: [logs, --namespace, kube-system, job/$JOB]
+            check:
+              (contains($stdout, 'HelmRelease system-cni/cilium owns Cilium')): true
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: DaemonSet
+              metadata:
+                name: cilium
+                namespace: kube-system
+                generation: ($generation)
+      catch:
+        - podLogs:
+            namespace: kube-system
+            selector: app=cilium-install-rerun
+            tail: 50

@@ -2152,6 +2152,7 @@ cases:
             - ghcr.io/project-zot/zot-minimal:v2.1.24@sha256:a28ce4b659c680e367de58595122805028b6d73b5487fb48c7219b46f6a82430
             # renovate: datasource=docker depName=registry.k8s.io/kube-apiserver package=registry.k8s.io/kube-apiserver
             - ghcr.io/siderolabs/kubelet:v1.37.4
+            - ghcr.io/windsorcli/utils:1.37.4-r1@sha256:d19a38b1f6e539fe6ca601b3880eb714a0843b8abf1ee7c06b3a2fef4a20f9a8
             - quay.io/cilium/cilium-envoy:v1.39.6-1797429936-be3ad306cce229ce1db92133f22896ce20ebaae8@sha256:1e8c95f83ea8b4837790e8277d0cacf585e8dfca29bcb0807967bc1a2c6e8411
             # renovate: datasource=docker depName=quay.io/cilium/cilium package=quay.io/cilium/cilium depType=group:cilium
             - quay.io/cilium/cilium:v1.20.6@sha256:1c74d06a0214bb81b427a4b1f975834664348aad8519b0a1b070b90a0db6fee7
@@ -2168,6 +2169,10 @@ cases:
             # renovate: datasource=docker depName=registry.k8s.io/kube-apiserver package=registry.k8s.io/kube-apiserver
             - registry.k8s.io/kube-scheduler:v1.37.4
             - registry.k8s.io/pause:3.10.2
+      terraform:
+        - name: cni
+          inputs:
+            helm_image: ghcr.io/windsorcli/utils:1.37.4-r1@sha256:d19a38b1f6e539fe6ca601b3880eb714a0843b8abf1ee7c06b3a2fef4a20f9a8
 
   - name: docker preloads the same Cilium list as metal
     values:

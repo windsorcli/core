@@ -1093,6 +1093,7 @@ cases:
           inputs:
             k8s_service_host: ABCDEF.gr7.us-west-2.eks.amazonaws.com
             k8s_service_port: 443
+            operator_replicas: 1
       flux:
         - name: cni
           install:

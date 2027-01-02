@@ -42,9 +42,22 @@ With a private chart registry, the Kyverno policy `require-chart-registry`
 rejects each `HelmRepository` and chart `OCIRepository` that has a URL outside
 that registry, including the ones you add yourself.
 
-Terraform still installs the Cilium and Flux charts from their vendors when the
-`*` entry has a login, when `pki.trusted_cas` is set, or when the endpoint uses
-`http://`.
+Terraform still installs the Flux charts from their vendors when the `*` entry
+has a login, when `pki.trusted_cas` is set, or when the endpoint uses `http://`.
+
+### A Job in the cluster installs Cilium
+
+Terraform no longer runs Helm for `cni/cilium`. It creates the Job
+`kube-system/cilium-install`, which runs Helm in the cluster. On a cluster that
+runs Cilium already, the first `windsor apply` takes the Helm release out of the
+Terraform state and creates the Job, which changes nothing.
+
+- With `charts.registry` or a `*` entry in `registries`, the Job always reads
+  the chart from that registry, also over `http://`, with a login, or with a CA
+  from `pki.trusted_cas`. The registry MUST hold the `cilium` chart before you
+  create a cluster.
+- `windsor destroy terraform cni` no longer uninstalls Cilium. A full
+  `windsor destroy` still does, because Flux uninstalls the release.
 
 ### Chart sources are in `system-gitops`
 
