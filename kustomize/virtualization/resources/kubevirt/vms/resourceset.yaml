@@ -189,15 +189,18 @@ spec:
       name: << printf "%s-boot-key" inputs.name | quote >>
       namespace: << inputs.namespace | quote >>
     rules:
-      - apiGroups: [""]
-        resources: [pods]
-        verbs: [get, list]
-      - apiGroups: [""]
-        resources: [pods/exec]
-        verbs: [create]
       - apiGroups: [kubevirt.io]
         resources: [virtualmachineinstances]
-        verbs: [get, list]
+        resourceNames: [<< inputs.name | quote >>]
+        verbs: [get]
+      - apiGroups: [subresources.kubevirt.io]
+        resources: [virtualmachineinstances/vnc]
+        resourceNames: [<< inputs.name | quote >>]
+        verbs: [get]
+      - apiGroups: [subresources.kubevirt.io]
+        resources: [virtualmachineinstances/reset]
+        resourceNames: [<< inputs.name | quote >>]
+        verbs: [update]
       - apiGroups: [""]
         resources: [persistentvolumeclaims]
         resourceNames: [<< printf "%s-root" inputs.name | quote >>]
@@ -205,10 +208,7 @@ spec:
       - apiGroups: [""]
         resources: [configmaps]
         resourceNames: [<< printf "%s-boot-key" inputs.name | quote >>]
-        verbs: [get, patch]
-      - apiGroups: [""]
-        resources: [configmaps]
-        verbs: [create]
+        verbs: [get, create, patch]
     ---
     apiVersion: rbac.authorization.k8s.io/v1
     kind: RoleBinding
@@ -223,6 +223,14 @@ spec:
       - kind: ServiceAccount
         name: << printf "%s-boot-key" inputs.name | quote >>
         namespace: << inputs.namespace | quote >>
+    ---
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: << printf "%s-boot-key-script" inputs.name | quote >>
+      namespace: << inputs.namespace | quote >>
+      annotations:
+        fluxcd.controlplane.io/copyFrom: system-virtualization/vm-boot-key
     ---
     apiVersion: batch/v1
     kind: Job
@@ -246,63 +254,27 @@ spec:
               type: RuntimeDefault
           containers:
             - name: boot-key
-              # artifact: type=image name=ghcr.io/windsorcli/utils
-              image: ghcr.io/windsorcli/utils:1.37.4-r1@sha256:d19a38b1f6e539fe6ca601b3880eb714a0843b8abf1ee7c06b3a2fef4a20f9a8
+              # artifact: type=image name=cgr.dev/chainguard/python
+              image: cgr.dev/chainguard/python:latest@sha256:5e04c143c732c2d329d4602ecda2a8939ec5f4928109e55e4f468fb45ec3fa5b
               command:
-                - sh
-                - -c
-                - |
-                  ns=<< inputs.namespace | quote >>
-                  vm=<< inputs.name | quote >>
-                  disk() { kubectl -n $ns get pvc $vm-root -o jsonpath='{.metadata.uid}' 2>/dev/null; }
-                  mark() { kubectl -n $ns create configmap $vm-boot-key --from-literal=disk="$(disk)" --dry-run=client -o yaml | kubectl apply -f -; }
-                  # Exits when the ConfigMap $vm-boot-key holds the root disk UID.
-                  uid=$(disk)
-                  if [ -n "$uid" ] && [ "$(kubectl -n $ns get configmap $vm-boot-key -o jsonpath='{.data.disk}' 2>/dev/null)" = "$uid" ]; then exit 0; fi
-                  # Wait for the VMI to run, which follows the DataVolume imports.
-                  until [ "$(kubectl -n $ns get vmi $vm -o jsonpath='{.status.phase}' 2>/dev/null)" = Running ]; do sleep 5; done
-                  ts=$(kubectl -n $ns get vmi $vm -o jsonpath='{.status.phaseTransitionTimestamps[?(@.phase=="Running")].phaseTransitionTimestamp}')
-                  age=$(( $(date +%s) - $(date -u -d "$(echo $ts | tr T ' ' | tr -d Z)" +%s) ))
-                  # A VMI that has run for 2 minutes is past the installer prompt.
-                  if [ $age -ge 120 ]; then mark; exit; fi
-                  dom="$ns"_"$vm"
-                  launcher() {
-                    pod=$(kubectl -n $ns get pod -l kubevirt.io=virt-launcher,kubevirt.io/domain=$vm -o name | head -1)
-                    kubectl -n $ns exec $pod -c compute -- virsh -c 'qemu+unix:///session?socket=/var/run/libvirt/virtqemud-sock' "$@"
-                  }
-                  # Disk reads over 32 MiB mean the guest is past the installer prompt.
-                  disk_reads() {
-                    stats=$(launcher domstats "$dom" --block 2>/dev/null) || return 1
-                    echo "$stats" | awk -F= '/rd\.bytes=/ { s += $2 } END { printf "%.0f", s }'
-                  }
-                  booted() { bytes=$(disk_reads) && [ "$bytes" -gt 33554432 ]; }
-                  # The prompt times out after a few seconds, so a Job that starts late resets the guest first.
-                  if [ $age -gt 15 ]; then
-                    # Unreadable disk reads fail the Job ahead of the reset.
-                    disk_reads >/dev/null || exit 1
-                    if booted; then mark; exit; fi
-                    launcher reset "$dom"
-                  fi
-                  sent=0
-                  for i in $(seq 90); do
-                    if booted; then sent=1; break; fi
-                    # The up arrow passes the prompt and presses no button in Windows Setup.
-                    if launcher send-key "$dom" KEY_UP >/dev/null 2>&1; then sent=1; fi
-                    sleep 1
-                  done
-                  [ $sent = 1 ] || exit 1
-                  mark
+                - python3
+                - /boot-key/boot-key.py
               env:
-                - name: HOME
-                  value: /tmp
+                - name: NAME
+                  value: << inputs.name | quote >>
+                - name: NAMESPACE
+                  value: << inputs.namespace | quote >>
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
                 capabilities:
                   drop: [ALL]
               volumeMounts:
-                - name: tmp
-                  mountPath: /tmp
+                - name: boot-key
+                  mountPath: /boot-key
+                  readOnly: true
               resources:
                 requests:
                   cpu: 10m
@@ -310,8 +282,9 @@ spec:
                 limits:
                   memory: 128Mi
           volumes:
-            - name: tmp
-              emptyDir: {}
+            - name: boot-key
+              configMap:
+                name: << printf "%s-boot-key-script" inputs.name | quote >>
     <<- end >>
     <<- if inputs.ports >>
     ---
