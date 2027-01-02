@@ -16,7 +16,7 @@ permissions: {}
 
 jobs:
   review:
-    uses: windsorcli/.github/.github/workflows/claude-review.yaml@f45404c70fea1aaea4453c1b41bce7d888acd05a # v3.0.1
+    uses: windsorcli/.github/.github/workflows/claude-review.yaml@7e7bfb2ea4a37bd3b618c7448fe95790c029313d # v3.1.0
     permissions:
       contents: write
       pull-requests: write
@@ -28,7 +28,7 @@ jobs:
   issues:
     needs: review
     if: ${{ !cancelled() && needs.review.outputs.artifact != '' }}
-    uses: windsorcli/.github/.github/workflows/claude-review-issues.yaml@f45404c70fea1aaea4453c1b41bce7d888acd05a # v3.0.1
+    uses: windsorcli/.github/.github/workflows/claude-review-issues.yaml@7e7bfb2ea4a37bd3b618c7448fe95790c029313d # v3.1.0
     permissions:
       contents: read
       issues: write
