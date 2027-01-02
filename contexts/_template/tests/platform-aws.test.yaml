@@ -1055,6 +1055,47 @@ cases:
                   minSize: 9GB
                   maxSize: 10GB
 
+  - name: talos on aws passes cluster.controlplanes.config_patches after the OIDC CA patch
+    values:
+      platform: aws
+      aws: *talos-aws
+      gateway:
+        enabled: false
+      cluster:
+        driver: talos
+        oidc:
+          enabled: true
+          issuer_url: https://issuer.example.com
+          client_id: kubernetes
+        controlplanes:
+          instance_type: m6a.2xlarge
+          config_patches:
+            - machine:
+                nodeLabels:
+                  example.com/role: control
+    terraformOutputs:
+      <<: *talos-terraform-outputs
+      pki:
+        cert: FAKECERT
+        key: FAKEKEY
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            controlplane_config_patches: |-
+              machine:
+                files:
+                - op: create
+                  path: /var/kubernetes/oidc-ca.crt
+                  permissions: 420
+                  content: |
+                    FAKECERT
+              ---
+              machine:
+                nodeLabels:
+                  example.com/role: control
+
   - name: talos on aws rejects cluster.pools
     values:
       platform: aws
