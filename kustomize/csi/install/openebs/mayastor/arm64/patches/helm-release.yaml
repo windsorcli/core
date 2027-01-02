@@ -1,0 +1,49 @@
+# The develop images speak TLS on an https:// address, and agent-core has no TLS listener.
+# The io-engine waits for /var/lib/kubelet/cpu_manager_state, which the chart doesn't mount.
+- op: add
+  path: /spec/postRenderers/-
+  value:
+    kustomize:
+      patches:
+        - target:
+            kind: DaemonSet
+            name: openebs-io-engine
+          patch: |
+            apiVersion: apps/v1
+            kind: DaemonSet
+            metadata:
+              name: openebs-io-engine
+            spec:
+              template:
+                spec:
+                  containers:
+                    - name: io-engine
+                      volumeMounts:
+                        - name: kubelet-state
+                          mountPath: /var/lib/kubelet
+                          readOnly: true
+                  volumes:
+                    - name: kubelet-state
+                      hostPath:
+                        path: /var/lib/kubelet
+                        type: Directory
+        - target:
+            kind: DaemonSet
+            name: openebs-io-engine
+          patch: |
+            - op: test
+              path: /spec/template/spec/containers/0/args/3
+              value: -Rhttps://openebs-agent-core:50051
+            - op: replace
+              path: /spec/template/spec/containers/0/args/3
+              value: -Rhttp://openebs-agent-core:50051
+        - target:
+            kind: DaemonSet
+            name: openebs-agent-ha-node
+          patch: |
+            - op: test
+              path: /spec/template/spec/containers/0/args/4
+              value: --cluster-agent=https://openebs-agent-core:50052
+            - op: replace
+              path: /spec/template/spec/containers/0/args/4
+              value: --cluster-agent=http://openebs-agent-core:50052

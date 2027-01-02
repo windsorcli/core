@@ -570,6 +570,12 @@ cases:
               - openebs/mayastor
             substitutions:
               mayastor_arch: amd64
+    exclude:
+      flux:
+        - name: csi
+          install:
+            components:
+              - openebs/mayastor/arm64
 
   - name: mayastor on an arm64 workstation with metal workers switches the pin to arm64
     values:
@@ -603,6 +609,7 @@ cases:
             components:
               - openebs
               - openebs/mayastor
+              - openebs/mayastor/arm64
             substitutions:
               mayastor_arch: arm64
 
