@@ -284,6 +284,16 @@
   "customManagers": [
     {
       "customType": "regex",
+      "description": "Parse the windsorcli/.github checkout pin in vex-check.yaml",
+      "managerFilePatterns": ["/^\\.github/workflows/vex-check\\.yaml$/"],
+      "matchStrings": [
+        "repository: (?<depName>windsorcli/\\.github)\\n +ref: (?<currentDigest>[a-f0-9]{40}) # (?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "github-tags",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
       "description": "Parse aqua packages that carry a depType",
       "managerFilePatterns": ["/^aqua\\.yaml$/"],
       "matchStrings": [

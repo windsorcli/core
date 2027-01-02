@@ -6,7 +6,6 @@ on:
     branches: [main]
     paths:
       - security/vex.openvex.json
-      - .github/workflows/image-scan.yaml
       - .github/workflows/vex-check.yaml
 
 permissions: {}
@@ -24,19 +23,12 @@ jobs:
         with:
           persist-credentials: false
 
-      # The check uses the validator at the commit that image-scan.yaml pins.
-      - name: Read the scan pin
-        id: pin
-        run: |
-          sha=$(sed -nE 's/.*image-vulnerability-scan\.yaml@([0-9a-f]{40}).*/\1/p' .github/workflows/image-scan.yaml)
-          [ -n "$sha" ]
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-
       - name: Check out the scan scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Renovate skips a checkout ref, so a custom manager in renovate.json updates this pin.
           repository: windsorcli/.github
-          ref: ${{ steps.pin.outputs.sha }}
+          ref: 29c75fd41d22592fa66bfd2ec0c4c18d36f747e6 # v2.5.0
           path: .image-scan
           persist-credentials: false
 
