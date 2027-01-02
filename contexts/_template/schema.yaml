@@ -2356,6 +2356,7 @@ properties:
             enum:
               - grafana
               - kubernetes
+              - oauth2-proxy
               - account
               - account-console
               - admin-cli

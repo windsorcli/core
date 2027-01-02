@@ -141,7 +141,7 @@ config:
             - https://immich.example.com/auth/login
 ```
 
-You can set the same keys under `identity.clients` in `values.yaml`. A client ID is lowercase letters, digits and hyphens. Core owns the IDs `grafana` and `kubernetes`. Keycloak owns `account`, `account-console`, `admin-cli`, `broker`, `realm-management` and `security-admin-console`. Composition fails when an entry declares one of these IDs. Core checks the other rules for `values.yaml` entries only, not for entries that a facet writes.
+You can set the same keys under `identity.clients` in `values.yaml`. A client ID is lowercase letters, digits and hyphens. Core owns the IDs `grafana`, `kubernetes` and `oauth2-proxy`. Keycloak owns `account`, `account-console`, `admin-cli`, `broker`, `realm-management` and `security-admin-console`. Composition fails when an entry declares one of these IDs. Core checks the other rules for `values.yaml` entries only, not for entries that a facet writes.
 
 Each client uses the authorization code flow, and its tokens carry a `groups` claim with plain group names such as `platform-admins`, with no leading slash. A client is confidential unless it sets `public: true`, which makes it a PKCE (S256) client with no secret.
 
