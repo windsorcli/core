@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+# Adapts the chart to the develop images that arm64 nodes run.
+# MUST be listed after openebs/mayastor, which creates the postRenderers list.
+patches:
+  - path: patches/helm-release.yaml
+    target:
+      kind: HelmRelease
+      name: openebs

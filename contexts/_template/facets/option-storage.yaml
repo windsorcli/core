@@ -31,7 +31,8 @@ config:
         # artifact: type=image name=docker.io/openebs/mayastor-operator-diskpool depType=group:mayastor
         operator_diskpool: v2.12.2@sha256:7cd50e41324c58b39154ed401b5495d98c4debda6e234637b1b75b7ae8c4fd57
 
-  # arm64 storage nodes use the develop tags.
+  # arm64 storage nodes use the develop tags. The openebs/mayastor/arm64 component adapts the chart
+  # to these builds, so update the digests by hand and test them on an arm64 cluster.
   - name: mayastor_images
     when: talos_common.storage_driver == 'mayastor' && mayastor_node_arch.value == 'arm64'
     value:
@@ -171,6 +172,7 @@ flux:
       components:
         - openebs
         - openebs/mayastor
+        - "${mayastor_node_arch.value == 'arm64' ? 'openebs/mayastor/arm64' : ''}"
         - "${local_volume.opt_out ? 'openebs/topology' : ''}"
         - "${local_volume.opt_out ? 'openebs/mayastor-etcd-class' : ''}"
       substitutions:
