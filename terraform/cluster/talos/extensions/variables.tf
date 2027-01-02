@@ -30,8 +30,8 @@ variable "installer" {
   type        = string
   default     = "installer"
   validation {
-    condition     = contains(["installer", "nocloud-installer"], var.installer)
-    error_message = "The installer must be installer or nocloud-installer."
+    condition     = contains(["installer", "nocloud-installer", "vmware-installer"], var.installer)
+    error_message = "The installer must be installer, nocloud-installer, or vmware-installer."
   }
 }
 

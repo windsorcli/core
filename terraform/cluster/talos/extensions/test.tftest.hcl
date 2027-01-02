@@ -132,6 +132,35 @@ run "base_extensions_and_installer" {
   }
 }
 
+# Verifies that the vmware installer carries the guest agent next to the requested extensions
+run "vmware_installer_keeps_guest_agent" {
+  command = plan
+
+  override_resource {
+    target          = talos_image_factory_schematic.this[0]
+    override_during = plan
+    values = {
+      id = "vmt123"
+    }
+  }
+
+  variables {
+    base_extensions = ["siderolabs/vmtoolsd-guest-agent"]
+    extensions      = ["siderolabs/iscsi-tools"]
+    installer       = "vmware-installer"
+    controlplanes   = [{ node = "10.0.0.10", endpoint = "10.0.0.10:50000" }]
+  }
+
+  assert {
+    condition     = yamldecode(talos_image_factory_schematic.this[0].schematic).customization.systemExtensions.officialExtensions == ["siderolabs/vmtoolsd-guest-agent", "siderolabs/iscsi-tools"]
+    error_message = "The schematic should hold the guest agent and the requested extension"
+  }
+  assert {
+    condition     = null_resource.upgrade_controlplane["10.0.0.10"].triggers.upgrade_image == "factory.talos.dev/vmware-installer/vmt123:v${var.talos_version}"
+    error_message = "A node should upgrade to the vmware installer"
+  }
+}
+
 # Verifies that base extensions alone do not upgrade nodes
 run "base_extensions_alone_skip_upgrade" {
   command = plan
