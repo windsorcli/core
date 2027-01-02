@@ -193,7 +193,8 @@ jobs:
       - name: Install Windsor CLI
         uses: windsorcli/action@f4a69b1f41f59240bb79120a3614af661555cdcf # main
         with:
-          ref: main
+          # renovate: windsor-cli
+          ref: v0.10.3
           context: local
 
       - name: Run Tests
@@ -308,7 +309,8 @@ jobs:
       - name: Install Windsor CLI
         uses: windsorcli/action@f4a69b1f41f59240bb79120a3614af661555cdcf # main
         with:
-          ref: main
+          # renovate: windsor-cli
+          ref: v0.10.3
           context: ${{ matrix.name }}
 
       - name: Create docker cache directory
@@ -739,7 +741,8 @@ jobs:
       - name: Install Windsor CLI
         uses: windsorcli/action@f4a69b1f41f59240bb79120a3614af661555cdcf # main
         with:
-          ref: main
+          # renovate: windsor-cli
+          ref: v0.10.3
           context: local
 
       - name: Publish OCI package
