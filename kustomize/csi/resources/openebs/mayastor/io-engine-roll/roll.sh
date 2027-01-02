@@ -2,8 +2,8 @@
 # Replaces outdated pods of the OnDelete io-engine DaemonSet one node at a time.
 # Skips a node whose restart takes a volume offline, unless the Kubernetes node has the label
 # windsorcli.dev/io-engine-restart=allow.
-# Exits 0 when no pod is outdated, or when only skipped nodes remain. Otherwise waits until the
-# Job deadline.
+# Exits 0 when no pod is outdated, or when only skipped nodes remain. Otherwise waits, and exits 1
+# after run_limit seconds.
 set -eu
 
 ns=system-csi
@@ -17,7 +17,11 @@ allow_label=windsorcli.dev/io-engine-restart
 poll=30
 drain_timeout=900
 settle=60
+# Must end before activeDeadlineSeconds of the Job. At that deadline Kubernetes deletes the pod and
+# its log, but it keeps a pod that exits by itself.
+run_limit=3300
 
+started=$(date +%s)
 held=""
 last_note=""
 skips=""
@@ -52,10 +56,18 @@ fail() {
   exit 1
 }
 
-# Sleeps in the background so a TERM from the Job deadline interrupts the wait.
-pause() {
+# nap sleeps in the background so a TERM from the Job deadline interrupts the wait.
+nap() {
   sleep "$1" &
   wait $!
+}
+
+# pause sleeps for $1 seconds, then ends the run with its last wait reason if run_limit has passed.
+# A subshell cannot end the run, so fetch calls nap instead.
+pause() {
+  nap "$1"
+  [ "$(($(date +%s) - started))" -lt "$run_limit" ] ||
+    fail "stopping after $run_limit seconds, the next run continues. Last state: ${last_note:-restarting nodes}"
 }
 
 # Bounds each call without --request-timeout, which would add a query parameter to REST calls.
@@ -67,7 +79,7 @@ fetch() {
   until fetched=$(kc "$@"); do
     tries=$((tries + 1))
     [ "$tries" -lt 5 ] || return 1
-    pause 5
+    nap 5
   done
   printf '%s\n' "$fetched"
 }
@@ -267,6 +279,7 @@ roll() {
     held=""
   fi
   log "$node runs revision $hash"
+  last_note=""
 }
 
 release_all

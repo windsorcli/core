@@ -255,7 +255,7 @@ Helm release of the `openebs` chart in `system-csi`. The hostpath `localpv-provi
 |---|---|---|
 | `single-node` | openebs driver AND single-node topology | Patches the openebs HelmRelease to set `localpv-provisioner.localpv.enableLeaderElection: false`. Avoids Lease churn on single-node clusters. |
 | `dynamic-localpv` | openebs driver | Enables the openebs localpv-provisioner and creates two StorageClasses (`local`, and `single` as default class). Both use `openebs.io/local` hostpath, `BasePath: ${local_volume_path}`, `WaitForFirstConsumer`. |
-| `mayastor` | mayastor driver | Enables the Mayastor sub-chart. The chart's `openebs-io-engine` DaemonSet uses `updateStrategy: OnDelete`, so the HelmRelease sets `healthCheckExprs` that skip the updated-pod count for OnDelete DaemonSets and keep kstatus's other DaemonSet checks. The `openebs/mayastor/io-engine-roll` resources component runs `roll.sh` from a CronJob every 30 minutes. The script replaces one outdated io-engine pod at a time, and only on a node that holds no target or replica of a degraded volume. Before each replacement it cordons the storage node and drains its volume targets, then checks the volumes again. A drain needs NVMe ANA on every frontend. While an HA node agent is not Ready, the script replaces no pod on any node, except one whose storage node is not Online. The script skips a node whose restart takes a volume offline (see below). A pod that is not Ready gets the same checks unless its storage node is not Online, but it does not wait for a degraded volume that has no target and no online replica on its node. It talks to the Mayastor REST API through the apiserver service proxy, so it does not depend on the chart version. RBAC cannot limit a service proxy to paths, so the job's Role reaches the whole REST API; any pod in the cluster can already reach that API on port 8081 without authentication. Flux reports the HelmRelease Ready before the io-engine pods update, and the roll starts at the next scheduled run. A run that cannot finish waits until the Job deadline, and the next run resumes from the current state. There is no maintenance window. |
+| `mayastor` | mayastor driver | Enables the Mayastor sub-chart. The chart's `openebs-io-engine` DaemonSet uses `updateStrategy: OnDelete`, so the HelmRelease sets `healthCheckExprs` that skip the updated-pod count for OnDelete DaemonSets and keep kstatus's other DaemonSet checks. The `openebs/mayastor/io-engine-roll` resources component runs `roll.sh` from a CronJob every 30 minutes. The script replaces one outdated io-engine pod at a time, and only on a node that holds no target or replica of a degraded volume. Before each replacement it cordons the storage node and drains its volume targets, then checks the volumes again. A drain needs NVMe ANA on every frontend. While an HA node agent is not Ready, the script replaces no pod on any node, except one whose storage node is not Online. The script skips a node whose restart takes a volume offline (see below). A pod that is not Ready gets the same checks unless its storage node is not Online, but it does not wait for a degraded volume that has no target and no online replica on its node. It talks to the Mayastor REST API through the apiserver service proxy, so it does not depend on the chart version. RBAC cannot limit a service proxy to paths, so the job's Role reaches the whole REST API; any pod in the cluster can already reach that API on port 8081 without authentication. Flux reports the HelmRelease Ready before the io-engine pods update, and the roll starts at the next scheduled run. A run that cannot finish stops after 55 minutes, logs what it was waiting for and fails, and the next run resumes from the current state. There is no maintenance window. |
 
 To give a DiskPool topology labels, list them in `values.yaml` under the pool's `<name>` in `pool-<node>-<name>`. The `<name>` is a disk name, or `<node>-<index>` for a metal worker's `storage_devices`, counted from 0:
 
@@ -310,6 +310,22 @@ The next run restarts the pod, and the volumes are offline until the io-engine i
 ```bash
 kubectl label node <node> windsorcli.dev/io-engine-restart-
 ```
+
+Flux reports Ready while nodes still run the old io-engine, so read the job's log to see why a node has not restarted:
+
+```bash
+kubectl -n system-csi logs -l batch.kubernetes.io/job-name --tail=-1
+```
+
+| Cause | What the job does | What to do |
+|---|---|---|
+| The restart takes a volume offline | Skips the node and completes | Stop the workloads, then label the node |
+| A volume is degraded | Waits, then fails | Repair the replica or its DiskPool if the volume does not rebuild |
+| An HA node agent, or an agent-core, api-rest or etcd pod, is not Ready | Waits, then fails | Fix the pod |
+| A drain takes longer than 15 minutes | Removes the cordon and fails | Check that another storage node is Online |
+| The new io-engine pod does not become Ready | Waits, then fails. Restarts no healthy io-engine pod | Fix the pod, or roll back the version. One-replica volumes on the node are offline until then |
+
+With `telemetry.metrics.enabled: true`, two kube-prometheus-stack alerts cover the job. `KubeDaemonSetRolloutStuck` for `openebs-io-engine` fires while a node is skipped or the restarts make no progress. `KubeJobFailed` fires for a failed run, and continues after a later run succeeds until you delete the failed Job.
 
 ### `longhorn`
 

@@ -16,6 +16,7 @@ ANA = "openebs.io/csi-node.nvme-ana"
 SHIMS = {
     "kubectl": "printf '%s\\n' \"$@\" | curl -sf --data-binary @- $FAKE_URL/kubectl",
     "sleep": "curl -sf --data-binary $1 $FAKE_URL/sleep || kill -TERM $PPID",
+    "date": "case $* in *%s*) curl -sf --data-binary x $FAKE_URL/clock ;; *) exec /bin/date \"$@\" ;; esac",
     "timeout": "shift; exec \"$@\"",
 }
 
@@ -151,14 +152,14 @@ def kubectl(state, args):
     old = next(p for p in state["pods"] if p["metadata"]["name"] == args[2])
     node = old["spec"]["nodeName"]
     state["calls"].append(["delete", node])
-    state["pods"] = [p for p in state["pods"] if p is not old] + [pod(node, "new", True)]
+    state["pods"] = [p for p in state["pods"] if p is not old] + [pod(node, "new", state["starts"])]
     state["nodes"][node]["status"] = "Online"
     return ""
 
 
 def sleep(state, seconds):
     """Move the clock, apply the events scripted for this sleep, and fail at the Job deadline."""
-    state["clock"] += seconds
+    state["clock"] += seconds * state["pace"]
     state["calls"].append(["sleep", seconds])
     for event in state["at"].pop(state["sleeps"], []):
         apply_event(state, event)
@@ -174,7 +175,12 @@ def serve(state):
         def do_POST(self):
             args = self.rfile.read(int(self.headers["Content-Length"])).decode().split("\n")
             try:
-                output = sleep(state, int(args[0])) if self.path == "/sleep" else kubectl(state, args[:-1])
+                if self.path == "/clock":
+                    output = str(state["clock"])
+                elif self.path == "/sleep":
+                    output = sleep(state, int(args[0]))
+                else:
+                    output = kubectl(state, args[:-1])
                 self.send_response(200)
             except (ConnectionError, TimeoutError):
                 output = ""
@@ -197,6 +203,7 @@ class Case(unittest.TestCase):
             "pods": [pod(n, "old", True) for n in ("a", "b", "c")],
             "volumes": [], "labels": {}, "ds": daemonset(3), "ha": daemonset(3),
             "on_drain": [], "at": {}, "fail": {"path": "", "times": 0}, "calls": [], "clock": 0, "sleeps": 0, "deadline": 360,
+            "pace": 1, "starts": True,
         }
 
     def roll(self):
@@ -411,6 +418,26 @@ class NotReady(Case):
         self.assertEqual(["b", "a", "c"], self.calls("delete"))
         self.assertNotIn("b", self.calls("cordon"))
         self.assert_settled()
+
+
+class RunLimit(Case):
+    """Each sleep counts tenfold, so that a run reaches the 3600-second Job deadline quickly."""
+
+    def setUp(self):
+        super().setUp()
+        self.state.update(pace=10, deadline=3600)
+
+    def test_stops_before_the_deadline_with_the_reason(self):
+        self.state["volumes"] = [volume("v", "abc")]
+        degrade(self.state, "v", "b")
+        self.assertEqual(1, self.roll(), self.log)
+        self.assertIn("Last state: waiting for volumes to be healthy: v", self.log.splitlines()[-1])
+
+    def test_releases_the_node_of_a_pod_that_does_not_start(self):
+        self.state["starts"] = False
+        self.assertEqual(1, self.roll(), self.log)
+        self.assertEqual(["a"], self.calls("delete"))
+        self.assertIn("Last state: waiting for a Ready openebs-io-engine pod of revision new on a", self.log)
 
 
 if __name__ == "__main__":

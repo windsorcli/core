@@ -79,7 +79,8 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 0
-      # A run still waiting at the deadline fails, and the next run resumes from the current state.
+      # roll.sh stops itself after 3300 seconds (run_limit), because the deadline deletes the pod and
+      # its log. The next run resumes from the current state.
       activeDeadlineSeconds: 3600
       template:
         spec:
