@@ -31,6 +31,9 @@
             kind: DaemonSet
             name: openebs-io-engine
           patch: |
+            - op: test
+              path: /spec/template/spec/containers/0/args/3
+              value: -Rhttps://openebs-agent-core:50051
             - op: replace
               path: /spec/template/spec/containers/0/args/3
               value: -Rhttp://openebs-agent-core:50051
@@ -38,6 +41,9 @@
             kind: DaemonSet
             name: openebs-agent-ha-node
           patch: |
+            - op: test
+              path: /spec/template/spec/containers/0/args/4
+              value: --cluster-agent=https://openebs-agent-core:50052
             - op: replace
               path: /spec/template/spec/containers/0/args/4
               value: --cluster-agent=http://openebs-agent-core:50052
