@@ -47,7 +47,7 @@ flowchart LR
 ```
 
 The two sub-stacks are independent, so disabling one doesn't affect
-the others. `database` is the only one with a cross-add-on dependency —
+the other. `database` is the only one with a cross-add-on dependency —
 either `database` (CloudNativePG) or `provisioning` (Crossplane), never
 both, matching `database.postgres.driver`.
 

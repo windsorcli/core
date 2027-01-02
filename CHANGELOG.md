@@ -5,6 +5,19 @@ for everything else are generated from merged PRs.
 
 ## Unreleased
 
+### The static demo app is removed
+
+This applies to contexts that set `demo.resources.static: true`. The upgrade
+deletes the `demo-static` namespace, including the `content` volume and its
+data. To keep the files, copy them before you upgrade:
+
+```sh
+windsor exec -- kubectl -n demo-static exec deploy/website -- tar -C /usr/src/app -cf - . > demo-static.tar
+```
+
+Then remove `demo.resources.static` from `values.yaml`. Windsor ignores the key
+and warns that it does not match the schema.
+
 ### Charts come from the `*` entry in `registries`
 
 This applies to contexts that set an `endpoint` in the `*` entry of
