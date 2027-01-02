@@ -35,9 +35,10 @@ flowchart LR
 
 The pattern is bootstrap-then-adopt. Terraform installs Cilium first
 with the Job `kube-system/cilium-install`, because Flux can't reconcile
-until pod networking is up. Flux then adopts the running HelmRelease so day-2 changes flow
-through GitOps. The HelmRelease CR lives in `system-cni`, and the
-Cilium workloads deploy into `kube-system` per upstream convention.
+until pod networking is up. Flux then adopts the running HelmRelease so
+day-2 changes flow through GitOps. The HelmRelease CR lives in
+`system-cni`, and the Cilium workloads deploy into `kube-system` per
+upstream convention.
 
 ## Recipes
 

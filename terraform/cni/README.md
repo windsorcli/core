@@ -8,8 +8,8 @@ stack_backing: Cilium bootstrap
 The cni category has one driver, `cilium`, which runs when
 `cluster.cni.driver` is `cilium`. That is the default on Talos, except
 on Hyper-V and Docker Desktop, where it is `flannel`. EKS keeps the VPC
-CNI unless you set the driver. Azure and GCP always use the Cilium of
-the provider, so this category doesn't run there.
+CNI unless you set the driver. AKS and GKE use the Cilium of the
+provider, so this category doesn't run for them.
 
 Talos starts with no CNI when Cilium is chosen, and Flux can't
 reconcile until pods can network. This module therefore creates a Job
