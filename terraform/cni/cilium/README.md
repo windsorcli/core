@@ -9,17 +9,19 @@ Helm in the cluster. Flux adopts the release through `kustomize/cni/` and
 makes every later change.
 
 When the install fails, Terraform says only that the Job failed. Read the
-reason in the log:
-
-```sh
-windsor exec -- kubectl logs --namespace kube-system job/cilium-install
-```
-
-Then correct the cause and run `windsor apply`. The next Job repairs the
-release. A Job that never starts has no log, so look at its events:
+reason in the `Message` field and the events of the pod:
 
 ```sh
 windsor exec -- kubectl describe pod --namespace kube-system --selector app=cilium-install
+```
+
+Then correct the cause and run `windsor apply`. The next Job repairs the
+release. `Message` holds the end of the log. The full log needs a kubelet
+with a serving certificate. On Talos, a pod approves that certificate, and
+the pod needs Cilium. On a cluster where Cilium works, read the log with:
+
+```sh
+windsor exec -- kubectl logs --namespace kube-system job/cilium-install
 ```
 
 The Job exits without a change when the `HelmRelease` of Cilium exists or

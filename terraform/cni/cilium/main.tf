@@ -223,6 +223,8 @@ resource "kubernetes_job_v1" "install" {
           image = var.helm_image
           # --ca-file trusts only the file it names, so the file also gets the public roots.
           command = ["/bin/sh", "-c", "cat /etc/ssl/certs/ca-certificates.crt /config/ca.crt > /tmp/ca.crt && exec /bin/sh /config/install.sh"]
+          # Puts the end of a failed log in the pod status, which is readable before the kubelet serves logs.
+          termination_message_policy = "FallbackToLogsOnError"
           env {
             name  = "CHART_ARGS"
             value = join(" ", local.chart_args)

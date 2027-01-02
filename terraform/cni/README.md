@@ -58,12 +58,16 @@ substitutions rather than through this module.
 ## Operations
 
 When the install fails, Terraform says only that the Job failed. Read the
-reason in the log of the Job, correct the cause, and run `windsor apply`
-again:
+reason in the `Message` field and the events of the pod, correct the cause,
+and run `windsor apply` again:
 
 ```sh
-windsor exec -- kubectl logs --namespace kube-system job/cilium-install
+windsor exec -- kubectl describe pod --namespace kube-system --selector app=cilium-install
 ```
+
+`kubectl logs --namespace kube-system job/cilium-install` prints the full
+log. On Talos, it works only after Cilium runs, because a pod approves the
+serving certificate of the kubelet.
 
 The Job sets the chart version and values only at the first install. It
 changes nothing when `HelmRelease/cilium` exists or when Cilium works, so a

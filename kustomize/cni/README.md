@@ -104,8 +104,8 @@ If `HelmRelease/cilium` reports `no matches for kind
 CiliumLoadBalancerIPPool`, the Cilium chart installs those CRDs and
 reconciling Flux too early can race the install. Re-reconcile.
 
-If the first install fails, `windsor exec -- kubectl logs --namespace
-kube-system job/cilium-install` shows the reason.
+If the first install fails, `windsor exec -- kubectl describe pod --namespace
+kube-system --selector app=cilium-install` shows the reason under `Message`.
 
 The Terraform Job sets the Cilium chart version and values only at the
 first install, and Flux makes every later change. If the operator replica
