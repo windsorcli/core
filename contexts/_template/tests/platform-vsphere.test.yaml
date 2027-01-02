@@ -1116,3 +1116,115 @@ cases:
                   openebs.io/engine: mayastor
                 sysctls:
                   vm.nr_hugepages: "1024"
+
+  - name: VM nodes upgrade to the vmware installer
+    values:
+      platform: vsphere
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          count: 1
+          nodes:
+            controlplane-1: {endpoint: "10.10.0.10:50000", node: 10.10.0.10}
+        workers:
+          count: 1
+          nodes:
+            worker-1: {endpoint: "10.10.0.20:50000", node: 10.10.0.20}
+      vsphere: *default-vsphere
+    terraformOutputs:
+      compute:
+        controlplanes:
+          - {endpoint: "10.10.0.10:50000", node: 10.10.0.10, hostname: controlplane}
+        workers:
+          - {endpoint: "10.10.0.20:50000", node: 10.10.0.20, hostname: worker}
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            upgrade_nodes: true
+            controlplanes:
+              - node: 10.10.0.10
+                hostname: controlplane
+                install_image: "factory.talos.dev/vmware-installer/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40:v1.14.8"
+            workers:
+              - node: 10.10.0.20
+                hostname: worker
+                install_image: "factory.talos.dev/vmware-installer/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40:v1.14.8"
+
+  # Compute has no nodes until vmtoolsd reports guest IPs, so the declared nodes reach the cluster step.
+  - name: declared install_image wins over the vmware installer
+    values:
+      platform: vsphere
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        driver: talos
+        controlplanes:
+          count: 1
+          nodes:
+            controlplane-1:
+              endpoint: 10.10.0.10:50000
+              node: 10.10.0.10
+              install_image: registry.example.com/installer:v1.14.8
+        workers:
+          count: 2
+          nodes:
+            worker-1:
+              endpoint: 10.10.0.20:50000
+              node: 10.10.0.20
+              install_image: registry.example.com/installer:v1.14.8
+            worker-2: {endpoint: "10.10.0.21:50000", node: 10.10.0.21}
+      vsphere: *default-vsphere
+    terraformOutputs:
+      compute:
+        controlplanes: []
+        workers: []
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            controlplanes:
+              - node: 10.10.0.10
+                install_image: registry.example.com/installer:v1.14.8
+            workers:
+              - node: 10.10.0.20
+                install_image: registry.example.com/installer:v1.14.8
+              - node: 10.10.0.21
+                install_image: "factory.talos.dev/vmware-installer/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40:v1.14.8"
+
+  # The extensions schematic replaces the installer, so it must hold the guest agent.
+  - name: storage extensions keep the vmware guest agent
+    values:
+      platform: vsphere
+      gateway:
+        enabled: false
+      network: *default-network
+      cluster:
+        <<: *default-cluster
+        storage:
+          driver: longhorn
+      vsphere: *default-vsphere
+    terraformOutputs: *default-terraform-outputs
+    expect:
+      terraform:
+        - name: cluster
+          path: cluster/talos
+          inputs:
+            upgrade_nodes: false
+        - name: cluster-extensions
+          path: cluster/talos/extensions
+          inputs:
+            extensions:
+              - siderolabs/iscsi-tools
+              - siderolabs/util-linux-tools
+            base_extensions:
+              - siderolabs/vmtoolsd-guest-agent
+            installer: vmware-installer
+            controlplanes:
+              - node: 10.10.0.10

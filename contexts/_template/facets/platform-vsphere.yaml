@@ -54,9 +54,18 @@ config:
       #     -d $'customization:\n  systemExtensions:\n    officialExtensions:\n      - siderolabs/vmtoolsd-guest-agent\n' \
       #     https://factory.talos.dev/schematics
       talos_schematic_id: "903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40"
+      # Keeps vmtoolsd-guest-agent and the vmware platform.
+      install_image: "${'factory.talos.dev/vmware-installer/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40:v' + talos.talos_version}"
       # vmware-amd64.ova reads the machine config from guestinfo.
       image_url: "${'https://factory.talos.dev/image/903b2da78f99adef03cbbd4df6714563823f63218508800751560d3bc3557e40/v' + talos.talos_version + '/vmware-amd64.ova'}"
       dhcp: ${network.dhcp == true}
+
+  # Extension upgrades keep vmtoolsd-guest-agent and the vmware platform.
+  - name: talos_common
+    value:
+      installer: vmware-installer
+      base_extensions:
+        - siderolabs/vmtoolsd-guest-agent
 
   # One VM per control plane, with a static IP unless DHCP.
   - name: vsphere_controlplanes
@@ -236,17 +245,21 @@ terraform:
       talos_version: ${talos.talos_version}
       volume_quota: "${talos_common.csi_local_volume_quota}"
       upgrade_nodes: ${len(talos_common.extensions ?? []) == 0}
-      # Compute's control planes, else declared nodes unless DHCP.
+      # Compute's nodes, else declared nodes unless DHCP.
+      # A node without its own install_image upgrades to the vSphere installer.
       controlplanes: >-
-        ${len(terraform_output("compute", "controlplanes") ?? []) > 0
-          ? terraform_output("compute", "controlplanes")
-          : (vsphere_effective.dhcp ? [] : filter(cluster_node_entries.controlplanes, # != null))}
-      # Compute's workers, else declared nodes unless DHCP.
+        ${map(
+          len(terraform_output("compute", "controlplanes") ?? []) > 0
+            ? terraform_output("compute", "controlplanes")
+            : (vsphere_effective.dhcp ? [] : filter(cluster_node_entries.controlplanes, # != null)),
+          fromPairs(concat([['install_image', vsphere_effective.install_image]], toPairs(#))))}
       workers: >-
-        ${len(terraform_output("compute", "workers") ?? []) > 0
-          ? terraform_output("compute", "workers")
-          : (vsphere_effective.dhcp ? [] : ((cluster.workers.count ?? 0) > 0
-            ? filter(cluster_node_entries.workers, # != null) : []))}
+        ${map(
+          len(terraform_output("compute", "workers") ?? []) > 0
+            ? terraform_output("compute", "workers")
+            : (vsphere_effective.dhcp ? [] : ((cluster.workers.count ?? 0) > 0
+              ? filter(cluster_node_entries.workers, # != null) : [])),
+          fromPairs(concat([['install_image', vsphere_effective.install_image]], toPairs(#))))}
       common_config_patches: ${talos_common.common_config_patches}
       controlplane_config_patches: ${talos_common.controlplane_config_patches}
       worker_config_patches: ${talos_common.worker_config_patches}
