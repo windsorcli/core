@@ -16,6 +16,9 @@ cases:
           path: cluster/azure-aks
           dependsOn:
             - network
+          inputs:
+            # renovate: datasource=endoflife-date depName=azure-kubernetes-service package=azure-kubernetes-service
+            kubernetes_version: "1.36"
         - name: gitops
           path: gitops/flux
           dependsOn:
