@@ -119,7 +119,8 @@ spec:
               vms=$(printf '[{"name":"bootkey","namespace":"%s","node":"%s","bootKey":true,"runStrategy":"Always","cores":1,"memory":"256Mi","diskSize":"1Gi","diskSource":{},"storageClass":"","cdroms":[],"hostDevices":[],"ports":[],"serviceAnnotations":{},"preference":"","sysprepSecret":"","dedicated":false,"hugepages":""}]' "$NAMESPACE" "$NODE")
               printf '%s\n' "$built" |
                 kubevirt_vms="$vms" flux envsubst |
-                yq '.metadata.name = "vms-boot-key-test"' >boot-key.rendered.yaml
+                sed 's/vm-boot-key/vm-boot-key-test/' |
+                yq '(select(.kind == "ResourceSet") | .metadata.name) = "vms-boot-key-test"' >boot-key.rendered.yaml
     - name: boot-key
       try:
         - apply:
@@ -143,11 +144,30 @@ spec:
                 name: bootkey-boot-key
               (data.disk != null): true
         - script:
+            content: kubectl logs job/bootkey-boot-key -n "$NAMESPACE"
+            check:
+              ($error == null): true
+              (contains($stdout, 'pressed the key')): true
+              (contains($stdout, 'bytes from its disks')): true
+        # Each rule of the Job's Role names one object of its own VM.
+        - assert:
+            resource:
+              apiVersion: rbac.authorization.k8s.io/v1
+              kind: Role
+              metadata:
+                name: bootkey-boot-key
+              (length(rules[?resourceNames == null])): 0
+        - script:
             content: |
-              set -eu
-              pod=$(kubectl get pod -n "$NAMESPACE" -l kubevirt.io/domain=bootkey -o name)
-              kubectl exec -n "$NAMESPACE" "$pod" -c compute -- virsh -c 'qemu+unix:///session?socket=/var/run/libvirt/virtqemud-sock' \
-                domstats "${NAMESPACE}_bootkey" --block | grep -E 'rd\.bytes=[0-9]+'
+              can() { kubectl auth can-i "$@" -n "$NAMESPACE" --as="system:serviceaccount:$NAMESPACE:bootkey-boot-key" || true; }
+              echo "vnc of its VM=$(can get virtualmachineinstances.subresources.kubevirt.io/bootkey --subresource=vnc)"
+              echo "vnc of another VM=$(can get virtualmachineinstances.subresources.kubevirt.io/smoke --subresource=vnc)"
+              echo "exec=$(can create pods --subresource=exec)"
+            check:
+              ($error == null): true
+              (contains($stdout, 'vnc of its VM=yes')): true
+              (contains($stdout, 'vnc of another VM=no')): true
+              (contains($stdout, 'exec=no')): true
       catch:
         - describe:
             apiVersion: fluxcd.controlplane.io/v1

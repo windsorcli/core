@@ -4,6 +4,7 @@ import socket
 import struct
 import threading
 import unittest
+import unittest.mock
 from datetime import datetime, timedelta, timezone
 
 spec = importlib.util.spec_from_file_location("boot_key", pathlib.Path(__file__).with_name("boot-key.py"))
@@ -157,6 +158,15 @@ kubevirt_vmi_storage_write_traffic_bytes_total{drive="vda",name="win11",namespac
 
     def test_absent_vm_is_unknown(self):
         self.assertIsNone(boot_key.read_bytes(self.METRICS, "vms", "missing"))
+
+
+class ScrapeTest(unittest.TestCase):
+    def test_cut_off_response_is_empty(self):
+        cluster = boot_key.Cluster.__new__(boot_key.Cluster)
+        cluster.metrics_context = None
+        error = boot_key.http.client.IncompleteRead(b"")
+        with unittest.mock.patch.object(boot_key.urllib.request, "urlopen", side_effect=error):
+            self.assertEqual(cluster.scrape("10.0.0.1"), "")
 
 
 class FakeConsole(threading.Thread):

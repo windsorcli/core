@@ -1,6 +1,7 @@
 """Presses a key in one KubeVirt VM so that the installer on its CD boots, and records the root disk that it did this for."""
 
 import base64
+import http.client
 import json
 import os
 import re
@@ -152,7 +153,7 @@ class Cluster:
             url = "https://%s:%d/metrics" % (host, METRICS_PORT)
             with urllib.request.urlopen(url, context=self.metrics_context, timeout=2) as response:
                 return response.read().decode()
-        except OSError:
+        except (OSError, http.client.HTTPException):
             return ""
 
     def disk_reads(self):
@@ -165,7 +166,7 @@ class Cluster:
             except OSError:
                 return None
             addresses = sorted({info[4][0] for info in found})
-        # Scrapes the pods at the same time, because the prompt shows for a few seconds only.
+        # Scrapes the pods in parallel.
         with ThreadPoolExecutor(max_workers=32) as pool:
             scrapes = list(pool.map(self.scrape, addresses))
         for address, metrics in zip(addresses, scrapes):
@@ -178,7 +179,7 @@ class Cluster:
 
     def keyboard(self):
         """Opens the VNC console of the guest. KubeVirt closes the session of any other viewer."""
-        raw = socket.create_connection((self.host, self.port), timeout=10)
+        raw = socket.create_connection((self.host, self.port), timeout=3)
         try:
             return Keyboard(
                 self.context.wrap_socket(raw, server_hostname=self.host),
@@ -282,7 +283,7 @@ def wait_running(cluster):
     while True:
         try:
             since = running_since(cluster.vmi())
-        except (OSError, RuntimeError) as e:
+        except (OSError, http.client.HTTPException, RuntimeError) as e:
             log("read the VMI: %s" % e)
             since = None
         if since:
@@ -293,7 +294,10 @@ def wait_running(cluster):
 def booted(cluster):
     """Returns whether the guest is past the installer prompt, or None when its disk reads are unknown."""
     total = cluster.disk_reads()
-    return None if total is None else total > BOOTED_BYTES
+    if total is None:
+        return None
+    log("the guest read %d bytes from its disks" % total)
+    return total > BOOTED_BYTES
 
 
 def booted_before_reset(cluster):
@@ -317,6 +321,7 @@ def press_until_booted(cluster):
             try:
                 keyboard = keyboard or cluster.keyboard()
                 keyboard.press(KEY_UP)
+                log("pressed the key")
                 sent = True
             except OSError as e:
                 log("press the key: %s" % e)
