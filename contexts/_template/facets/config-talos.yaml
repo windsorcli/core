@@ -829,7 +829,9 @@ config:
       flannel:
         - "${talos_images[talos.talos_version].flannel}"
 
+  # Absent for a Talos version without a talos_images entry, whose image list would be incomplete.
   - name: talos_node_images
+    when: talos.talos_version in (talos_images ?? {})
     value:
       # Every image in talos_preload, sorted, without duplicates.
       preload: "${sort(uniq(flatten(values(talos_preload))))}"
