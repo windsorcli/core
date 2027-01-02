@@ -1,16 +1,16 @@
 ---
 name: create-pr
-description: Push the current branch and open or update its pull request with a Conventional-Commits title. Does NOT author a PR description -- the claude-code-review workflow upserts the canonical summary into the body on every push, so this skill leaves the body empty for CI to fill and never touches an existing one. Run after committing and before announcing the PR. Use whenever the user asks to "open the PR", "push and PR", or after the project's gates are green and the branch is ready.
+description: Push the current branch and open or update its pull request with a Conventional-Commits title. Does NOT author a PR description -- the claude-code-review workflow writes the canonical summary into the body, so this skill leaves the body empty for CI to fill and never touches an existing one. Run after committing and before announcing the PR. Use whenever the user asks to "open the PR", "push and PR", or after the project's gates are green and the branch is ready.
 disable-model-invocation: true
 ---
 
 # Create or Update PR
 
 Open a pull request for the current branch with a Conventional-Commits
-title and an empty body. The repo's `claude-code-review` workflow upserts
-the canonical summary into the PR body on every push, so this skill never
-authors a description: it creates the PR with no body and leaves the body
-for CI, and it never overwrites a body that already exists.
+title and an empty body. The repo's `claude-code-review` workflow writes
+the canonical summary into the PR body, so this skill never authors a
+description: it creates the PR with no body and leaves the body for CI, and
+it never overwrites a body that already exists.
 
 ## Apply when
 - The user says "open the PR", "push the branch and PR", "make a PR", or
@@ -58,10 +58,13 @@ Anti-patterns to avoid:
 
 ## Body
 
-Do not write a PR body. The repo's `claude-code-review` workflow upserts
+Do not write a PR body. The repo's `claude-code-review` workflow writes
 the canonical summary (a `> [!NOTE]` block delimited by
-`<!-- claude-code-review:summary -->` markers) into the PR description on
-every push, so authoring one here would only duplicate or fight with it.
+`<!-- claude-code-review:summary -->` markers) into the PR description, so
+authoring one here would only duplicate or fight with it. A full review runs
+when the PR opens or becomes ready, or on a `/review` comment. A push only
+refreshes the summary of a completed review. If a review did not complete,
+tell the user that a `/review` comment runs it again.
 
 Create the PR with an empty body and let CI fill it. If a PR already
 exists, leave its body untouched — CI owns it, and a human may have added
