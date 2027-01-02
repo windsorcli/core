@@ -48,7 +48,7 @@ kind: ClusterRole
 metadata:
   name: mayastor-io-engine-roll
 rules:
-  # Finds frontend nodes without NVMe ANA before a drain.
+  # Reads the nodes without NVMe ANA and the nodes with windsorcli.dev/io-engine-restart=allow.
   - apiGroups: [""]
     resources: [nodes]
     verbs: [list]

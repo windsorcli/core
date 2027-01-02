@@ -1,6 +1,9 @@
 #!/bin/sh
 # Replaces outdated pods of the OnDelete io-engine DaemonSet one node at a time.
-# Exits 0 when every pod runs the newest revision; otherwise waits until the Job deadline.
+# Skips a node whose restart takes a volume offline, unless the Kubernetes node has the label
+# windsorcli.dev/io-engine-restart=allow.
+# Exits 0 when no pod is outdated, or when only skipped nodes remain. Otherwise waits until the
+# Job deadline.
 set -eu
 
 ns=system-csi
@@ -10,21 +13,25 @@ api=/api/v1/namespaces/system-csi/services/openebs-api-rest:8081/proxy/v0
 cordon_label=io-engine-roll
 drain_label=io-engine-roll-drain
 ana_label=openebs.io/csi-node.nvme-ana
+allow_label=windsorcli.dev/io-engine-restart
 poll=30
 drain_timeout=900
 settle=60
 
 held=""
 last_note=""
+skips=""
+tmp=$(mktemp -d)
 
 # shellcheck disable=SC2016
 jq_defs='
 def ready: any(.status.conditions[]?; .type == "Ready" and .status == "True");
-def touches($n): .spec.target.node == $n or .state.target.node == $n
-  or any(.state.replica_topology[]?; .node == $n);
-def healthy: .state.status == "Online" and
-  ([.state.replica_topology[]? | select(.state == "Online" and (."child-status" // "Online") == "Online")]
-    | length) >= .spec.num_replicas;
+def targets($n): .spec.target.node == $n or .state.target.node == $n;
+def touches($n): targets($n) or any(.state.replica_topology[]?; .node == $n);
+def online_replicas: [.state.replica_topology[]?
+  | select(.state == "Online" and (."child-status" // "Online") == "Online")];
+def healthy: .state.status == "Online" and (online_replicas | length) >= .spec.num_replicas;
+def sole_replica($n): online_replicas | length > 0 and all(.[]; .node == $n);
 def held_labels($c; $d): (.spec.cordondrainstate // {}) | to_entries[] | .value
   | (.cordonlabels // []) + (.drainlabels // []) | .[] | select(. == $c or . == $d);
 '
@@ -88,11 +95,13 @@ release_all() {
   done
 }
 
+# Releases a held storage node and removes the temporary files.
 on_exit() {
   if [ -n "$held" ]; then
     release "$held" || log "cannot release storage node $held; the next run retries" >&2
     held=""
   fi
+  rm -rf "$tmp"
 }
 trap on_exit EXIT
 trap 'exit 143' TERM
@@ -118,31 +127,68 @@ node_online() {
   rest_get "nodes/$1" | jq -e '.state.status == "Online"' >/dev/null
 }
 
-# True when moving the volume targets off node $1 can complete and is safe for every frontend.
-drainable() {
-  ha=$(fetch -n "$ns" get daemonset "$ha_ds" --ignore-not-found -o name) ||
-    fail "cannot read DaemonSet $ha_ds"
-  if [ -z "$ha" ]; then
-    log "the HA node agent is not installed, so $1 restarts without a drain"
-    return 1
-  fi
-  online=$(rest_get nodes | jq -e '[.[] | select(.state.status == "Online")] | length') ||
-    fail "cannot list storage nodes"
-  if [ "$online" -lt 2 ]; then
-    log "no other storage node is Online, so $1 restarts without a drain"
-    return 1
-  fi
-  ana_off=$(fetch get nodes -l "$ana_label=false" -o json | jq -ce '[.items[].metadata.name]') ||
-    fail "cannot list nodes labelled $ana_label=false"
-  vols=$(rest_get 'volumes?max_entries=0') || fail "cannot list volumes"
-  no_ana=$(printf '%s' "$vols" | jq -er --arg n "$1" --argjson off "$ana_off" '
-    [.entries[] | select(.spec.target.node == $n)
-      | .spec.target.frontend_nodes[]?.name | select(IN($off[]))] | unique | join(" ")') ||
-    fail "cannot read volume targets"
-  if [ -n "$no_ana" ]; then
-    log "frontend nodes without NVMe ANA ($no_ana) use targets on $1, so it restarts without a drain"
-    return 1
-  fi
+# Sets ha to true when every HA node agent is Ready on the newest revision, or to false when the
+# DaemonSet does not exist. Fails while agents are missing, since a frontend without a Ready
+# agent does not switch paths after a drain.
+ha_ready() {
+  ha_ds_json=$(fetch -n "$ns" get daemonset "$ha_ds" --ignore-not-found -o json) || return 1
+  ha=false
+  [ -n "$ha_ds_json" ] || return 0
+  printf '%s' "$ha_ds_json" | jq -e '(.status.desiredNumberScheduled // 0) as $d
+    | .status.observedGeneration == .metadata.generation and $d > 0
+      and .status.numberReady == $d and .status.updatedNumberScheduled == $d' >/dev/null || return 1
+  ha=true
+}
+
+# Reads the volumes, storage nodes and Kubernetes node labels for plan.
+read_state() {
+  rest_get 'volumes?max_entries=0' >"$tmp/volumes" &&
+    rest_get nodes >"$tmp/nodes" &&
+    fetch get nodes -o json >"$tmp/k8s-nodes"
+}
+
+# Prints a plan for each pod in the JSON list $1, from the last read_state and ha_ready:
+#   drain    whether every target on the node can move to another node
+#   offline  healthy volumes that the restart takes offline: the node holds the only online replica,
+#            or a target and no drain is possible
+#   wait     unhealthy volumes with a target or replica on the node
+# With $2 true the node is already drained, so a target that is still there counts as offline.
+plan() {
+  printf '%s' "$1" | jq -ce --argjson ha "$ha" --argjson drained "$2" \
+    --arg ana "$ana_label" --arg allow "$allow_label" --slurpfile v "$tmp/volumes" \
+    --slurpfile s "$tmp/nodes" --slurpfile k "$tmp/k8s-nodes" "$jq_defs"'
+    [$k[0].items[] | select(.metadata.labels[$ana] == "false") | .metadata.name] as $no_ana
+    | [$k[0].items[] | select(.metadata.labels[$allow] == "allow") | .metadata.name] as $allowed
+    | map(.spec.nodeName as $n
+      | ($ha and ($drained | not)
+          and any($s[0][]; .id != $n and .state.status == "Online")
+          and all($v[0].entries[] | select(targets($n)) | .spec.target.frontend_nodes[]?.name;
+            IN($no_ana[]) | not)) as $drain
+      | {
+          pod: .metadata.name,
+          node: $n,
+          drain: $drain,
+          offline: [$v[0].entries[] | select(healthy)
+            | select(sole_replica($n) or (targets($n) and ($drain | not))) | .spec.uuid],
+          wait: [$v[0].entries[] | select((healthy | not) and touches($n)) | .spec.uuid],
+          allowed: ($n | IN($allowed[]))
+        })'
+}
+
+# Logs once per run that the nodes in the plans $1 are skipped, with their volumes.
+report_skips() {
+  printf '%s' "$1" | jq -r --arg l "$allow_label" '.[]
+    | "skipping \(.node): its restart takes volumes offline: \(.offline | join(" ")). "
+      + "Stop the workloads that use them, then run: kubectl label node \(.node) \($l)=allow"' >"$tmp/skips"
+  while read -r skip; do
+    case $skips in
+      *"$skip"*) ;;
+      *)
+        log "$skip"
+        skips="$skips$skip;"
+        ;;
+    esac
+  done <"$tmp/skips"
 }
 
 # Drains storage node $1 and waits for the drain to finish.
@@ -163,32 +209,53 @@ drain() {
   done
 }
 
-# Replaces pod $2 on node $1. With $3 set to "gated", cordons and drains the storage node first.
+# True when the restart of the pod in the plan $1 is still safe on a new read of the cluster.
+still_safe() {
+  ha_ready && read_state || return 1
+  recheck=$(plan "$(printf '%s' "$1" |
+    jq -c '[{metadata: {name: .pod}, spec: {nodeName: .node}}]')" true) || return 1
+  printf '%s' "$recheck" | jq -e '.[0] | .wait == [] and (.allowed or .offline == [])' >/dev/null
+}
+
+# Replaces the pod in the plan $1. Cordons the storage node first, and drains it if the plan says
+# so. With $2 set to "stopped", the storage node is not Online and the pod is replaced at once.
+# Returns 1 with the pod in place when the volumes changed before the delete.
 roll() {
   last_note=""
-  if [ "$3" = gated ]; then
-    held=$1
-    rest_put "nodes/$1/cordon/$cordon_label" || fail "cannot cordon storage node $1"
-    if drainable "$1"; then
-      log "draining storage node $1"
-      drain "$1" || fail "storage node $1 did not drain within $drain_timeout seconds"
+  pod=$(printf '%s' "$1" | jq -r .pod)
+  node=$(printf '%s' "$1" | jq -r .node)
+  if [ "$2" != stopped ]; then
+    held=$node
+    rest_put "nodes/$node/cordon/$cordon_label" || fail "cannot cordon storage node $node"
+    if printf '%s' "$1" | jq -e .drain >/dev/null; then
+      log "draining storage node $node"
+      drain "$node" || fail "storage node $node did not drain within $drain_timeout seconds"
+    else
+      log "storage node $node restarts without a drain"
+    fi
+    if ! still_safe "$1"; then
+      log "the state changed before the restart of $node, so $pod stays"
+      release "$node" || fail "cannot release storage node $node"
+      held=""
+      return 1
     fi
   fi
-  log "deleting $2 on $1 for revision $hash"
-  kc -n "$ns" delete pod "$2" --ignore-not-found --wait=false
-  until pod_updated "$1"; do
-    note "waiting for a Ready $ds pod of revision $hash on $1"
+  log "deleting $pod on $node for revision $hash"
+  kc -n "$ns" delete pod "$pod" --ignore-not-found --wait=false ||
+    fail "cannot delete $pod"
+  until pod_updated "$node"; do
+    note "waiting for a Ready $ds pod of revision $hash on $node"
     pause 10
   done
-  until node_online "$1"; do
-    note "waiting for storage node $1 to be Online"
+  until node_online "$node"; do
+    note "waiting for storage node $node to be Online"
     pause 10
   done
   if [ -n "$held" ]; then
-    release "$1" || fail "cannot release storage node $1"
+    release "$node" || fail "cannot release storage node $node"
     held=""
   fi
-  log "$1 runs revision $hash"
+  log "$node runs revision $hash"
 }
 
 release_all
@@ -224,51 +291,72 @@ while :; do
     continue
   fi
 
-  # An outdated pod that is not Ready goes first, since replacing it takes nothing offline.
-  unready=$(printf '%s' "$outdated" | jq -c "$jq_defs"'first(.[] | select(ready | not)) // empty')
-  if [ -n "$unready" ]; then
-    pod=$(printf '%s' "$unready" | jq -r .metadata.name)
-    node=$(printf '%s' "$unready" | jq -r '.spec.nodeName // empty')
-    log "$pod is not Ready, so it is replaced without the volume checks"
-    if [ -z "$node" ]; then
-      kc -n "$ns" delete pod "$pod" --ignore-not-found --wait=false
-      pause "$poll"
-    else
-      roll "$node" "$pod" ungated
-    fi
+  # The DaemonSet controller has not placed this pod on a node, so it runs nothing.
+  pod=$(printf '%s' "$outdated" | jq -r 'first(.[] | select(.spec.nodeName | not) | .metadata.name) // empty')
+  if [ -n "$pod" ]; then
+    kc -n "$ns" delete pod "$pod" --ignore-not-found --wait=false || fail "cannot delete $pod"
+    pause "$poll"
     continue
   fi
 
+  if ! read_state; then
+    note "cannot read the volumes and nodes, retrying"
+    pause "$poll"
+    continue
+  fi
+
+  # A pod that is not Ready on a storage node that is not Online goes first, since the restart
+  # takes nothing more offline.
+  stopped=$(printf '%s' "$outdated" | jq -c --slurpfile s "$tmp/nodes" "$jq_defs"'
+    [$s[0][] | select(.state.status == "Online") | .id] as $online
+    | first(.[] | select((ready | not) and (.spec.nodeName | IN($online[]) | not))
+      | {pod: .metadata.name, node: .spec.nodeName}) // empty') || fail "cannot read storage nodes"
+  if [ -n "$stopped" ]; then
+    log "$(printf '%s' "$stopped" | jq -r '"\(.pod) is not Ready and storage node \(.node) is not Online"')"
+    roll "$stopped" stopped
+    pause "$settle"
+    continue
+  fi
+
+  if ! ha_ready; then
+    note "waiting for every $ha_ds pod to be Ready"
+    pause "$poll"
+    continue
+  fi
+
+  # While a pod is not Ready, only a pod that is not Ready can be replaced.
   others=$(printf '%s' "$pods" | jq -er --argjson d "$desired" "$jq_defs"'
     [.items[] | select(ready | not) | .metadata.name] as $unready
     | if (.items | length) < $d then "\($d - (.items | length)) missing"
       else $unready | join(" ") end') || fail "cannot read $ds pods"
+  candidates=$(printf '%s' "$outdated" | jq -c --arg o "$others" "$jq_defs"'
+    map(select($o == "" or (ready | not)))')
+  plans=$(plan "$candidates" false) || fail "cannot read the volumes of the outdated pods"
+  skipped=$(printf '%s' "$plans" | jq -c 'map(select(.offline != [] and (.allowed | not)))')
+  report_skips "$skipped"
+  next=$(printf '%s' "$plans" | jq -c '
+    first(.[] | select(.wait == [] and (.allowed or .offline == []))) // empty')
+  if [ -n "$next" ]; then
+    if roll "$next" gated; then
+      # Lets the control plane report the restart before the next volume check.
+      pause "$settle"
+    else
+      pause "$poll"
+    fi
+    continue
+  fi
   if [ -n "$others" ]; then
     note "waiting for $ds pods to be Ready: $others"
     pause "$poll"
     continue
   fi
-
-  # Picks the first outdated pod whose node holds no target or replica of an unhealthy volume.
-  if ! rest_get 'volumes?max_entries=0' >/tmp/volumes.json ||
-    ! decision=$(printf '%s' "$outdated" | jq -c --slurpfile v /tmp/volumes.json "$jq_defs"'
-      [$v[0].entries[] | select(healthy | not)] as $bad
-      | (first(.[] | .spec.nodeName as $n | select(all($bad[]; touches($n) | not))) // null) as $t
-      | if $t then {pod: $t.metadata.name, node: $t.spec.nodeName}
-        else {wait: ([.[].spec.nodeName as $n | $bad[] | select(touches($n)) | .spec.uuid]
-          | unique | join(" "))} end'); then
-    note "cannot read volumes, retrying"
+  waiting=$(printf '%s' "$plans" | jq -r '
+    [.[] | select(.allowed or .offline == []) | .wait[]] | unique | join(" ")')
+  if [ -n "$waiting" ]; then
+    note "waiting for volumes to be healthy: $waiting"
     pause "$poll"
     continue
   fi
-  pod=$(printf '%s' "$decision" | jq -r '.pod // empty')
-  if [ -z "$pod" ]; then
-    note "waiting for volumes to be healthy: $(printf '%s' "$decision" | jq -r .wait)"
-    pause "$poll"
-    continue
-  fi
-
-  roll "$(printf '%s' "$decision" | jq -r .node)" "$pod" gated
-  # Lets the control plane report the restart before the next volume check.
-  pause "$settle"
+  log "only skipped nodes still run an old $ds revision: $(printf '%s' "$skipped" | jq -r 'map(.node) | join(" ")')"
+  exit 0
 done
