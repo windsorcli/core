@@ -16,11 +16,26 @@ permissions: {}
 
 jobs:
   review:
-    uses: windsorcli/.github/.github/workflows/claude-review.yaml@29c75fd41d22592fa66bfd2ec0c4c18d36f747e6 # v2.5.0
+    uses: windsorcli/.github/.github/workflows/claude-review.yaml@3c47bc0a592b8dd6bcaefdb91477278f1a1fea32 # v3.0.0
     permissions:
       contents: write
       pull-requests: write
+      security-events: write
     with:
       pr-number: ${{ inputs.pr_number }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+  issues:
+    needs: review
+    if: needs.review.outputs.artifact != ''
+    uses: windsorcli/.github/.github/workflows/claude-review-issues.yaml@3c47bc0a592b8dd6bcaefdb91477278f1a1fea32 # v3.0.0
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    with:
+      artifact: ${{ needs.review.outputs.artifact }}
+      pr-number: ${{ needs.review.outputs.pr-number }}
+      head-sha: ${{ needs.review.outputs.head-sha }}
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

@@ -12,6 +12,17 @@ plane, and `talos_cluster_kubeconfig` retrieves the kubeconfig once the
 cluster is healthy. `extensions/` builds the Talos image with the
 required system extensions.
 
+## Supported versions
+
+`versions.json` has the oldest and the newest Kubernetes minor that each
+Talos minor supports. A plan fails when the file has no entry for the
+minor of `talos_version`, or when `kubernetes_version` is outside the
+range of that entry. The error gives the supported versions.
+
+`task talos:versions` writes the file from the version limits in the Talos
+source. Run it in the PR that changes the Talos minor. CI fails when the
+file differs from the output of the task.
+
 ## Supplied secrets
 
 The module generates the cluster secrets unless the caller sets

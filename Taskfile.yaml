@@ -31,10 +31,25 @@ tasks:
     cmds:
       - scripts/talos-images.sh --verify
 
+  talos:versions:
+    desc: Regenerate the Kubernetes versions that each Talos minor supports
+    cmds:
+      - scripts/talos-versions.sh
+
+  talos:versions:check:
+    desc: Verify the Talos support table matches the Talos source (CI guard)
+    cmds:
+      - scripts/talos-versions.sh --check
+
   pins:skew:check:
     desc: Verify no Talos or Kubernetes pin is more than one minor past the last minor tag (CI guard)
     cmds:
       - scripts/pin-skew.sh --check
+
+  pins:cloud:check:
+    desc: Verify each cloud facet has the Kubernetes version of its module (CI guard)
+    cmds:
+      - scripts/pin-skew.sh --cloud
 
   k8s:versions:check:
     desc: Verify the default EKS, AKS and GKE Kubernetes versions are current and in standard support

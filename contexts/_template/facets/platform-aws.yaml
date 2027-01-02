@@ -148,6 +148,8 @@ terraform:
     dependsOn:
       - network
     inputs:
+      # renovate: datasource=endoflife-date depName=amazon-eks package=amazon-eks
+      kubernetes_version: "1.36"
       vpc_id: ${terraform_output('network', 'vpc_id')}
       # EKS requires control plane subnets in at least 2 AZs.
       private_subnet_ids: ${terraform_output('network', 'private_subnet_ids')}
