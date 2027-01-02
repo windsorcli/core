@@ -15,4 +15,4 @@ Report as important:
 
 The shared workflow that `claude-code-review.yaml` calls sets the job conditions, concurrency, credential scan, and the permissions of each job. Do not report one as missing from the caller. The caller MUST grant each permission that a shared job asks for.
 
-`task crds` and `task dashboards` write `kustomize/crds/` and the Grafana dashboards from their `sources.yaml` and `source.yaml` files. Review the generated files only for a removed resource or served version, or a changed immutable field.
+`task crds` writes the versioned directories in `kustomize/crds/` from `sources.yaml`, and `task dashboards` writes the dashboard files that a `source.yaml` lists. Review those generated files only for a removed resource or served version, or a changed immutable field. Review a hand-written file in full, such as `dashboards/logs/quickwit/logs.json` or a file in `patches/`.
