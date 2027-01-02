@@ -30,6 +30,7 @@ def targets($n): .spec.target.node == $n or .state.target.node == $n;
 def touches($n): targets($n) or any(.state.replica_topology[]?; .node == $n);
 def online_replicas: [.state.replica_topology[]?
   | select(.state == "Online" and (."child-status" // "Online") == "Online")];
+def serves($n): targets($n) or any(online_replicas[]; .node == $n);
 def healthy: .state.status == "Online" and (online_replicas | length) >= .spec.num_replicas;
 def sole_replica($n): online_replicas | length > 0 and all(.[]; .node == $n);
 def held_labels($c; $d): (.spec.cordondrainstate // {}) | to_entries[] | .value
@@ -127,9 +128,9 @@ node_online() {
   rest_get "nodes/$1" | jq -e '.state.status == "Online"' >/dev/null
 }
 
-# Sets ha to true when every HA node agent is Ready on the newest revision, or to false when the
-# DaemonSet does not exist. Fails while agents are missing, since a frontend without a Ready
-# agent does not switch paths after a drain.
+# ha_ready sets ha to true when every HA node agent is Ready on the newest revision, or to false
+# when the DaemonSet does not exist. It fails while agents are missing, since a frontend without a
+# Ready agent does not switch paths after a drain.
 ha_ready() {
   ha_ds_json=$(fetch -n "$ns" get daemonset "$ha_ds" --ignore-not-found -o json) || return 1
   ha=false
@@ -140,19 +141,15 @@ ha_ready() {
   ha=true
 }
 
-# Reads the storage nodes, Kubernetes node labels and volumes for plan. The volumes come last, so
-# that retries of the other reads do not age them before a delete.
+# read_state reads the storage nodes, Kubernetes node labels and volumes for plan. The volumes come
+# last, so that retries of the other reads do not age them before a delete.
 read_state() {
   rest_get nodes >"$tmp/nodes" &&
     fetch get nodes -o json >"$tmp/k8s-nodes" &&
     rest_get 'volumes?max_entries=0' >"$tmp/volumes"
 }
 
-# Prints a plan for each pod in the JSON list $1, from the last read_state and ha_ready:
-#   drain    whether a drain of the node is possible and safe for every frontend
-#   offline  healthy volumes that the restart takes offline: the node holds the only online replica,
-#            or a target that stays. A drain does not move the target of a one-replica volume.
-#   wait     unhealthy volumes with a target or replica on the node
+# plan prints a plan for each pod in the JSON list $1, from the last read_state and ha_ready.
 # With $2 true the node is already drained, so a target that is still there counts as offline.
 plan() {
   printf '%s' "$1" | jq -ce --argjson ha "$ha" --argjson drained "$2" \
@@ -161,6 +158,8 @@ plan() {
     [$k[0].items[] | select(.metadata.labels[$ana] == "false") | .metadata.name] as $no_ana
     | [$k[0].items[] | select(.metadata.labels[$allow] == "allow") | .metadata.name] as $allowed
     | map(.spec.nodeName as $n
+      | ready as $ready
+      # A drain needs the HA agents, another Online storage node and NVMe ANA on every frontend.
       | ($ha and ($drained | not)
           and any($s[0][]; .id != $n and .state.status == "Online")
           and all($v[0].entries[] | select(targets($n)) | .spec.target.frontend_nodes[]?.name;
@@ -168,16 +167,23 @@ plan() {
       | {
           pod: .metadata.name,
           node: $n,
+          ready: $ready,
           drain: $drain,
+          # Healthy volumes with their only online replica, or a target that may stay, on the node.
+          # A drain leaves the target of a one-replica volume next to its replica.
           offline: [$v[0].entries[] | select(healthy)
             | select(sole_replica($n) or (targets($n) and (($drain | not) or .spec.num_replicas < 2)))
             | .spec.uuid],
-          wait: [$v[0].entries[] | select((healthy | not) and touches($n)) | .spec.uuid],
+          # Unhealthy volumes on the node. A pod that is not Ready does not wait for a volume that
+          # has no target and no online replica there, since its restart can repair the volume.
+          wait: [$v[0].entries[]
+            | select((healthy | not) and (if $ready then touches($n) else serves($n) end))
+            | .spec.uuid],
           allowed: ($n | IN($allowed[]))
         })'
 }
 
-# Logs once per run that the nodes in the plans $1 are skipped, with their volumes.
+# report_skips logs once per run that the nodes in the plans $1 are skipped, with their volumes.
 report_skips() {
   printf '%s' "$1" | jq -r --arg l "$allow_label" '.[]
     | "skipping \(.node): its restart takes volumes offline: \(.offline | join(" ")). "
@@ -211,16 +217,19 @@ drain() {
   done
 }
 
-# True when the restart of the pod in the plan $1 is still safe on a new read of the cluster.
+# still_safe is true when the restart of the pod in the plan $1 is still safe on a new read of the
+# cluster.
 still_safe() {
   ha_ready && read_state || return 1
   recheck=$(plan "$(printf '%s' "$1" |
-    jq -c '[{metadata: {name: .pod}, spec: {nodeName: .node}}]')" true) || return 1
+    jq -c '[{metadata: {name: .pod}, spec: {nodeName: .node},
+      status: {conditions: [{type: "Ready", status: (if .ready then "True" else "False" end)}]}}]')" \
+    true) || return 1
   printf '%s' "$recheck" | jq -e '.[0] | .wait == [] and (.allowed or .offline == [])' >/dev/null
 }
 
-# Replaces the pod in the plan $1. Cordons the storage node first, and drains it if the plan says
-# so. With $2 set to "stopped", the storage node is not Online and the pod is replaced at once.
+# roll replaces the pod in the plan $1. It cordons the storage node first, and drains it if the plan
+# says so. With $2 set to "stopped", the storage node is not Online and the pod is replaced at once.
 # Returns 1 with the pod in place when the volumes changed before the delete.
 roll() {
   last_note=""

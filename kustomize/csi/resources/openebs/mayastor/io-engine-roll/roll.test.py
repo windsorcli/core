@@ -374,6 +374,21 @@ class NotReady(Case):
         self.assert_waits()
         self.assertEqual([], self.calls("delete"))
 
+    def test_restarts_when_its_own_replica_is_faulted(self):
+        self.state["volumes"] = [volume("v", "abc", target="a")]
+        degrade(self.state, "v", "b")
+        self.state["at"] = {0: [["heal"]]}
+        self.assertEqual(0, self.roll(), self.log)
+        self.assertEqual(["b", "a", "c"], self.calls("delete"))
+        self.assertNotIn(30, self.calls("sleep"), "waited for the volume before the restart")
+        self.assert_settled()
+
+    def test_waits_for_an_unhealthy_volume_that_it_serves(self):
+        self.state["volumes"] = [volume("v", "abc", target="b")]
+        degrade(self.state, "v", "b")
+        self.assert_waits()
+        self.assertEqual([], self.calls("delete"))
+
     def test_keeps_the_sole_replica_when_the_storage_node_is_online(self):
         self.state["volumes"] = [volume("solo", "b")]
         self.assert_waits()
