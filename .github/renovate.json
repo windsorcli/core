@@ -281,18 +281,6 @@
       "managerFilePatterns": [
         "/^\\.github/workflows/ci\\.yaml$/"
       ],
-      "datasourceTemplate": "github-commits",
-      "packageNameTemplate": "windsorcli/cli",
-      "versioningTemplate": "semver",
-      "matchStrings": [
-        "ref:\\s*(?<currentValue>main)"
-      ]
-    },
-    {
-      "customType": "regex",
-      "managerFilePatterns": [
-        "/^\\.github/workflows/ci\\.yaml$/"
-      ],
       "matchStrings": [
         "(^|\\s)WINDSORCLI_VERSION:\\s*(?<currentValue>v[\\d\\.]+)"
       ],
