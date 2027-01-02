@@ -29,8 +29,9 @@ terraform {
 locals {
   chart_is_oci = startswith(var.chart_repository, "oci://")
 
-  # Host and port of the chart registry, the key of its login.
-  chart_registry = split("/", split("://", var.chart_repository)[1])[0]
+  # Host and port of the chart registry, the key of its login. Helm looks up Docker Hub under its old address.
+  chart_host     = split("/", split("://", var.chart_repository)[1])[0]
+  chart_registry = contains(["docker.io", "registry-1.docker.io"], local.chart_host) ? "https://index.docker.io/v1/" : local.chart_host
 
   # Arguments of helm pull that select the chart, its CA file, and plain HTTP.
   chart_args = concat(
@@ -197,10 +198,6 @@ resource "kubernetes_job_v1" "install" {
         labels = {
           app = "cilium-install"
         }
-        # Replaces the Job when its script, values, or CA change.
-        annotations = {
-          "windsorcli.dev/config-hash" = sha256(jsonencode(kubernetes_config_map_v1.install.data))
-        }
       }
       spec {
         service_account_name = kubernetes_service_account_v1.install.metadata[0].name
@@ -219,10 +216,9 @@ resource "kubernetes_job_v1" "install" {
           }
         }
         container {
-          name  = "helm"
-          image = var.helm_image
-          # --ca-file trusts only the file it names, so the file also gets the public roots.
-          command = ["/bin/sh", "-c", "cat /etc/ssl/certs/ca-certificates.crt /config/ca.crt > /tmp/ca.crt && exec /bin/sh /config/install.sh"]
+          name    = "helm"
+          image   = var.helm_image
+          command = ["/bin/sh", "/config/install.sh"]
           # Puts the end of a failed log in the pod status, which is readable before the kubelet serves logs.
           termination_message_policy = "FallbackToLogsOnError"
           env {
@@ -298,6 +294,10 @@ resource "kubernetes_job_v1" "install" {
     create = "15m"
   }
   depends_on = [kubernetes_cluster_role_binding_v1.install]
+  # The provider updates a Job in place when only the ConfigMap changes, and the pod does not run again.
+  lifecycle {
+    replace_triggered_by = [kubernetes_config_map_v1.install]
+  }
 }
 
 #-----------------------------------------------------------------------------------------------------------------------

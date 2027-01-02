@@ -75,6 +75,35 @@ cases:
           inputs:
             control_plane_only: true
 
+  - name: the cilium install job trusts the pki CA when it reads the chart from the node registry
+    values:
+      platform: metal
+      gateway:
+        enabled: false
+      network: *default-network
+      charts:
+        registry: 127.0.0.1:5000/windsor
+      pki:
+        trusted_cas:
+          - ROOTA
+      cluster:
+        <<: *default-cluster
+        registry:
+          enabled: true
+    terraformOutputs:
+      pki:
+        cert: PKICA
+        key: PKIKEY
+    expect:
+      terraform:
+        - name: cni
+          dependsOn:
+            - cluster
+            - pki
+          inputs:
+            chart_repository: oci://127.0.0.1:5000/windsor
+            chart_registry_ca: "ROOTA\nPKICA"
+
   # gcp uses GKE Dataplane V2 (Google's managed Cilium integration), wired
   # inline on cluster/gcp-gke — cluster.cni.driver stays empty, same as
   # aws/azure, so Windsor's own cni/cilium component never installs.

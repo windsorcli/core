@@ -423,15 +423,46 @@ run "web_chart_repository" {
 }
 
 # Verifies the pod template follows the chart values, so a changed value replaces the Job.
-run "config_hash_follows_the_values" {
+# Helm finds a Docker Hub login only under https://index.docker.io/v1/.
+run "docker_hub_chart_registry" {
   command = plan
 
   variables {
-    k8s_service_host = "10.5.0.10"
+    chart_repository        = "oci://registry-1.docker.io/example"
+    chart_registry_username = "puller"
+    chart_registry_password = "invented"
   }
 
   assert {
-    condition     = kubernetes_job_v1.install.spec[0].template[0].metadata[0].annotations["windsorcli.dev/config-hash"] == sha256(jsonencode(kubernetes_config_map_v1.install.data))
-    error_message = "The pod template should hold the hash of the ConfigMap"
+    condition     = nonsensitive(local.registry_config) == jsonencode({ auths = { "https://index.docker.io/v1/" = { auth = base64encode("puller:invented") } } })
+    error_message = "The Docker Hub login should be under the address Helm looks up"
+  }
+}
+
+# A new resource takes the mocked id, and one updated in place keeps the id of the run before.
+run "first_install" {
+  command = apply
+
+  override_resource {
+    target = kubernetes_job_v1.install
+    values = { id = "first" }
+  }
+}
+
+run "changed_values_replace_the_job" {
+  command = apply
+
+  variables {
+    operator_replicas = 1
+  }
+
+  override_resource {
+    target = kubernetes_job_v1.install
+    values = { id = "second" }
+  }
+
+  assert {
+    condition     = kubernetes_job_v1.install.id == "second"
+    error_message = "A change of only the ConfigMap should replace the Job"
   }
 }

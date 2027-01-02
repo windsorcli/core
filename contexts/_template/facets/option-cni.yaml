@@ -48,6 +48,15 @@ terraform:
       control_plane_only: ${cluster.registry.enabled == true}
       image_tags: ${cilium_image_tags}
 
+  # The pki stack's CA signs the certificate of the node registry.
+  - name: cni
+    when: talos_provisioned && cluster.registry.enabled == true && chart_registry != '' && !chart_registry_insecure
+    path: cni/cilium
+    dependsOn:
+      - pki
+    inputs:
+      chart_registry_ca: "${join(filter(concat(pki.trusted_cas ?? [], [terraform_output('pki', 'cert') ?? '']), # != ''), \"\\n\")}"
+
   - name: gitops
     when: "talos_provisioned"
     path: gitops/flux

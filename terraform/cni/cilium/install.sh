@@ -2,14 +2,21 @@
 # Installs the Cilium chart once and waits for the rollout. Flux owns the release after that.
 set -eu
 
-# Waits up to $1 seconds in total for the rollout of every Cilium workload.
+# Prints the seconds until $deadline, at least 1.
+left() {
+  seconds=$((deadline - $(date +%s)))
+  [ "$seconds" -gt 0 ] || seconds=1
+  echo "${seconds}s"
+}
+
+# Waits up to $1 seconds in total for every Cilium workload.
+# One operator is enough, because two replicas cannot share a node.
 rollout() {
   deadline=$(($(date +%s) + $1))
-  for workload in daemonset/cilium daemonset/cilium-envoy deployment/cilium-operator; do
-    left=$((deadline - $(date +%s)))
-    [ "$left" -gt 0 ] || left=1
-    kubectl rollout status "$workload" --namespace kube-system --timeout="${left}s" || return 1
+  for workload in daemonset/cilium daemonset/cilium-envoy; do
+    kubectl rollout status "$workload" --namespace kube-system --timeout="$(left)" || return 1
   done
+  kubectl wait deployment/cilium-operator --for=condition=Available --namespace kube-system --timeout="$(left)"
 }
 
 # Downloads the chart to /tmp/chart, in up to 5 attempts.
@@ -39,6 +46,11 @@ echo "Helm release kube-system/cilium: $status"
 if [ "$status" = deployed ] && rollout 10; then
   echo "Cilium works. Nothing to install."
   exit 0
+fi
+
+# --ca-file trusts only the file it names, so the file also gets the public roots.
+if [ -s /config/ca.crt ]; then
+  cat /etc/ssl/certs/ca-certificates.crt /config/ca.crt > /tmp/ca.crt
 fi
 
 mkdir -p /tmp/chart

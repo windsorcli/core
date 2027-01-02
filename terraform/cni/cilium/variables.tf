@@ -50,7 +50,7 @@ variable "chart_registry_plain_http" {
 }
 
 variable "helm_image" {
-  description = "Image for the Job that installs the chart. It must provide helm, kubectl, jq, and sh."
+  description = "Image for the Job that installs the chart. It must provide helm, kubectl, jq, and sh, and with chart_registry_ca also /etc/ssl/certs/ca-certificates.crt."
   type        = string
   # artifact: type=image name=ghcr.io/windsorcli/utils
   default  = "ghcr.io/windsorcli/utils:1.37.4-r1@sha256:d19a38b1f6e539fe6ca601b3880eb714a0843b8abf1ee7c06b3a2fef4a20f9a8"

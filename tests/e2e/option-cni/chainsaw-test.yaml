@@ -102,7 +102,7 @@ spec:
             entrypoint: kubectl
             args: [logs, --namespace, kube-system, job/$JOB]
             check:
-              (contains($stdout, 'Nothing to install')): true
+              (contains($stdout, 'HelmRelease system-cni/cilium owns Cilium')): true
         - assert:
             resource:
               apiVersion: apps/v1
