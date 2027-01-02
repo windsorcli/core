@@ -45,12 +45,13 @@ class FakeKeyboard:
 class FakeCluster:
     """A VM whose disk reads follow a list. The last entry repeats."""
 
-    def __init__(self, reads=(0,), marked=None, refused=0, drops=0, vmis=(RUNNING,)):
+    def __init__(self, reads=(0,), marked=None, refused=0, drops=0, vmis=(RUNNING,), errors=()):
         self.reads = list(reads)
         self.marked = marked
         self.refused = refused
         self.drops = drops
         self.vmis = list(vmis)
+        self.errors = list(errors)
         self.keys = []
         self.sessions = 0
         self.resets = 0
@@ -59,6 +60,8 @@ class FakeCluster:
         return "disk-uid"
 
     def marked_disk(self):
+        if self.errors:
+            raise self.errors.pop(0)
         return self.marked
 
     def mark(self):
@@ -90,6 +93,12 @@ class RunTest(unittest.TestCase):
         cluster = FakeCluster(marked="disk-uid")
         self.assertEqual(run(cluster, 5), 0)
         self.assertEqual((cluster.keys, cluster.sessions, cluster.resets), ([], 0, 0))
+
+    def test_api_errors_at_the_start_are_retried(self):
+        errors = [OSError("no route"), boot_key.http.client.IncompleteRead(b""), RuntimeError("503")]
+        cluster = FakeCluster(marked="disk-uid", errors=errors)
+        self.assertEqual(run(cluster, 5), 0)
+        self.assertEqual((cluster.errors, cluster.keys), ([], []))
 
     def test_replaced_disk_gets_the_key(self):
         cluster = FakeCluster(reads=[0, 40 * MIB], marked="old-uid")
@@ -232,6 +241,7 @@ class KeyboardTest(unittest.TestCase):
         client.settimeout(5)
         console = FakeConsole(server, **kwargs)
         console.start()
+        self.client = client
         return console, lambda: boot_key.Keyboard(client, "api:443", "/vnc", "secret")
 
     def test_press_sends_the_key_down_and_up(self):
@@ -248,11 +258,13 @@ class KeyboardTest(unittest.TestCase):
         _, connect = self.connect(status="403 Forbidden")
         with self.assertRaisesRegex(ConnectionError, "403"):
             connect()
+        self.assertEqual(self.client.fileno(), -1)
 
     def test_password_is_an_error(self):
         _, connect = self.connect(security=b"\x02")
         with self.assertRaisesRegex(ConnectionError, "password"):
             connect()
+        self.assertEqual(self.client.fileno(), -1)
 
 
 if __name__ == "__main__":

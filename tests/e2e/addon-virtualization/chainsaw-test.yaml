@@ -171,11 +171,15 @@ spec:
               }
               echo "vnc of its VM=$(can get subresources.kubevirt.io virtualmachineinstances vnc bootkey)"
               echo "vnc of another VM=$(can get subresources.kubevirt.io virtualmachineinstances vnc smoke)"
+              echo "reset of its VM=$(can update subresources.kubevirt.io virtualmachineinstances reset bootkey)"
+              echo "reset of another VM=$(can update subresources.kubevirt.io virtualmachineinstances reset smoke)"
               echo "exec=$(can create "" pods exec "")"
             check:
               ($error == null): true
               (contains($stdout, 'vnc of its VM=true')): true
               (contains($stdout, 'vnc of another VM=false')): true
+              (contains($stdout, 'reset of its VM=true')): true
+              (contains($stdout, 'reset of another VM=false')): true
               (contains($stdout, 'exec=false')): true
       catch:
         - describe:

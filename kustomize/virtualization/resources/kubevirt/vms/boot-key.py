@@ -186,28 +186,30 @@ class Cluster:
 
     def keyboard(self):
         """Opens the VNC console of the guest. KubeVirt closes the session of any other viewer."""
-        raw = socket.create_connection((self.host, self.port), timeout=3)
-        try:
-            return Keyboard(
-                self.context.wrap_socket(raw, server_hostname=self.host),
-                self.authority(),
-                self.subresource("vnc"),
-                self.token(),
-            )
-        except BaseException:
-            raw.close()
-            raise
+        token = self.token()
+        with socket.create_connection((self.host, self.port), timeout=3) as raw:
+            # wrap_socket takes the connection over from the raw socket.
+            sock = self.context.wrap_socket(raw, server_hostname=self.host)
+        return Keyboard(sock, self.authority(), self.subresource("vnc"), token)
 
 
 class Keyboard:
     """A VNC client that only sends keys, over the WebSocket of KubeVirt's vnc subresource."""
 
     def __init__(self, sock, host, path, token):
-        """Upgrades the connection and completes the RFB 3.8 handshake."""
+        """Opens a VNC session on the connection, and closes the connection when that fails."""
         self.sock = sock
         self.file = sock.makefile("rb")
         self.buffer = b""
-        self.upgrade(host, path, token)
+        try:
+            self.upgrade(host, path, token)
+            self.handshake()
+        except BaseException:
+            self.close()
+            raise
+
+    def handshake(self):
+        """Completes the RFB 3.8 handshake."""
         self.read(12)
         self.write(b"RFB 003.008\n")
         count = self.read(1)[0]
@@ -285,14 +287,20 @@ class Keyboard:
         self.sock.close()
 
 
+def retry(read):
+    """Returns the result of an API read, and repeats the read once a second while it fails."""
+    while True:
+        try:
+            return read()
+        except (OSError, http.client.HTTPException, RuntimeError) as e:
+            log("read from the API: %s" % e)
+        time.sleep(1)
+
+
 def wait_running(cluster):
     """Returns the time when the guest started, and waits for the DataVolume imports that come first."""
     while True:
-        try:
-            since = running_since(cluster.vmi())
-        except (OSError, http.client.HTTPException, RuntimeError) as e:
-            log("read the VMI: %s" % e)
-            since = None
+        since = running_since(retry(cluster.vmi))
         if since:
             return since
         time.sleep(5)
@@ -344,8 +352,8 @@ def press_until_booted(cluster):
 
 def run(cluster, now=lambda: datetime.now(timezone.utc)):
     """Gets a new root disk past the installer prompt once. Returns the exit code of the Job."""
-    disk = cluster.disk()
-    if disk and cluster.marked_disk() == disk:
+    disk = retry(cluster.disk)
+    if disk and retry(cluster.marked_disk) == disk:
         log("the key was already pressed for this root disk")
         return 0
     age = (now() - wait_running(cluster)).total_seconds()
