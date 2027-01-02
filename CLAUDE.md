@@ -9,13 +9,18 @@ These rules cover comments in every file. The facet and Terraform skills add str
 - Describe the file as it stands, not the diff or its history. Don't reference ADRs.
 
 ```yaml
-# In resources because telemetry-install supplies its CRDs and can depend on cni-install through csi-install.
-- "${telemetry.metrics.enabled ? 'cilium/prometheus' : ''}"
+# longhorn/prometheus in resources, not install: avoids a csi-install <-> telemetry-install cycle.
+resources:
+  - dependsOn:
+      - telemetry-install
+    components:
+      - longhorn/prometheus
 ```
 
 ```hcl
-# Generates the cluster's secrets. Recreating them mints a new CA, and nodes that
-# still hold the old one fail the TLS handshake, so destroy compute first.
+# The talos_machine_secrets is the cluster's CA keys and bootstrap token.
+# It mints a new CA when recreated, and nodes that still hold the old one fail
+# the TLS handshake, so destroy compute first.
 resource "talos_machine_secrets" "this" {
 ```
 
